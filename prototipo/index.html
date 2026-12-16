@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pé de Mesa</title>
+<meta name="claude:search" content="Pé de Mesa é uma plataforma brasileira de jogos de mesa no navegador: truco paulista, truco mineiro, dominó e poker, contra robôs ou com amigos por código de mesa. Tem fichas virtuais, bônus diário, missões, perfil e ranking. Visual de boteco, com parede amarela, toldo listrado vermelho e personagens desenhados.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+@font-face{font-family:"Lilita One";src:url(lilita.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light dark;--wall:light-dark(#ffc233,#3b1318);--wall2:light-dark(#f7ae12,#2c0d12);--ink:light-dark(#3a120d,#ffedcf);--card:light-dark(#fff6e0,#54201f);--line:light-dark(#3a120d,#16060a);--red:#d5321f;--soft:light-dark(#6d3a22,#f0c9a4);--field:light-dark(#fff,#2c0d12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:90px}
+body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.lil{font-family:"Lilita One",Figtree,sans-serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,6vw,56px)}h2{font-size:clamp(28px,4vw,36px)}h3{font-size:22px}p{margin:0}
+button,input{font:inherit;color:inherit}button{cursor:pointer}a{color:inherit}
+:focus-visible{outline:3px solid #1b6fd0;outline-offset:2px}
+.w{max-width:1180px;margin:auto;padding-inline:20px}
+.bt{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 20px;border:2px solid #3a120d;border-radius:12px;background:var(--red);color:#fff;font-weight:800;text-decoration:none;box-shadow:0 4px 0 #3a120d;transition:transform .08s,box-shadow .08s}
+.bt:active{transform:translateY(3px);box-shadow:0 1px 0 #3a120d}.bt.b{background:#fff6e0;color:#3a120d}.bt.y{background:#ffc233;color:#3a120d}.bt:disabled{opacity:.5;cursor:default}
+input[type=text]{min-height:46px;border:2px solid var(--line);border-radius:12px;background:var(--field);padding:8px 14px;width:100%}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="s0" viewBox="0 0 24 24"><path d="M12 1l8 11-8 11-8-11z"/></symbol>
+<symbol id="s1" viewBox="0 0 24 24"><path d="M12 1C9 6 2 9 2 14.500a4.800 4.800 0 0 0 8.600 2.900C10.400 20 9.500 21.600 8 23h8c-1.500-1.400-2.400-3-2.600-5.600A4.800 4.800 0 0 0 22 14.500C22 9 15 6 12 1z"/></symbol>
+<symbol id="s2" viewBox="0 0 24 24"><path d="M12 22C6 17 1.500 13 1.500 8A5.500 5.500 0 0 1 12 5.500 5.500 5.500 0 0 1 22.500 8c0 5-4.500 9-10.500 14z"/></symbol>
+<symbol id="s3" viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-4.300 7.500 5 5 0 1 0 2.900 8.600C10.400 19.800 9.500 21.600 8 23h8c-1.500-1.400-2.400-3.200-2.600-5.900a5 5 0 1 0 2.900-8.600A5 5 0 0 0 12 1z"/></symbol>
+<symbol id="fx" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#3a120d"/><circle cx="12" cy="12" r="9.500" fill="#f2a900"/><circle cx="12" cy="12" r="9.500" fill="none" stroke="#fff6e0" stroke-width="3" stroke-dasharray="4 5.950"/><circle cx="12" cy="12" r="5.500" fill="#d5321f"/></symbol>
+</defs></svg>
+
+<style>
+header{position:sticky;top:0;z-index:5;filter:drop-shadow(0 3px 0 #3a120d55)}
+.bar{background:var(--red);color:#fff6e0}.bar .w{display:flex;align-items:center;gap:6px 20px;min-height:60px}
+.logo{font-size:27px;text-decoration:none;color:#fff6e0;white-space:nowrap}.bar nav{display:flex;gap:4px;flex:1}
+.bar nav a{padding:10px 12px;border-radius:10px;text-decoration:none;font-weight:800}.bar nav a[aria-current]{background:#3a120d}
+.eu{display:flex;align-items:center;gap:8px;border:0;background:#3a120d;color:#fff6e0;border-radius:24px;padding:4px 14px 4px 4px;min-height:44px;font-weight:800;white-space:nowrap}.eu svg{width:36px;height:36px}.eu .f{width:18px;height:18px}
+.toldo{height:30px;background:repeating-linear-gradient(90deg,#d5321f 0 40px,#fff6e0 40px 80px);-webkit-mask:linear-gradient(#000 0 0) top/100% 11px no-repeat,radial-gradient(circle 20px at 20px 10px,#000 97%,#0000) 0 0/40px 100%;mask:linear-gradient(#000 0 0) top/100% 11px no-repeat,radial-gradient(circle 20px at 20px 10px,#000 97%,#0000) 0 0/40px 100%}
+@media(max-width:760px){.bar .w{flex-wrap:wrap;padding-block:8px 4px;justify-content:space-between}.bar nav{order:3;flex:1 0 100%;overflow-x:auto}.bar nav a{flex:none;padding:10px 7px;font-size:14px}.bar nav{justify-content:space-between}.logo{font-size:24px}}
+</style>
+<header><div class="bar"><div class="w"><a class="logo lil" href="#inicio">Pé de Mesa</a>
+<nav aria-label="Jogos"><a href="#truco-paulista">Paulista</a><a href="#truco-mineiro">Mineiro</a><a href="#domino">Dominó</a><a href="#poker">Poker</a><a href="#ranking">Ranking</a></nav>
+<button class="eu" id="eu" aria-label="Meu perfil"></button></div></div><div class="toldo"></div></header>
+
+<main id="inicio-v">
+<style>
+.hero{overflow:hidden;margin-top:-30px;padding-top:30px;background:linear-gradient(var(--wall) 0 0)}
+.hero .w{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:center}
+.hero .tx{display:grid;gap:18px;padding-block:36px}.hero .go{display:flex;flex-wrap:wrap;gap:12px}
+.cena{display:block;width:100%;align-self:end}
+.piso{height:26px;background:repeating-linear-gradient(90deg,#fff6e0 0 26px,#3a120d 26px 52px)}
+@media(max-width:820px){.hero .w{grid-template-columns:minmax(0,1fr);gap:0}.hero .tx{padding-block:22px 0}}
+</style>
+<section class="hero"><div class="w"><div class="tx"><h1>Puxa a cadeira que a mesa é sua</h1>
+<p style="font-size:18px">Truco, dominó e poker direto no navegador. Jogue contra a turma do bar ou chame os amigos por código.</p>
+<div class="go"><button class="bt" data-do="jogar" data-g="truco-paulista" data-n="2" data-f="100">Jogar truco agora</button><button class="bt b" data-do="codigo">Entrar com código</button></div>
+<button class="bt y" id="volta" data-do="voltar" hidden>Voltar para a partida em andamento</button></div>
+<svg class="cena" id="cena" viewBox="0 0 700 440" role="img" aria-label="Quatro amigos em volta de uma mesa de bar com cartas, dominó e fichas"></svg></div><div class="piso"></div></section>
+
+<style>
+.faixa{background:var(--wall2);padding-block:44px}.jogos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:20px}
+.jg{position:relative;display:flex;min-height:214px;border-radius:20px;border:3px solid #3a120d;color:#fff;text-decoration:none;overflow:hidden;box-shadow:0 6px 0 #3a120d;transition:transform .15s}
+.jg:hover{transform:translateY(-4px)}.jg>div{padding:22px;width:56%;display:flex;flex-direction:column;gap:8px;z-index:1}.jg h3{font-size:30px}.jg .bt{margin-top:auto;align-self:start}
+.jg svg{position:absolute;right:0;bottom:0;height:100%;width:52%}
+@media(max-width:700px){.jogos{grid-template-columns:minmax(0,1fr)}.jg{min-height:184px}.jg h3{font-size:26px}}
+</style>
+<section class="faixa"><div class="w"><h2>Escolha o jogo</h2><div class="jogos" id="jogos"></div></div></section>
+
+<style>
+.dia{background:#0d6b70;color:#fff6e0;padding-block:44px}.dia .w{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:40px}
+.bonus{display:grid;gap:14px;justify-items:start;align-content:start}.bonus .n{font-size:52px;color:#ffc233}
+.dias{display:flex;gap:6px}.dias i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;background:#084a4e}.dias i.k{background:#ffc233;color:#3a120d}
+.ms{display:grid;gap:16px;margin-top:16px}.mi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center}.mi .tr{height:14px;border-radius:7px;background:#084a4e;overflow:hidden}.mi .tr b{display:block;height:100%;background:#ffc233;border-radius:7px}.mi .bt{grid-row:span 2}
+@media(max-width:760px){.dia .w{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="dia"><div class="w"><div class="bonus" id="bonus"></div><div><h2>Missões de hoje</h2><div class="ms" id="ms"></div></div></div></section>
+</main>
+
+<main id="salas-v" hidden>
+<style>
+.topo{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:end;justify-content:space-between;padding-block:40px 22px}.topo p{max-width:60ch;margin-top:8px}
+.seg{display:inline-flex;border:2px solid #3a120d;border-radius:12px;overflow:hidden;background:#fff6e0;color:#3a120d}.seg button{border:0;background:none;min-height:44px;padding:8px 18px;font-weight:800}.seg button[aria-pressed=true]{background:#3a120d;color:#fff6e0}
+.sls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.sl{color:#fff;border:3px solid #3a120d;border-radius:20px;padding:22px;display:grid;gap:14px;box-shadow:0 6px 0 #3a120d}.sl dl{display:flex;gap:26px;margin:0}.sl dt{font-size:14px}.sl dd{margin:0;font-size:24px}
+.amg{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;background:var(--card);border:3px solid var(--line);border-radius:20px;padding:22px;margin-top:22px}.amg>div{flex:1 1 320px}
+.rg{padding-block:36px 50px;display:grid;gap:14px;max-width:70ch}.rg li{margin-bottom:8px}.rg ul{margin:0;padding-left:20px}
+@media(max-width:820px){.sls{grid-template-columns:minmax(0,1fr)}.sl{grid-template-columns:1fr auto;align-items:center}.sl h3{grid-column:1/-1}}
+</style><div class="w" id="salas"></div></main>
+
+<main id="perfil-v" hidden>
+<style>
+.pf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px;padding-block:40px 54px}.pf>section{display:grid;gap:18px;align-content:start}
+.avs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:400px}.avs button{border:4px solid transparent;background:none;border-radius:50%;padding:0;line-height:0}.avs button[aria-pressed=true]{border-color:var(--red)}
+.bars div{display:grid;grid-template-columns:8.500em minmax(0,1fr) auto;gap:12px;align-items:center;padding-block:7px}.bars u{height:16px;border-radius:8px;background:var(--wall2);overflow:hidden;text-decoration:none}.bars b{display:block;height:100%;background:var(--red)}
+.rk{list-style:none;margin:0;padding:0}.rk li{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:12px;font-weight:600}.rk li.eu2{background:var(--card)}.rk svg{width:42px;height:42px;flex:none}.rk .p{width:1.600em;font-size:24px}.rk .g{margin-left:auto;font-weight:800}
+@media(max-width:800px){.pf{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="w pf"><section><h2>Seu perfil</h2><label>Nome na mesa<input type="text" id="nome" maxlength="14" autocomplete="off"></label><div class="avs" id="avs" role="group" aria-label="Personagem"></div><div class="bars" id="bars"></div></section>
+<section id="rank"><h2>Ranking de vitórias</h2><p id="rkt"></p><ol class="rk" id="rk"></ol></section></div></main>
+
+<footer style="background:#3a120d;color:#fff6e0"><div class="w" style="padding-block:28px;display:flex;flex-wrap:wrap;gap:12px 40px;justify-content:space-between"><span class="lil" style="font-size:22px">Pé de Mesa</span><span style="flex:1 1 320px;max-width:62ch">Para maiores de 18 anos. As fichas são virtuais: não se compram, não se vendem e não viram dinheiro nem prêmio.</span></div></footer>
+
+<style>
+#mesa{position:fixed;inset:0;z-index:20;background:#8f1d12;color:#fff6e0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;--cw:clamp(50px,min(15vw,9.500vh),84px);user-select:none;-webkit-user-select:none}
+.hud{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#3a120d}.hud .ic{border:0;background:#642119;border-radius:10px;width:44px;height:44px;display:grid;place-items:center}.hud .ic svg{width:22px;height:22px}
+.pl{margin-inline:auto;display:flex;align-items:center;gap:12px;text-align:center;font-weight:800;font-size:15px;line-height:1.200}.pl b{font:400 28px/1 "Lilita One",sans-serif}.pl em{font-style:normal;background:#ffc233;color:#3a120d;border-radius:8px;padding:5px 10px}
+.felt{position:relative;margin:12px;border-radius:34px;background:#126b4b;border:12px solid #d5321f;box-shadow:inset 0 0 0 4px #3a120d55,0 0 0 3px #3a120d;overflow:hidden}
+.st{position:absolute;display:grid;justify-items:center;text-align:center;font-weight:800;font-size:14px;line-height:1.200;z-index:2;width:104px;transition:opacity .2s}.st .a{border-radius:50%;border:4px solid #0a4b34;line-height:0;position:relative}.st .a svg{width:54px;height:54px}.st.on .a{border-color:#ffc233}.st.off{opacity:.45}
+.st .nm{background:#0a4b34;border-radius:8px;padding:2px 8px;margin-top:-7px;z-index:1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st .sub{font-weight:600;font-size:13px}
+.st.t{top:8px;left:50%;translate:-50% 0}.st.l{left:2px;top:44%;translate:0 -50%}.st.r{right:2px;top:44%;translate:0 -50%}.st.b{bottom:6px;left:10px}
+.mh{display:flex;justify-content:center;margin-top:3px}.mh .c{--cw:26px;margin-inline:-5px}.mh .c.f{--cw:38px;margin-inline:-4px}.mh .pd{margin-inline:1px}
+.bub{position:absolute;z-index:6;background:#fff;color:#3a120d;font:400 20px/1.100 "Lilita One",sans-serif;padding:8px 14px;border-radius:14px;border:3px solid #3a120d;white-space:nowrap;animation:pop .18s}.st.t .bub{top:44px;left:74%}.st.l .bub{left:20px;top:-42px}.st.r .bub{right:8px;top:-42px}.st.b .bub{bottom:74px;left:8px}
+.g-poker .st.b .bub{left:84px;bottom:56px}@keyframes pop{from{transform:scale(.5)}}
+.c{--r:calc(var(--cw)*.11);width:var(--cw);aspect-ratio:5/7;border-radius:var(--r);background:#fffaf0;color:#21140f;border:1.500px solid #3a120d;position:relative;flex:none;display:block;padding:0;font:400 calc(var(--cw)*.4)/1 "Lilita One",sans-serif}.c.v{color:#d5321f}
+.c b{position:absolute;left:8%;top:5%;font-weight:400}.c svg{position:absolute;right:9%;bottom:8%;width:58%;height:auto;aspect-ratio:1;fill:currentColor}.c.k{background:repeating-linear-gradient(45deg,#d5321f 0 5px,#ffc233 5px 10px);box-shadow:inset 0 0 0 calc(var(--cw)*.07) #fffaf0}.c.mn{box-shadow:0 0 0 4px #ffc233}.c.ap{filter:brightness(.62)}
+.new{animation:cai .22s ease-out}@keyframes cai{from{transform:translateY(26px) scale(1.150);opacity:.2}}
+.ct{position:absolute;inset:0;display:grid;place-items:center}.vz{position:relative;width:calc(var(--cw)*3.600);height:calc(var(--cw)*3.500)}.vz>.c{position:absolute}
+.vz .pb{left:50%;bottom:0;translate:-50% 0}.vz .pt{left:50%;top:0;translate:-50% 0}.vz .pl_{left:0;top:50%;translate:0 -50%}.vz .pr{right:0;top:50%;translate:0 -50%}
+.vira{position:absolute;right:14px;bottom:12px;display:grid;justify-items:center;gap:4px;font-size:13px;font-weight:800;text-align:center}.vira .c{--cw:46px}
+.msg{position:absolute;z-index:7;left:50%;top:50%;translate:-50% -50%;background:#3a120d;border-radius:14px;padding:12px 20px;text-align:center;font:400 22px/1.200 "Lilita One",sans-serif;max-width:88%;width:max-content;pointer-events:none;animation:pop .18s}
+.mao{padding:4px 12px 14px;display:grid;gap:10px;justify-items:center}.hd{display:flex;justify-content:center;gap:8px;min-height:calc(var(--cw)*1.400);align-items:end;flex-wrap:wrap}
+.hd button{transition:transform .12s}.hd .c:not(:disabled):hover,.hd .pd:not(:disabled):hover{transform:translateY(-8px)}.hd button:disabled{cursor:default}
+.ac{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;min-height:50px;align-items:center;font-weight:800;text-align:center}.ac input[type=range]{width:min(220px,50vw);accent-color:#ffc233;min-height:44px}
+.pd{display:block;border:0;background:none;padding:0;line-height:0;flex:none}.pd.no{opacity:.45}.chain{position:absolute;left:50%;top:50%}.chain svg{position:absolute;display:block}
+.mesa5{display:flex;gap:6px;justify-content:center}.mesa5 .c{--cw:clamp(42px,min(13vw,9vh),70px)}.pot{font:400 22px/1 "Lilita One",sans-serif;margin-bottom:10px;text-align:center}
+.st .ap{display:inline-flex;gap:4px;align-items:center;background:#3a120d;border-radius:12px;padding:2px 9px;font-size:14px}.ap svg{width:16px;height:16px}
+@media(max-width:600px){.felt{margin:6px;border-width:8px;border-radius:24px}.hud{padding:6px 8px;gap:6px}.pl{font-size:13px;gap:8px}.st{width:84px;font-size:13px}.st .a svg{width:44px;height:44px}.st.b{left:2px}.st.l,.st.r{top:20%}.vz{width:calc(var(--cw)*3.200)}.n4 .ct{padding-top:22%}.n4 .chain{top:60%}}
+.g-domino .msg{top:auto;bottom:10px;translate:-50% 0}.g-poker .msg{top:auto;bottom:8%;translate:-50% 0}
+@media(max-height:620px){.st .a svg{width:38px;height:38px}}
+dialog{border:3px solid #3a120d;border-radius:22px;background:var(--card);color:var(--ink);padding:26px;width:min(440px,calc(100vw - 32px));box-shadow:0 8px 0 #3a120d}dialog::backdrop{background:#1b0604b3}
+#dlg form,#dlg>div{display:grid;gap:16px}.lug{list-style:none;margin:0;padding:0;display:grid;gap:8px}.lug li{display:flex;gap:10px;align-items:center;font-weight:800}.lug svg{width:42px;height:42px}
+.cod{font-size:52px;letter-spacing:.080em;text-align:center}#aviso{position:fixed;z-index:60;left:50%;bottom:24px;translate:-50% 0;background:#3a120d;color:#fff6e0;border:2px solid #ffc233;border-radius:14px;padding:12px 20px;font-weight:800;width:max-content;max-width:calc(100vw - 32px)}
+</style>
+<section id="mesa" aria-label="Mesa de jogo" hidden></section>
+<dialog id="dlg"></dialog><div id="aviso" role="status" hidden></div>
+<script src="jogos.js"></script><script src="app.js"></script>
+</body></html>

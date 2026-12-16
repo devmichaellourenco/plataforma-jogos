@@ -1,0 +1,62 @@
+import type { ComponentType } from 'react';
+import type { GameAction, GameModule } from '../core/game';
+import type { Stake } from '../match/match';
+import type { SeatProfile } from '../online/protocol';
+
+/**
+ * Contrato entre as telas da plataforma e as telas de um jogo.
+ *
+ * A plataforma desenha o salão (bilhete, salas, carteira, convite online),
+ * a sala de espera, o topo e o abandono. O jogo entrega só o que é dele: a mesa,
+ * a arte do salão e o "como se joga".
+ */
+
+/** Tudo o que a mesa de um jogo recebe, venha a partida deste aparelho ou do servidor. */
+export interface TableProps<V, A> {
+  view: V;
+  stake: Stake | null;
+  /** Prêmio já creditado (mesa paga, quando você vence). */
+  prizeCredited: boolean;
+  /**
+   * Relógio do servidor (mesa online): quando o tempo acaba, em `Date.now()`.
+   * Sem ele (undefined), a partida é contra robôs e não tem relógio.
+   */
+  deadlineAt?: number | null;
+  /** Jogadores sem conexão agora (mesa online). */
+  offline?: string[];
+  /** Envia uma ação; devolve o erro, se a recusa for imediata. */
+  onAct: (action: A) => string | undefined;
+  onLeave: () => void;
+  /** Mesa online: voltar à sala de espera com as mesmas pessoas. */
+  onRematch?: () => void;
+  /** Reações na tela agora (mesa online). */
+  reactions?: { id: number; playerId: string; reaction: number }[];
+  /** Mesa online: manda uma reação rápida (índice em `REACTIONS`). */
+  onReact?: (reaction: number) => void;
+  /** Perfil público de quem joga com conta, por jogador (mesa online, E30). */
+  profiles?: Record<string, SeatProfile>;
+}
+
+export interface GameUI<V, A> {
+  /** Logotipo; `compact` na barra do topo durante a partida. */
+  Logo: ComponentType<{ compact?: boolean }>;
+  /** Montado uma vez no topo do app (ex.: definições SVG das cartas). */
+  Global?: ComponentType;
+  /** Arte do salão, ao lado do bilhete. */
+  Hero: ComponentType;
+  /** "Como se joga". */
+  HowToPlay: ComponentType;
+  Table: ComponentType<TableProps<V, A>>;
+  /** Desenho de um avatar e os ids que o jogador pode escolher. */
+  Avatar?: ComponentType<{ id: string; size?: number }>;
+  avatars?: readonly string[];
+}
+
+/** Um jogo completo para a plataforma: regras e telas. */
+export interface GameKit<S, A extends GameAction, V> {
+  module: GameModule<S, A, V>;
+  ui: GameUI<V, A>;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyGameKit = GameKit<any, any, any>;

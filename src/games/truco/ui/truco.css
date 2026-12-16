@@ -1,0 +1,27 @@
+/* Mesa do truco. A tela inteira é a mesa: placar, feltro e mão cabem sem rolar. */
+.in-game { background: #8f1d12; min-height: 100dvh; } .in-game .topbar { filter: none; } .in-game .bar { background: #3a120d; }
+.truco { --cw: clamp(52px, min(16vw, 10.500dvh), 88px); height: calc(100dvh - 58px); min-height: 480px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #8f1d12; color: #fff6e0; user-select: none; -webkit-user-select: none; }
+.replay .truco { height: calc(100dvh - 124px); }
+.replay .actions, .replay .prompt p { display: none; } .replay .my-hand { pointer-events: none; }
+.score-bar { display: flex; justify-content: center; align-items: center; gap: 22px; padding: 8px 14px 0; text-align: center; } .score-bar div { display: grid; min-width: 84px; } .score-bar b { font: 400 32px/1 var(--display); }
+.score-bar p { display: grid; gap: 4px; justify-items: center; background: #ffc233; color: #3a120d; border-radius: 10px; padding: 5px 14px; } .score-bar strong { font: 400 20px/1 var(--display); } .score-bar span { display: flex; gap: 5px; }
+.score-bar i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #3a120d; } .score-bar i.won { background: #126b4b; } .score-bar i.lost { background: #d5321f; } .score-bar i.tie { background: linear-gradient(#3a120d 0 0) center / 100% 3px no-repeat; }
+.truco .felt { position: relative; width: min(980px, 100% - 20px); justify-self: center; margin: 10px; border-radius: 34px; background: #126b4b; border: 12px solid #d5321f; box-shadow: inset 0 0 0 4px #3a120d55, 0 0 0 3px #3a120d; }
+.truco .seat { position: absolute; display: grid; justify-items: center; line-height: 1.2; text-align: center; font-size: 15px; z-index: 2; } .truco .seat > b { background: #0a4b34; border-radius: 8px; padding: 2px 10px; margin-top: -8px; z-index: 1; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.truco .seat.rival { top: 10px; left: 50%; translate: -50% 0; } .truco .seat.mine { left: 14px; bottom: 10px; } .truco .seat.away { opacity: .6; }
+.seat-face { border: 4px solid #0a4b34; border-radius: 50%; transition: border-color .2s; } .seat.on .seat-face { border-color: #ffc233; }
+.rival-hand { display: flex; margin-top: 4px; min-height: 42px; } .rival-hand .pcard { --cw: 30px; margin-inline: -5px; }
+.bubble { position: absolute; z-index: 6; left: 78%; top: 8px; background: #fff; color: #3a120d; font: 400 21px/1.1 var(--display); padding: 9px 15px; border-radius: 14px; border: 3px solid #3a120d; white-space: nowrap; animation: pop .18s, gone .3s 2s forwards; } .seat.mine .bubble { left: 34px; top: -34px; }
+@keyframes pop { from { transform: scale(.5); } } @keyframes gone { to { opacity: 0; visibility: hidden; } }
+.pcard { --r: calc(var(--cw) * .11); display: block; flex: none; position: relative; width: var(--cw); min-height: 0; aspect-ratio: 5 / 7; padding: 0; border: 1.500px solid #3a120d; border-radius: var(--r); background: #fffaf0; box-shadow: none; font: 400 calc(var(--cw) * .42) / 1 var(--display); color: #21140f; }
+.pcard.red { color: #d5321f; } .pcard b { position: absolute; left: 8%; top: 5%; font-weight: 400; } .pcard svg { position: absolute; right: 9%; bottom: 8%; width: 58%; }
+.pcard.back { background: repeating-linear-gradient(45deg, #d5321f 0 5px, #ffc233 5px 10px); box-shadow: inset 0 0 0 calc(var(--cw) * .07) #fffaf0; } .pcard.trump { box-shadow: 0 0 0 4px #ffc233; } .pcard.beaten { filter: brightness(.62); } button.pcard:disabled { opacity: 1; }
+.played { position: absolute; left: 50%; top: 56%; translate: -50% -50%; width: calc(var(--cw) * 2.300); height: calc(var(--cw) * 2); } .played .pcard { position: absolute; animation: land .22s ease-out; } .played .from-rival { right: 0; top: 0; rotate: 4deg; } .played .from-me { left: 0; bottom: 0; rotate: -4deg; }
+@keyframes land { from { transform: scale(1.200); opacity: .2; } }
+.vira { position: absolute; right: 14px; bottom: 12px; display: grid; justify-items: center; gap: 4px; } .vira .pcard { --cw: 50px; } .truco .react { right: auto; left: 100px; bottom: 14px; }
+.table-note { position: absolute; z-index: 7; left: 50%; top: 56%; translate: -50% -50%; width: max-content; max-width: 90%; background: #3a120d; border-radius: 14px; padding: 12px 20px; font: 400 22px/1.2 var(--display); text-align: center; animation: pop .18s; }
+.game-over { position: absolute; z-index: 8; inset: 0; margin: auto; width: min(420px, calc(100% - 24px)); height: max-content; background: #fff6e0; color: #3a120d; border: 3px solid #3a120d; border-radius: 22px; box-shadow: 0 8px 0 #3a120d; padding: 24px; display: grid; gap: 14px; animation: pop .2s; }
+.dock { display: grid; gap: 8px; justify-items: center; padding: 2px 12px 16px; } .prompt { display: flex; align-items: center; gap: 10px; min-height: 42px; font-weight: 800; text-align: center; } .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; min-height: 48px; }
+.my-hand { display: flex; gap: 10px; min-height: calc(var(--cw) * 1.4); } .my-hand .pcard { transition: transform .12s; } .my-hand .pcard:not(:disabled):hover, .my-hand .pcard:not(:disabled):focus-visible { transform: translateY(-8px); }
+@media (max-width: 600px) { .truco .felt { border-width: 8px; border-radius: 24px; margin: 8px; width: calc(100% - 16px); } .seat-face .face { width: 48px; height: 48px; } .score-bar { gap: 10px; } }
+@media (max-height: 640px) { .seat-face .face { width: 40px; height: 40px; } .rival-hand .pcard { --cw: 22px; } .rival-hand { min-height: 31px; } }

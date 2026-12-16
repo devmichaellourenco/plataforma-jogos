@@ -1,0 +1,19 @@
+# Pé de Mesa
+
+Jogos de mesa brasileiros no navegador. Primeiro jogo: Truco Paulista mano a mano, contra robô, com amigos por convite ou valendo fichas virtuais.
+
+Precisa do Node 22.5 ou mais novo.
+
+```bash
+npm install
+npm run server   # terminal 1: mesas online, contas e fichas (porta 8787)
+npm run dev      # terminal 2: site em http://localhost:5173
+npm run check    # tipos, lint e testes
+```
+
+Sem provedor de e-mail, o código para entrar na conta aparece no terminal do servidor.
+
+Para testar a mesa com amigos sozinho, abra o convite numa janela anônima. Nas mesas de fichas o servidor não junta duas contas do mesmo endereço de internet: abra uma em `localhost:5173` e outra em `127.0.0.1:5173`.
+
+- Como o código se organiza: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- O que vem a seguir: [docs/ROADMAP.md](docs/ROADMAP.md)

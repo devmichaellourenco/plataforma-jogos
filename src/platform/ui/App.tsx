@@ -1,0 +1,164 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { GameAction } from '../core/game';
+import { startFriendlyMatch, type Match } from '../match/match';
+import type { OnlineClient } from '../online/client';
+import { notifyHidden } from '../pwa/push';
+import { LoginModal, ProfilePanel } from './Account';
+import { AdminPanel } from './Admin';
+import { AvatarProvider, PlayerAvatar } from './Avatar';
+import { InstallButton } from './Install';
+import { Lobby } from './Lobby';
+import { LocalTable } from './LocalTable';
+import { OnlineRoom, useOnlineState } from './Online';
+import { ChipIcon, SoundIcon, UserIcon } from './Pieces';
+import { PrivacyPolicy } from './Privacy';
+import { ReplayView } from './Replay';
+import { WalletPanel } from './WalletPanel';
+import { useAccount } from './account-context';
+import type { GameKit } from './game-ui';
+import { play, setMuted, useMuted } from './sound';
+import { useWallet } from './wallet-context';
+
+export type OnlineIntent =
+  | { kind: 'create' }
+  | { kind: 'join'; code: string }
+  /** Fila da mesa de fichas. */
+  | { kind: 'queue'; roomId: string; players: number };
+
+/** Semente da partida. `crypto.randomUUID` não existe em http:// pela rede local (celular no mesmo Wi-Fi). */
+const newSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
+
+/**
+ * A casca do site, igual para qualquer jogo: topo, salão, partida contra robôs, mesa online,
+ * abandono e fichas. O jogo chega pronto em `kit`; a conexão online, por `connect`.
+ */
+export function App<S, A extends GameAction, V>({ kit, connect, resume = null }: {
+  kit: GameKit<S, A, V>;
+  connect: () => OnlineClient<A, V>;
+  /** Conexão já aberta ao carregar (recarregou a página no meio de uma mesa online). */
+  resume?: OnlineClient<A, V> | null;
+}) {
+  const { module: game, ui } = kit;
+  const { wallet, balance, refresh: refreshWallet } = useWallet();
+  const { me, refresh: refreshAccount } = useAccount();
+  /** Entrar na conta aberto, com o motivo (ou '' sem motivo). */
+  const [login, setLogin] = useState<string | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [replayId, setReplayId] = useState<string | null>(null);
+  const [adminOpen, setAdminOpen] = useState(() => new URLSearchParams(location.search).has('painel'));
+  const [privacyOpen, setPrivacyOpen] = useState(() => new URLSearchParams(location.search).has('privacidade'));
+  const [match, setMatch] = useState<Match<S> | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [online, setOnline] = useState<OnlineClient<A, V> | null>(resume);
+  const onlineState = useOnlineState(online);
+  const onlineStarted = !!onlineState?.room?.started;
+  const onlineOver = !!onlineState?.over;
+  const playing = (match !== null && !game.outcome(match.state).over) || (onlineStarted && !onlineOver);
+  const inGame = match !== null || onlineStarted || replayId !== null;
+  const rankedStarted = onlineStarted && onlineState?.room?.mode === 'ranked';
+  const muted = useMuted();
+
+  // A mesa de fichas formou enquanto a pessoa olhava outra aba: chama de volta.
+  useEffect(() => {
+    if (rankedStarted) void notifyHidden('Pé de Mesa: sua mesa começou', 'O adversário chegou. Volte para jogar.');
+  }, [rankedStarted]);
+
+  // Partida online terminou: o servidor já pagou o prêmio e contou a partida.
+  useEffect(() => {
+    if (!onlineOver) return;
+    void refreshWallet();
+    void refreshAccount();
+  }, [onlineOver, refreshWallet, refreshAccount]);
+
+  function goOnline(intent: OnlineIntent, name: string) {
+    const client = connect();
+    // O convite já foi usado: tira o código do endereço.
+    if (location.search) history.replaceState(null, '', location.pathname);
+    if (intent.kind === 'create') client.create(name);
+    else if (intent.kind === 'join') client.join(intent.code, name);
+    else client.queueFor(intent.roomId, intent.players);
+    setOnline(client);
+  }
+
+  function exitOnline() {
+    online?.leave();
+    online?.close();
+    setOnline(null);
+  }
+
+  const startLocal = useCallback((humanName: string, botCount: number) => {
+    setMatch(startFriendlyMatch(game, { humanName, botCount, seed: newSeed() }));
+  }, [game]);
+
+  function abandon() {
+    if (online) exitOnline();
+    setLeaving(false);
+    setMatch(null);
+  }
+
+  const home = () => history.replaceState(null, '', location.pathname);
+
+  return (
+    <AvatarProvider Avatar={ui.Avatar} avatars={ui.avatars}>
+      <div className={`app ${inGame ? 'in-game' : ''}`}>
+        <header className="topbar">
+          <div className="bar">
+            <ui.Logo compact={inGame} />
+            {playing && <button type="button" className="quiet" onClick={() => { play('tap'); setLeaving(true); }}>Abandonar</button>}
+            <span className="grow" />
+            {!inGame && <>
+              {wallet && (
+                <button type="button" className="quiet" data-testid="balance" title="Suas fichas" onClick={() => setWalletOpen(true)}>
+                  <ChipIcon /> {balance === null ? '...' : balance.toLocaleString('pt-BR')}
+                </button>
+              )}
+              {me ? (
+                <button type="button" className="quiet" data-testid="account" title="Seu perfil" onClick={() => { play('tap'); setProfileOpen(true); }}>
+                  <PlayerAvatar id={me.account.avatar} size={30} /> <span className="nick">{me.account.nickname}</span>
+                </button>
+              ) : me === null && (
+                <button type="button" className="quiet" data-testid="login" onClick={() => { play('tap'); setLogin(''); }}><UserIcon /> Entrar</button>
+              )}
+              <InstallButton />
+            </>}
+            <button type="button" className="quiet icon" aria-pressed={muted} aria-label={muted ? 'Ligar som' : 'Desligar som'} onClick={() => setMuted(!muted)}>
+              <SoundIcon muted={muted} />
+            </button>
+          </div>
+          {!inGame && <div className="awning" aria-hidden="true" />}
+        </header>
+        {match ? (
+          <LocalTable kit={kit} match={match} onChange={setMatch} onLeave={() => setMatch(null)} onRematch={() => startLocal(match.seats[0]!.name, match.seats.length - 1)} />
+        ) : replayId ? (
+          <ReplayView kit={kit} matchId={replayId} onClose={() => setReplayId(null)} />
+        ) : privacyOpen ? (
+          <PrivacyPolicy title="Pé de Mesa" onClose={() => { home(); setPrivacyOpen(false); }} />
+        ) : adminOpen && me ? (
+          <AdminPanel onClose={() => { home(); setAdminOpen(false); }} />
+        ) : online && onlineState ? (
+          <OnlineRoom kit={kit} client={online} state={onlineState} onExit={exitOnline} />
+        ) : (
+          <Lobby kit={kit} onLocal={startLocal} onOnline={goOnline} onLogin={setLogin} />
+        )}
+        {leaving && playing && (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="leave-title">
+            <div className="modal">
+              <h2 id="leave-title">Abandonar a partida?</h2>
+              <p>{match ? 'A partida acaba aqui e você volta ao salão.' : 'Um robô assume o seu lugar e joga até o fim. Você não volta para esta partida.'}</p>
+              {rankedStarted && <p className="message">A sua entrada não volta e você não recebe o prêmio.</p>}
+              <div className="row">
+                <button type="button" className="primary" autoFocus onClick={() => setLeaving(false)}>Continuar jogando</button>
+                <button type="button" className="danger" onClick={abandon}>Abandonar</button>
+              </div>
+            </div>
+          </div>
+        )}
+        {login !== null && !me && <LoginModal reason={login || undefined} onClose={() => setLogin(null)} />}
+        {profileOpen && me && <ProfilePanel onClose={() => setProfileOpen(false)} onWallet={() => { setProfileOpen(false); setWalletOpen(true); }}
+          onReplay={(id) => { setProfileOpen(false); setReplayId(id); }} onPrivacy={() => { setProfileOpen(false); setPrivacyOpen(true); }} />}
+        {walletOpen && wallet && <WalletPanel onClose={() => setWalletOpen(false)} />}
+      </div>
+    </AvatarProvider>
+  );
+}
