@@ -17,3 +17,4 @@ Para testar a mesa com amigos sozinho, abra o convite numa janela anônima. Nas 
 
 - Como o código se organiza: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - O que vem a seguir: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Como publicar: [docs/DEPLOY.md](docs/DEPLOY.md)
