@@ -34,7 +34,6 @@ export function Daily({ view, now, onAct, onShop }: Props) {
   const helperOn = view.helperUntil > now;
   return (
     <section className="daily" id="dia" aria-label="Dia na roça">
-      <h2>Dia na roça</h2>
 
       <div className={`gift ${view.giftReady ? 'ready' : ''}`}>
         <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true" className="gift-box">

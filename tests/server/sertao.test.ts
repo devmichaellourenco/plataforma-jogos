@@ -223,6 +223,16 @@ describe('Sertão Fértil no servidor', () => {
       await expect(routes()(req('POST', '/api/sertao/roca', { type: 'harvest', plot: 0 }))).rejects.toMatchObject({ status: 400, message: 'O canteiro está vazio.' });
       await expect(routes()(req('POST', '/api/sertao/vizinhos/bia/beliscar', { plot: 0 }))).rejects.toMatchObject({ status: 400 });
     });
+
+    it('produção e metas passam pela rota; produto ou meta desconhecidos são recusados', async () => {
+      const got = await routes()(req('POST', '/api/sertao/roca', { type: 'collect', product: 'ovo' })) as { products: { ovo: number } };
+      expect(got.products.ovo).toBeGreaterThan(0);
+      expect(await routes()(req('POST', '/api/sertao/roca', { type: 'sellProduct', product: 'ovo', amount: 1 }))).toMatchObject({ products: { ovo: got.products.ovo - 1 } });
+      await expect(routes()(req('POST', '/api/sertao/roca', { type: 'collect', product: 'ouro' }))).rejects.toMatchObject({ status: 400 });
+      await expect(routes()(req('POST', '/api/sertao/roca', { type: 'claim', goal: 'colheita' }))).rejects.toMatchObject({ status: 400, message: expect.stringContaining('Ainda falta') });
+      await expect(routes()(req('POST', '/api/sertao/roca', { type: 'claim', goal: 'joias' }))).rejects.toMatchObject({ status: 400 });
+      await expect(routes()(req('POST', '/api/sertao/roca', { type: 'mill' }))).rejects.toMatchObject({ status: 400, message: expect.stringContaining('casa de farinha') });
+    });
   });
 
   it('joias: entram com chave única e não mexem nas fichas nem em tostões', () => {

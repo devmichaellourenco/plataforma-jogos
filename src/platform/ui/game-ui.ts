@@ -79,6 +79,10 @@ export interface PageKit {
   accent?: string;
   /** Linha pequena do cartão (no lugar de "2 a 4 jogadores"). */
   note?: string;
+  /** A página ocupa a tela inteira abaixo do topo (sem toldo nem rolagem da página). */
+  fullscreen?: boolean;
+  /** A página mostra os saldos dela no topo (`PageProps.topbarSlot`), no lugar das fichas. */
+  ownsTopbar?: boolean;
   Page: ComponentType<PageProps>;
 }
 
@@ -87,4 +91,6 @@ export interface PageProps {
   onHome: () => void;
   /** Abre o "Entrar", com o motivo. */
   onLogin: (reason: string) => void;
+  /** Espaço no topo, ao lado do perfil, que a página pode preencher (com createPortal). */
+  topbarSlot?: HTMLElement | null;
 }

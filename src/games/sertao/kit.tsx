@@ -10,5 +10,7 @@ export const sertaoKit: PageKit = {
   note: 'Jogo de roça · uma por conta · com vizinhos',
   Cover: SertaoCover,
   accent: '#c4612f',
+  fullscreen: true,
+  ownsTopbar: true,
   Page: FarmPage,
 };

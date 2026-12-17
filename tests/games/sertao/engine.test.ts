@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
+  ANIMALS, GOALS, MEDALS, MILL, PRODUCTS, CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
 } from '../../../src/games/sertao/engine';
 
@@ -110,7 +110,7 @@ describe('Sertão Fértil: a roça', () => {
     farm = applyFarm(farm, { type: 'plant', plot: 0, crop: 'coentro' }, T0);
     farm = applyFarm(farm, { type: 'plant', plot: 1, crop: 'feijao' }, T0);
     expect(() => applyFarm(farm, { type: 'harvestAll' }, T0)).toThrow('Nada maduro');
-    const done = applyFarm(farm, { type: 'harvestAll' }, T0 + 2 * MIN);
+    const done = applyFarm(farm, { type: 'harvestAll' }, T0 + CROP.coentro.growMs);
     expect(done.plots[0]).toBeNull();
     expect(done.plots[1]).not.toBeNull();
   });
@@ -168,7 +168,7 @@ describe('Sertão Fértil: vizinhança', () => {
 
   it('a visão do vizinho não mostra tostões nem celeiro', () => {
     const view = neighborView(createFarm('o'), 'v', createFarm('v'), T0);
-    expect(Object.keys(view).sort()).toEqual(['house', 'improvements', 'level', 'now', 'plots']);
+    expect(Object.keys(view).sort()).toEqual(['house', 'improvements', 'level', 'medals', 'now', 'plots']);
   });
 
   it('a tabela de sementes vai do nível 1 ao 9, cada uma rendendo mais que a semente', () => {
@@ -464,5 +464,98 @@ describe('Sertão Fértil: joias', () => {
     expect(farm.gems).toBe(2);
     expect(farm.gemsLog).toHaveLength(1);
     expect('drops' in farm).toBe(false);
+  });
+});
+
+describe('Sertão Fértil: produção', () => {
+  const HOUR = 3_600_000;
+  const lvl = (n: number) => xpForLevel(n);
+
+  it('coentro não rende mais por hora que as outras sementes', () => {
+    const perHour = (c: (typeof CROPS)[number]) => ((c.yield * c.price - c.seed) / c.growMs) * HOUR;
+    const xpHour = (c: (typeof CROPS)[number]) => (c.xp / c.growMs) * HOUR;
+    for (const c of CROPS.filter((x) => x.id !== 'coentro' && x.level <= 3)) {
+      expect(perHour(CROP.coentro)).toBeLessThanOrEqual(perHour(c));
+      expect(xpHour(CROP.coentro)).toBeLessThanOrEqual(xpHour(c) + 4);
+    }
+  });
+
+  it('galinhas juntam um ovo por hora até encher, e recolher guarda o resto do tempo', () => {
+    let farm = applyFarm(createFarm('g'), { type: 'collect', product: 'ovo' }, T0);
+    // Roça sem data: as galinhas já estão cheias.
+    expect(farm.products?.ovo).toBe(ANIMALS.ovo.cap);
+    expect(farm.xp).toBe(ANIMALS.ovo.cap * PRODUCTS.ovo.xp);
+    expect(() => applyFarm(farm, { type: 'collect', product: 'ovo' }, T0 + HOUR - 1)).toThrow('ainda não');
+    farm = applyFarm(farm, { type: 'collect', product: 'ovo' }, T0 + 2.5 * HOUR);
+    expect(farm.products?.ovo).toBe(ANIMALS.ovo.cap + 2);
+    // Sobrou meia hora: o próximo sai meia hora depois.
+    expect(farmView(farm, T0 + 2.5 * HOUR).animals.find((a) => a.product === 'ovo')!.nextAt).toBe(T0 + 3 * HOUR);
+    expect(farmView(farm, T0 + 100 * HOUR).animals.find((a) => a.product === 'ovo')!.ready).toBe(ANIMALS.ovo.cap);
+  });
+
+  it('leite só com o curral, e as cabras começam a juntar na compra', () => {
+    const base = { ...createFarm('l'), xp: lvl(4), coins: 5000 };
+    expect(() => applyFarm(base, { type: 'collect', product: 'leite' }, T0)).toThrow('curral');
+    const farm = applyFarm(base, { type: 'buyImprovement', id: 'curral' }, T0);
+    expect(() => applyFarm(farm, { type: 'collect', product: 'leite' }, T0 + HOUR)).toThrow('ainda não');
+    const got = applyFarm(farm, { type: 'collect', product: 'leite' }, T0 + ANIMALS.leite.everyMs * 2);
+    expect(got.products?.leite).toBe(2);
+    const sold = applyFarm(got, { type: 'sellProduct', product: 'leite', amount: 2 }, T0 + ANIMALS.leite.everyMs * 2);
+    expect(sold.coins).toBe(got.coins + 2 * PRODUCTS.leite.price);
+    expect(() => applyFarm(sold, { type: 'sellProduct', product: 'leite', amount: 1 }, T0)).toThrow('Não tem tanto');
+  });
+
+  it('casa de farinha: a mandioca entra na fila e sai farinha; joias adiantam a fila', () => {
+    const base: FarmState = { ...createFarm('f'), xp: lvl(11), improvements: ['farinha'], barn: { mandioca: 10 }, gems: 10 };
+    expect(() => applyFarm({ ...base, improvements: [] }, { type: 'mill' }, T0)).toThrow('casa de farinha');
+    let farm = applyFarm(base, { type: 'mill' }, T0);
+    farm = applyFarm(farm, { type: 'mill' }, T0);
+    farm = applyFarm(farm, { type: 'mill' }, T0);
+    expect(farm.barn.mandioca).toBe(10 - 3 * MILL.mandioca);
+    expect(farm.mill).toEqual([T0 + MILL.makeMs, T0 + 2 * MILL.makeMs, T0 + 3 * MILL.makeMs]);
+    expect(() => applyFarm({ ...farm, barn: { mandioca: 9 } }, { type: 'mill' }, T0)).toThrow('fila');
+    expect(() => applyFarm(farm, { type: 'collect', product: 'farinha' }, T0)).toThrow('Nenhuma');
+    const one = applyFarm(farm, { type: 'collect', product: 'farinha' }, T0 + MILL.makeMs);
+    expect(one.products?.farinha).toBe(1);
+    expect(one.mill).toHaveLength(2);
+    expect(() => applyFarm({ ...one, barn: {} }, { type: 'mill' }, T0)).toThrow('mandiocas');
+    // Adiantar: joias pelas horas que faltam para a última fornada.
+    const rushed = applyFarm(one, { type: 'millNow' }, T0 + MILL.makeMs);
+    expect(rushed.gems).toBe(10 - 4);
+    const all = applyFarm(rushed, { type: 'collect', product: 'farinha' }, T0 + MILL.makeMs);
+    expect(all.products?.farinha).toBe(3);
+    expect(() => applyFarm(all, { type: 'millNow' }, T0 + MILL.makeMs)).toThrow('esperando');
+    // Vender tudo leva a farinha junto.
+    expect(applyFarm(all, { type: 'sellAll' }, T0 + MILL.makeMs).coins).toBe(all.coins + 3 * PRODUCTS.farinha.price + (all.barn.mandioca ?? 0) * 27);
+  });
+});
+
+describe('Sertão Fértil: metas e medalhas', () => {
+  it('colher, cuidar, vender, entregar e ajudar contam nas metas', () => {
+    const { farm, p } = farmWith(1);
+    const tended = applyFarm(farm, { type: 'tend', plot: 0, problem: p.problems[0]!.kind }, p.problems[0]!.at);
+    const done = applyFarm(tended, { type: 'harvest', plot: 0 }, p.readyAt);
+    const sold = applyFarm(done, { type: 'sellAll' }, p.readyAt);
+    expect(sold.stats).toMatchObject({ cuidado: 1, colheita: 1, vendas: sold.coins - done.coins });
+    const helper = helpNeighbor(farm, createFarm('h'), 0, p.problems[0]!.kind, p.problems[0]!.at).helper;
+    expect(helper.stats?.vizinho).toBe(1);
+  });
+
+  it('pegar a medalha dá tostões e adubo, um degrau por vez, até o ouro', () => {
+    const goal = GOALS.find((g) => g.id === 'colheita')!;
+    let farm: FarmState = { ...createFarm('m'), stats: { colheita: goal.steps[0] - 1 } };
+    expect(() => applyFarm(farm, { type: 'claim', goal: 'colheita' }, T0)).toThrow('Ainda falta');
+    expect(farmView(farm, T0).goals.find((g) => g.id === 'colheita')!.claimable).toBe(false);
+    farm = { ...farm, stats: { colheita: goal.steps[2] } };
+    expect(farmView(farm, T0).goals.find((g) => g.id === 'colheita')!.claimable).toBe(true);
+    const coins = farm.coins;
+    for (let i = 0; i < 3; i++) farm = applyFarm(farm, { type: 'claim', goal: 'colheita' }, T0);
+    expect(farm.coins).toBe(coins + MEDALS.reduce((s, m) => s + m.coins, 0));
+    expect(farm.items?.adubo).toBe(MEDALS.reduce((s, m) => s + m.adubo, 0));
+    expect(farm.medals?.colheita).toBe(3);
+    expect(() => applyFarm(farm, { type: 'claim', goal: 'colheita' }, T0)).toThrow('todas');
+    // Medalhas aparecem para quem visita; as joias não compram medalha.
+    expect(neighborView(farm, 'v', createFarm('v'), T0).medals).toEqual({ colheita: 3 });
+    expect(farm.gemsLog ?? []).toHaveLength(0);
   });
 });

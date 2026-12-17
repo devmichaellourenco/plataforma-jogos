@@ -5,8 +5,8 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  CROP, CROPS, DAILY, EXCHANGE, GEMS, HOUSES, ITEMS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
-  type CropId, type ImprovementId, type ItemId, type ProblemKind,
+  ANIMALS, CROP, CROPS, DAILY, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  type AnimalProduct, type CropId, type GoalId, type ImprovementId, type ItemId, type ProblemKind, type ProductId,
 } from './crops';
 
 export interface Problem {
@@ -70,6 +70,15 @@ export interface FarmState {
   gemsLog?: GemEntry[];
   /** Compras de joias (simuladas) hoje. */
   gemBuysToday?: number;
+  /** Produtos guardados (ovos, leite, farinha), esperando venda. */
+  products?: Partial<Record<ProductId, number>>;
+  /** Desde quando cada bicho está juntando (sem data: já está cheio). */
+  animalsAt?: Partial<Record<AnimalProduct, number>>;
+  /** Fila da casa de farinha: a hora em que cada fornada fica pronta, em ordem. */
+  mill?: number[];
+  /** Contas das metas e medalhas já pegas em cada uma (0 a 3). */
+  stats?: Partial<Record<GoalId, number>>;
+  medals?: Partial<Record<GoalId, number>>;
 }
 
 export interface Order {
@@ -106,7 +115,12 @@ export type FarmAction =
   | { type: 'deliver'; order: number }
   | { type: 'gift' }
   | { type: 'buyItem'; item: ItemId; pay: 'coins' | 'gems' }
-  | { type: 'useItem'; item: ItemId; plot?: number };
+  | { type: 'useItem'; item: ItemId; plot?: number }
+  | { type: 'collect'; product: ProductId }
+  | { type: 'sellProduct'; product: ProductId; amount: number }
+  | { type: 'mill' }
+  | { type: 'millNow' }
+  | { type: 'claim'; goal: GoalId };
 
 /** Pedido recusado, com o motivo para mostrar na tela. */
 export class FarmError extends Error {
@@ -192,6 +206,21 @@ function charge(farm: FarmState, coins: number, pay: Pay | undefined, what: stri
   if (farm.coins < coins) throw new FarmError(`Faltam tostões: ${what} custa ${coins}.`);
   return { ...farm, coins: farm.coins - coins };
 }
+
+/** Soma `n` na conta de uma meta. */
+const count = (farm: FarmState, goal: GoalId, n = 1): FarmState => ({ ...farm, stats: { ...farm.stats, [goal]: (farm.stats?.[goal] ?? 0) + n } });
+
+/** Quantos um bicho já juntou e desde quando (sem data, está cheio). */
+export function animalReady(farm: FarmState, product: AnimalProduct, now: number): number {
+  const a = ANIMALS[product];
+  if (a.needs && !owns(farm.improvements, a.needs)) return 0;
+  const at = farm.animalsAt?.[product];
+  if (at === undefined) return a.cap;
+  return Math.min(a.cap, Math.max(0, Math.floor((now - at) / a.everyMs)));
+}
+
+/** Fornadas da fila que já ficaram prontas. */
+export const millDone = (farm: FarmState, now: number) => (farm.mill ?? []).filter((t) => t <= now).length;
 
 /** Preço de um item em tostões, no nível da roça. */
 export const itemCoins = (item: ItemId, xp: number) => ITEMS[item].coins(levelOf(xp));
@@ -295,7 +324,24 @@ function sellCrop(farm: FarmState, crop: CropId, amount: number): FarmState {
   const barn = { ...farm.barn };
   if (have === amount) delete barn[crop];
   else barn[crop] = have - amount;
-  return { ...farm, barn, coins: farm.coins + amount * salePrice(farm.improvements, crop) };
+  const coins = amount * salePrice(farm.improvements, crop);
+  return count({ ...farm, barn, coins: farm.coins + coins }, 'vendas', coins);
+}
+
+function sellProduct(farm: FarmState, product: ProductId, amount: number): FarmState {
+  const have = farm.products?.[product] ?? 0;
+  if (!Number.isInteger(amount) || amount < 1) throw new FarmError('Quantidade inválida.');
+  if (amount > have) throw new FarmError('Não tem tanto guardado.');
+  const products = { ...farm.products };
+  if (have === amount) delete products[product];
+  else products[product] = have - amount;
+  const coins = amount * PRODUCTS[product].price;
+  return count({ ...farm, products, coins: farm.coins + coins }, 'vendas', coins);
+}
+
+/** Guarda produtos recolhidos, com a experiência e a conta da meta. */
+function store(farm: FarmState, product: ProductId, amount: number): FarmState {
+  return count({ ...farm, xp: farm.xp + amount * PRODUCTS[product].xp, products: { ...farm.products, [product]: (farm.products?.[product] ?? 0) + amount } }, 'producao', amount);
 }
 
 function harvestPlot(farm: FarmState, plot: number, now: number): FarmState {
@@ -303,7 +349,7 @@ function harvestPlot(farm: FarmState, plot: number, now: number): FarmState {
   if (!isReady(p, now)) throw new FarmError('Ainda não está no ponto.');
   const amount = harvestAmount(p);
   const next = withPlot(farm, plot, null);
-  return { ...next, xp: farm.xp + harvestXp(farm.house, p.crop), barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount } };
+  return count({ ...next, xp: farm.xp + harvestXp(farm.house, p.crop), barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount } }, 'colheita');
 }
 
 /** O dono mexe na própria roça. */
@@ -325,7 +371,7 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
     }
     case 'tend': {
       const p = tendable(farm, action.plot, action.problem, now);
-      return { ...withPlot(farm, action.plot, fix(p, action.problem)), xp: farm.xp + tendXp(farm.improvements) };
+      return count({ ...withPlot(farm, action.plot, fix(p, action.problem)), xp: farm.xp + tendXp(farm.improvements) }, 'cuidado');
     }
     case 'harvest':
       return harvestPlot(farm, action.plot, now);
@@ -343,7 +389,8 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       return sellCrop(farm, action.crop, action.amount);
     case 'sellAll': {
       let next = farm;
-      for (const [crop, amount] of Object.entries(farm.barn) as [CropId, number][]) next = sellCrop(next, crop, amount);
+      for (const [crop, amount] of Object.entries(farm.barn) as [CropId, number][]) if (amount > 0) next = sellCrop(next, crop, amount);
+      for (const [product, amount] of Object.entries(farm.products ?? {}) as [ProductId, number][]) if (amount > 0) next = sellProduct(next, product, amount);
       if (next === farm) throw new FarmError('O celeiro está vazio.');
       return next;
     }
@@ -386,7 +433,7 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
         else barn[x.crop] = have - x.amount;
       }
       const orders = farm.orders!.map((o, i) => (i === action.order ? { ...o, done: true } : o));
-      return { ...farm, barn, orders, coins: farm.coins + order.coins, xp: farm.xp + order.xp };
+      return count({ ...farm, barn, orders, coins: farm.coins + order.coins, xp: farm.xp + order.xp }, 'pedidos');
     }
     case 'gift': {
       if (farm.giftDay === farm.day) throw new FarmError('O presente de hoje já foi pego. Volte amanhã.');
@@ -432,7 +479,62 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       const owned = farm.improvements ?? [];
       if (owned.includes(item.id)) throw new FarmError(`Você já tem ${item.name.toLowerCase()}.`);
       if (levelOf(farm.xp) < item.level) throw new FarmError(`${item.name} só a partir do nível ${item.level}.`);
-      return { ...charge(farm, item.price, action.pay, item.name.toLowerCase(), now), improvements: [...owned, item.id] };
+      const paid: FarmState = { ...charge(farm, item.price, action.pay, item.name.toLowerCase(), now), improvements: [...owned, item.id] };
+      // Os bichos que chegam com a melhoria começam a juntar agora.
+      const starts = (Object.keys(ANIMALS) as AnimalProduct[]).filter((k) => ANIMALS[k].needs === item.id);
+      return starts.length ? { ...paid, animalsAt: { ...paid.animalsAt, ...Object.fromEntries(starts.map((k) => [k, now])) } } : paid;
+    }
+    case 'collect': {
+      if (action.product === 'farinha') {
+        const done = millDone(farm, now);
+        if (!done) throw new FarmError('Nenhuma fornada pronta ainda.');
+        return store({ ...farm, mill: (farm.mill ?? []).slice(done) }, 'farinha', done);
+      }
+      const a = ANIMALS[action.product];
+      if (!a) throw new FarmError('Produto desconhecido.');
+      if (a.needs && !owns(farm.improvements, a.needs)) throw new FarmError(`${a.who}: só com ${IMPROVEMENTS.find((x) => x.id === a.needs)!.name.toLowerCase()}.`);
+      const ready = animalReady(farm, action.product, now);
+      if (!ready) throw new FarmError(`${a.who} ainda não deram nada. Volte daqui a pouco.`);
+      const at = farm.animalsAt?.[action.product];
+      // Cheio: começa a contar de agora. Senão guarda o pedaço de tempo que já passou para o próximo.
+      const since = at === undefined || ready >= a.cap ? now : at + ready * a.everyMs;
+      return store({ ...farm, animalsAt: { ...farm.animalsAt, [action.product]: since } }, action.product, ready);
+    }
+    case 'sellProduct':
+      if (!PRODUCTS[action.product]) throw new FarmError('Produto desconhecido.');
+      return sellProduct(farm, action.product, action.amount);
+    case 'mill': {
+      if (!owns(farm.improvements, 'farinha')) throw new FarmError('Precisa da casa de farinha.');
+      const queue = farm.mill ?? [];
+      if (queue.length >= MILL.slots) throw new FarmError(`A fila tem ${MILL.slots} fornadas. Recolha a farinha pronta primeiro.`);
+      const have = farm.barn.mandioca ?? 0;
+      if (have < MILL.mandioca) throw new FarmError(`Cada fornada leva ${MILL.mandioca} mandiocas do celeiro.`);
+      const barn = { ...farm.barn };
+      if (have === MILL.mandioca) delete barn.mandioca;
+      else barn.mandioca = have - MILL.mandioca;
+      return { ...farm, barn, mill: [...queue, Math.max(now, queue[queue.length - 1] ?? 0) + MILL.makeMs] };
+    }
+    case 'millNow': {
+      const queue = farm.mill ?? [];
+      const last = queue[queue.length - 1];
+      if (last === undefined || last <= now) throw new FarmError('Não há fornada esperando.');
+      const gems = ripenGems(last - now);
+      if ((farm.gems ?? 0) < gems) throw new FarmError(`Faltam joias: adiantar a fila custa ${gems}.`);
+      const paid = addGems(farm, `compra:${(farm.gemsLog ?? []).length + 1}`, -gems, 'Farinha pronta na hora', now);
+      return { ...paid, mill: queue.map((t) => Math.min(t, now)) };
+    }
+    case 'claim': {
+      const goal = GOALS.find((g) => g.id === action.goal);
+      if (!goal) throw new FarmError('Meta desconhecida.');
+      const tier = farm.medals?.[goal.id] ?? 0;
+      const target = goal.steps[tier];
+      if (target === undefined) throw new FarmError('Você já tem todas as medalhas desta meta.');
+      if ((farm.stats?.[goal.id] ?? 0) < target) throw new FarmError(`Ainda falta: ${target} ${goal.about}.`);
+      const medal = MEDALS[tier]!;
+      return {
+        ...farm, coins: farm.coins + medal.coins, medals: { ...farm.medals, [goal.id]: tier + 1 },
+        items: { ...farm.items, adubo: (farm.items?.adubo ?? 0) + medal.adubo },
+      };
     }
     default:
       throw new FarmError('Ação desconhecida.');
@@ -458,7 +560,7 @@ export function helpNeighbor(owner: FarmState, helper: FarmState, plot: number, 
   const rewarded = h.helpsToday < helpLimit(h.house);
   return {
     owner: withPlot(owner, plot, fix(p, kind)),
-    helper: rewarded ? { ...h, helpsToday: h.helpsToday + 1, xp: h.xp + NEIGHBORS.helpXp, coins: h.coins + NEIGHBORS.helpCoins } : h,
+    helper: count(rewarded ? { ...h, helpsToday: h.helpsToday + 1, xp: h.xp + NEIGHBORS.helpXp, coins: h.coins + NEIGHBORS.helpCoins } : h, 'vizinho'),
     rewarded,
   };
 }
@@ -568,6 +670,41 @@ export interface FarmView {
   pinchesLeft: number;
   /** Câmbio: quanto ainda sai hoje, em tostões e em fichas. */
   exchangeLeft: { coins: number; chips: number };
+  products: Partial<Record<ProductId, number>>;
+  /** Bichos: quantos juntaram, quando sai o próximo (null se cheio ou sem o bicho) e se a fazenda tem o bicho. */
+  animals: { product: AnimalProduct; ready: number; cap: number; nextAt: number | null; open: boolean }[];
+  /** Casa de farinha: tem? E a hora em que cada fornada fica pronta. */
+  mill: { open: boolean; queue: number[] };
+  goals: GoalView[];
+}
+
+export interface GoalView {
+  id: GoalId;
+  count: number;
+  /** Medalhas já pegas (0 a 3) e o número da próxima (null se já tem o ouro). */
+  medals: number;
+  target: number | null;
+  claimable: boolean;
+}
+
+function animalsView(farm: FarmState, now: number): FarmView['animals'] {
+  return (Object.keys(ANIMALS) as AnimalProduct[]).map((product) => {
+    const a = ANIMALS[product];
+    const open = !a.needs || owns(farm.improvements, a.needs);
+    const ready = animalReady(farm, product, now);
+    const at = farm.animalsAt?.[product];
+    const nextAt = !open || ready >= a.cap || at === undefined ? null : at + (ready + 1) * a.everyMs;
+    return { product, ready, cap: a.cap, nextAt, open };
+  });
+}
+
+function goalsView(farm: FarmState): GoalView[] {
+  return GOALS.map((g) => {
+    const medals = farm.medals?.[g.id] ?? 0;
+    const target = g.steps[medals] ?? null;
+    const c = farm.stats?.[g.id] ?? 0;
+    return { id: g.id, count: c, medals, target, claimable: target !== null && c >= target };
+  });
 }
 
 /** Fase da planta pelo relógio: a tela usa a mesma conta para o desenho andar entre uma resposta e outra. */
@@ -602,6 +739,8 @@ export function farmView(state: FarmState, now: number): FarmView {
     items: farm.items ?? {}, helperUntil: farm.helperUntil ?? 0, gems: farm.gems ?? 0,
     shop: Object.fromEntries((Object.keys(ITEMS) as ItemId[]).map((id) => [id, { coins: itemCoins(id, farm.xp), left: Math.max(0, ITEMS[id].perDay - (farm.boughtToday?.[id] ?? 0)), gems: ITEMS[id].gems }])) as FarmView['shop'], pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
     exchangeLeft: exchangeLeft(farm, now),
+    products: farm.products ?? {}, animals: animalsView(farm, now),
+    mill: { open: owns(farm.improvements, 'farinha'), queue: farm.mill ?? [] }, goals: goalsView(farm),
   };
 }
 
@@ -612,10 +751,12 @@ export interface NeighborFarmView {
   plots: PlotView[];
   house: number;
   improvements: ImprovementId[];
+  /** Medalhas de cada meta (0 a 3), para o vizinho ver na visita. */
+  medals: Partial<Record<GoalId, number>>;
 }
 
 export function neighborView(owner: FarmState, visitorId: string, visitor: FarmState, now: number): NeighborFarmView {
-  return { now, level: levelOf(owner.xp), house: owner.house ?? 0, improvements: owner.improvements ?? [], plots: owner.plots.map((p) => plotView(p, now, { id: visitorId, farm: visitor })) };
+  return { now, level: levelOf(owner.xp), house: owner.house ?? 0, improvements: owner.improvements ?? [], medals: owner.medals ?? {}, plots: owner.plots.map((p) => plotView(p, now, { id: visitorId, farm: visitor })) };
 }
 
 /** Confere uma roça lida do banco (JSON): se o formato não bate, é null. */

@@ -4,7 +4,7 @@
  * não toca nas fichas da conta.
  */
 import {
-  FarmError, GEMS, addGems, applyFarm, creditGemPack, gemBuysLeft, gemPack, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
+  FarmError, GEMS, addGems, applyFarm, creditGemPack, gemBuysLeft, gemPack, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isGoal, isProduct, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
   pinchNeighbor, pinchRefusal, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
 } from './engine';
 
@@ -116,6 +116,17 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
       return { type: body.type, ...payOf(body) };
     case 'ripen':
       return { type: 'ripen', plot };
+    case 'collect':
+      if (!isProduct(body.product)) break;
+      return { type: 'collect', product: body.product };
+    case 'sellProduct':
+      if (!isProduct(body.product)) break;
+      return { type: 'sellProduct', product: body.product, amount: int(body.amount) };
+    case 'claim':
+      if (!isGoal(body.goal)) break;
+      return { type: 'claim', goal: body.goal };
+    case 'mill':
+    case 'millNow':
     case 'harvestAll':
     case 'sellAll':
     case 'orchard':
