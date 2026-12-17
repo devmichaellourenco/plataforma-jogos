@@ -417,3 +417,14 @@
 @keyframes sertao-pop { 0% { opacity: 0; transform: translateY(-6px) scale(.6); } 15% { opacity: 1; transform: translateY(4px) scale(1.1); } 30% { transform: translateY(6px) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(26px); } }
 @media (prefers-reduced-motion: reduce) { .pop { animation: sertao-pop-still 1.4s step-end both; } }
 @keyframes sertao-pop-still { 100% { opacity: 0; } }
+
+/* Celeiro em ladrilhos e pedidos com a quantidade grande no canto de cada ícone. */
+.stock-icon { position: relative; display: inline-grid; place-items: center; }
+.stock-icon .qty { position: absolute; right: -8px; bottom: -6px; min-width: 26px; padding: 1px 6px; font: 400 17px/1.2 var(--display); font-style: normal; text-align: center; color: var(--dark); background: var(--cream); border: 2.5px solid var(--line); border-radius: 999px; }
+.barn ul.stock { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.barn ul.stock li { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 6px; padding: 12px 8px 10px; }
+.stock-name { display: grid; font-weight: 800; line-height: 1.15; }
+.stock-name small { display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-weight: 600; }
+.order-items { gap: 16px; padding: 4px 8px 4px 2px; }
+.order-items .stock-icon.got .qty { background: #cfe8b5; }
+.order-need { font-weight: 700; font-size: 14px; color: #8a3b1e; } .order-need.ok { color: #2f6b22; }

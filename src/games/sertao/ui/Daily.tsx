@@ -63,18 +63,20 @@ export function Daily({ view, now, onAct, onShop }: Props) {
       <ul className="orders">
         {view.orders.map((o, i) => {
           const ok = o.items.every((x) => (view.barn[x.crop] ?? 0) >= x.amount);
+          const missing = (items: typeof o.items) => items.filter((x) => (view.barn[x.crop] ?? 0) < x.amount).map((x) => `${x.amount - (view.barn[x.crop] ?? 0)} ${CROP[x.crop].name.toLowerCase()}`);
           return (
             <li key={i} className={o.done ? 'done' : ok ? 'ready' : ''}>
               <div className="order-items">
                 {o.items.map((x) => {
                   const have = view.barn[x.crop] ?? 0;
                   return (
-                    <span key={x.crop} className={have >= x.amount || o.done ? 'got' : ''} title={CROP[x.crop].name}>
-                      <CropIcon crop={x.crop} size={30} /> {o.done ? x.amount : `${Math.min(have, x.amount)}/${x.amount}`}
+                    <span key={x.crop} className={`stock-icon ${have >= x.amount || o.done ? 'got' : ''}`} title={`${CROP[x.crop].name}: tem ${have} de ${x.amount}`}>
+                      <CropIcon crop={x.crop} size={40} /><em className="qty">{x.amount}</em>
                     </span>
                   );
                 })}
               </div>
+              {!o.done && <span className={`order-need ${ok ? 'ok' : ''}`}>{ok ? 'Tem tudo no celeiro' : `Falta: ${missing(o.items).join(', ')}`}</span>}
               <span className="order-pay"><CoinIcon size={15} /> {o.coins} · +{o.xp} XP</span>
               {o.done ? <span className="owned-tag">Entregue</span> : (
                 <button type="button" disabled={!ok} onClick={(e) => onAct({ type: 'deliver', order: i }, e.currentTarget)}>Entregar</button>

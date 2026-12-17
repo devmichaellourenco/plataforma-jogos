@@ -925,19 +925,19 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
               <section className="barn" id="celeiro" aria-label="Celeiro">
                 {barn.length + goods.length === 0 ? <p className="sertao-note">Vazio. O que você colhe e recolhe fica aqui até vender.</p> : (
                   <>
-                    <ul>
+                    <ul className="stock">
                       {barn.map(([c, n]) => (
                         <li key={c}>
-                          <CropIcon crop={c} size={40} />
-                          <span><b>{n}</b> {CROP[c].name} <small>· {salePrice(view.improvements, c)} cada</small></span>
-                          <button type="button" onClick={(e) => sell({ type: 'sell', crop: c, amount: n }, e.currentTarget)}>Vender</button>
+                          <span className="stock-icon"><CropIcon crop={c} size={48} /><em className="qty">{n}</em></span>
+                          <span className="stock-name">{CROP[c].name}<small><CoinIcon size={12} /> {salePrice(view.improvements, c)} cada</small></span>
+                          <button type="button" aria-label={`Vender ${n} ${CROP[c].name}`} onClick={(e) => sell({ type: 'sell', crop: c, amount: n }, e.currentTarget)}>Vender</button>
                         </li>
                       ))}
                       {goods.map(([p, n]) => (
                         <li key={p}>
-                          <ProductIcon product={p} size={40} />
-                          <span><b>{n}</b> {n === 1 ? PRODUCTS[p].name : PRODUCTS[p].plural} <small>· {PRODUCTS[p].price} cada</small></span>
-                          <button type="button" onClick={(e) => sell({ type: 'sellProduct', product: p, amount: n }, e.currentTarget)}>Vender</button>
+                          <span className="stock-icon"><ProductIcon product={p} size={48} /><em className="qty">{n}</em></span>
+                          <span className="stock-name">{n === 1 ? PRODUCTS[p].name : PRODUCTS[p].plural}<small><CoinIcon size={12} /> {PRODUCTS[p].price} cada</small></span>
+                          <button type="button" aria-label={`Vender ${n} ${n === 1 ? PRODUCTS[p].name : PRODUCTS[p].plural}`} onClick={(e) => sell({ type: 'sellProduct', product: p, amount: n }, e.currentTarget)}>Vender</button>
                         </li>
                       ))}
                     </ul>
