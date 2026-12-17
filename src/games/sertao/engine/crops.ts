@@ -167,7 +167,7 @@ export const isImprovement = (id: unknown): id is ImprovementId => typeof id ===
 
 /**
  * Pedidos do dia, presente diário e itens que aceleram. Tudo se consegue com tostões (e tempo);
- * as gotas de chuva só encurtam o caminho. Para ajustar a economia, mude só aqui.
+ * as joias só encurtam o caminho. Para ajustar a economia, mude só aqui.
  */
 export const DAILY = {
   /** Pedidos por dia, e quanto pagam a mais que o celeiro (em tostões e em XP). */
@@ -177,25 +177,49 @@ export const DAILY = {
   /** Presente do dia: tostões = giftCoins × nível × dias seguidos (até giftMaxStreak). */
   giftCoins: 8,
   giftMaxStreak: 7,
-  /** A cada 7 dias seguidos, o presente traz 1 gota de chuva e 1 adubo. */
-  giftDropsEvery: 7,
+  /** A cada 7 dias seguidos, o presente traz adubos a mais (joias só se compram). */
+  giftBonusEvery: 7,
+  giftBonusAdubo: 2,
 };
 
 export type ItemId = 'adubo' | 'ajudante';
 
 /**
  * Itens. `coins` é o preço em tostões (cresce com o nível) e `perDay` o limite por dia pagando com tostões.
- * Com gotas não há limite por dia. Nenhum item se vende: só se usa.
+ * Com joias não há limite por dia. Nenhum item se vende: só se usa.
  */
-export const ITEMS: Readonly<Record<ItemId, { name: string; about: string; coins: (level: number) => number; perDay: number; drops: number }>> = {
-  adubo: { name: 'Adubo', about: 'Corta pela metade o tempo que falta para um canteiro.', coins: (level) => 20 + 10 * level, perDay: 5, drops: 1 },
-  ajudante: { name: 'Ajudante por um dia', about: 'Cuida sozinho do mato, da lagarta e da terra seca por 24 horas.', coins: (level) => 150 * level, perDay: 1, drops: 3 },
+export const ITEMS: Readonly<Record<ItemId, { name: string; about: string; coins: (level: number) => number; perDay: number; gems: number }>> = {
+  adubo: { name: 'Adubo', about: 'Corta pela metade o tempo que falta para um canteiro.', coins: (level) => 20 + 10 * level, perDay: 5, gems: 1 },
+  ajudante: { name: 'Ajudante por um dia', about: 'Cuida sozinho do mato, da lagarta e da terra seca por 24 horas.', coins: (level) => 150 * level, perDay: 1, gems: 3 },
 };
 
 export const isItem = (id: unknown): id is ItemId => typeof id === 'string' && Object.hasOwn(ITEMS, id);
 
 /**
- * Gotas de chuva: a moeda que, no futuro, poderá ser comprada com dinheiro (a venda ainda não existe).
- * Só valem na roça: não viram tostões nem fichas, não entram no câmbio, não passam para outra conta.
+ * Joias: a única moeda que se compra com dinheiro (por enquanto a compra é simulada, sem cobrança).
+ * Só valem na roça: não viram tostões nem fichas, não entram no câmbio, não passam para outra conta,
+ * e nada pago com elas se revende. Tudo o que elas dão também se consegue sem elas, com mais tempo.
+ * Preços e pacotes ficam só aqui.
  */
-export const DROPS = { name: 'gotas de chuva', short: 'gotas' };
+export const GEMS = {
+  /** Canteiro, casa ou melhoria pagos em joias: 1 joia para cada tantos tostões do preço (arredonda para cima). */
+  coinsPerGem: 100,
+  /** "Pronto na hora": joias por hora que falta (arredonda para cima, no mínimo 1). */
+  ripenPerHour: 1,
+  /** Pacotes da loja. O preço em reais é só exemplo enquanto a compra é simulada. */
+  packs: [
+    { id: 'saquinho', name: 'Saquinho', gems: 50, price: 'R$ 4,90' },
+    { id: 'bornal', name: 'Bornal', gems: 120, price: 'R$ 9,90' },
+    { id: 'bau', name: 'Baú', gems: 300, price: 'R$ 19,90' },
+    { id: 'tesouro', name: 'Arca do sertão', gems: 700, price: 'R$ 39,90' },
+  ] as const,
+  /** Compras simuladas por conta por dia. */
+  mockPerDay: 5,
+};
+
+export type GemPackId = (typeof GEMS.packs)[number]['id'];
+export const gemPack = (id: unknown) => GEMS.packs.find((p) => p.id === id) ?? null;
+/** Preço em joias de algo que custa `coins` tostões. */
+export const gemsFor = (coins: number) => Math.max(1, Math.ceil(coins / GEMS.coinsPerGem));
+/** Joias para deixar pronto na hora um canteiro que ainda leva `ms`. */
+export const ripenGems = (ms: number) => Math.max(1, Math.ceil(ms / 3_600_000) * GEMS.ripenPerHour);

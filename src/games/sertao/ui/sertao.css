@@ -187,6 +187,19 @@
 .perks summary { cursor: pointer; font-weight: 800; margin-bottom: 6px; }
 .drop-icon { flex: none; vertical-align: middle; }
 
+/* Joias */
+.gem-icon { flex: none; vertical-align: middle; }
+.hud-gems { min-height: 38px; padding: 4px 10px; border: 2px solid var(--line); border-radius: 12px; background: #dff7f0; color: var(--dark); box-shadow: none; display: inline-flex; align-items: center; gap: 4px; font-weight: 800; }
+.hud-gems span { background: #3fc1a5; color: #fff; border-radius: 8px; padding: 0 6px; font-size: 14px; }
+.gem-btn { display: inline-flex; align-items: center; gap: 4px; background: #dff7f0; color: var(--dark); }
+.buy-pair { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end; }
+.modal.gem-shop { width: min(560px, 100%); display: grid; gap: 10px; }
+.gem-shop h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.test-banner { margin: 0; background: var(--yellow); border: 2px solid var(--line); border-radius: 10px; padding: 6px 10px; font-weight: 800; }
+.gem-packs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.gem-packs button { width: 100%; display: grid; justify-items: center; gap: 2px; padding: 10px 6px; background: var(--field); color: var(--ink); border: 2px solid var(--line); border-radius: 14px; box-shadow: 0 3px 0 var(--line); }
+.gem-packs b { font: 400 19px/1.1 var(--display); } .gem-price { font-weight: 800; color: #2f6b22; }
+
 /* Visita guiada */
 .tour { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; z-index: 48; width: min(92vw, 460px); background: var(--cream); color: var(--dark); border: 4px solid var(--line); border-radius: 22px; box-shadow: 0 8px 0 var(--line); padding: 16px 20px; display: grid; gap: 6px; animation: sertao-in .25s; }
 .tour h2 { margin: 0; font-size: 24px; } .tour p { margin: 0; } .tour .row { display: flex; gap: 8px; } .tour-step { font: 800 13px Figtree; color: #8a5a2e; }

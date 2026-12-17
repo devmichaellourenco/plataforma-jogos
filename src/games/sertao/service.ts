@@ -4,7 +4,7 @@
  * não toca nas fichas da conta.
  */
 import {
-  FarmError, addDrops, applyFarm, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
+  FarmError, GEMS, addGems, applyFarm, creditGemPack, gemBuysLeft, gemPack, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
   pinchNeighbor, pinchRefusal, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
 } from './engine';
 
@@ -30,12 +30,30 @@ export interface ChipsPort {
   credit(accountId: string, key: string, kind: 'exchange', amount: number, reference: string): boolean;
 }
 
+/**
+ * Quem cobra as joias. Hoje só existe o simulado (`mockPayments`), que não cobra nada.
+ * Um provedor de verdade entra aqui no lugar dele, sem mudar o resto (depois da decisão do Michael).
+ */
+export interface GemPayments {
+  /** 'mock': compra de teste, sem cobrança e com limite por dia; 'off': loja fechada. */
+  mode: 'mock' | 'off';
+  /** Cobra um pacote e devolve o identificador do pagamento (chave única no extrato das joias). */
+  charge(accountId: string, pack: { id: string; gems: number; price: string }): { paymentId: string };
+}
+
+/** Pagamento simulado: não pede cartão nem CPF e não cobra nada. */
+export function mockPayments(newId: () => string, mode: 'mock' | 'off' = 'mock'): GemPayments {
+  return { mode, charge: () => ({ paymentId: `teste-${newId()}` }) };
+}
+
 export interface FarmDeps {
   store: FarmStore;
   chips: ChipsPort;
   now: () => number;
   /** Semente do sorteio de uma roça nova. */
   randomSeed: () => string;
+  /** Loja de joias (sem ela, fechada). */
+  payments?: GemPayments;
   /** Apelido e avatar de uma conta (null se não existe). */
   profile: (accountId: string) => { nickname: string; avatar: string } | null;
 }
@@ -61,6 +79,9 @@ export interface Visit {
 
 const NEIGHBOR_LIMIT = 12;
 
+/** Pagamento em joias só quando pedido; qualquer outro valor é tostão. */
+const payOf = (body: Record<string, unknown>): { pay?: 'gems' } => (body.pay === 'gems' ? { pay: 'gems' } : {});
+
 const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : -1);
 
 /** Confere o formato de uma ação vinda do navegador. As regras ficam no motor. */
@@ -82,18 +103,21 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
     case 'deliver':
       return { type: 'deliver', order: int(body.order) };
     case 'buyItem':
-      if (!isItem(body.item) || (body.pay !== 'coins' && body.pay !== 'drops')) break;
+      if (!isItem(body.item) || (body.pay !== 'coins' && body.pay !== 'gems')) break;
       return { type: 'buyItem', item: body.item, pay: body.pay };
     case 'useItem':
       if (!isItem(body.item)) break;
       return body.item === 'adubo' ? { type: 'useItem', item: 'adubo', plot } : { type: 'useItem', item: body.item };
     case 'buyImprovement':
       if (!isImprovement(body.id)) break;
-      return { type: 'buyImprovement', id: body.id };
-    case 'harvestAll':
-    case 'sellAll':
+      return { type: 'buyImprovement', id: body.id, ...payOf(body) };
     case 'buyPlot':
     case 'buyHouse':
+      return { type: body.type, ...payOf(body) };
+    case 'ripen':
+      return { type: 'ripen', plot };
+    case 'harvestAll':
+    case 'sellAll':
     case 'orchard':
     case 'gift':
       return { type: body.type };
@@ -161,17 +185,40 @@ export class FarmService {
   }
 
   /**
-   * Gotas de chuva que chegam de fora da roça (no futuro, a compra; hoje nenhuma rota chama).
+   * Joias que chegam de fora da roça (no futuro, a compra; hoje nenhuma rota chama).
    * A chave é única: o mesmo pagamento avisado duas vezes lança uma vez só. Gotas só entram por aqui
    * e pelo presente do dia; não saem para tostões, fichas nem outra conta.
    */
-  grantDrops(accountId: string, key: string, amount: number, reason: string): FarmView {
+  grantGems(accountId: string, key: string, amount: number, reason: string): FarmView {
     if (!Number.isInteger(amount) || amount < 1) throw new FarmError('Quantidade inválida.');
     return this.deps.store.transaction(() => {
       const now = this.deps.now();
-      const farm = addDrops(this.load(accountId), `fora:${key}`, amount, reason, now);
+      const farm = addGems(this.load(accountId), `fora:${key}`, amount, reason, now);
       this.save(accountId, farm, now);
       return farmView(farm, now);
+    });
+  }
+
+  /** Como está a loja de joias para esta conta. */
+  gemStore(accountId: string): { mode: 'mock' | 'off'; packs: typeof GEMS.packs; left: number } {
+    const mode = this.deps.payments?.mode ?? 'off';
+    return { mode, packs: GEMS.packs, left: mode === 'mock' ? gemBuysLeft(this.load(accountId), this.deps.now()) : 0 };
+  }
+
+  /** Compra um pacote de joias pelo provedor de pagamento (hoje, o simulado). */
+  buyGems(accountId: string, packId: unknown): FarmView {
+    const payments = this.deps.payments;
+    if (!payments || payments.mode === 'off') throw new FarmError('A loja de joias está fechada.');
+    const pack = gemPack(packId);
+    if (!pack) throw new FarmError('Pacote desconhecido.');
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const farm = this.load(accountId);
+      if (gemBuysLeft(farm, now) === 0) throw new FarmError(`Compras de teste: até ${GEMS.mockPerDay} por dia. Volte amanhã.`);
+      const { paymentId } = payments.charge(accountId, pack);
+      const paid = creditGemPack(farm, pack, paymentId, payments.mode === 'mock', now);
+      this.save(accountId, paid, now);
+      return farmView(paid, now);
     });
   }
 

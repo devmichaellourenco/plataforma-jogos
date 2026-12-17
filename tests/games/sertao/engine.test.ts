@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  CROP, CROPS, EXCHANGE, DAILY, FarmError, HOUSES, IMPROVEMENTS, ITEMS, addDrops, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
+  CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
 } from '../../../src/games/sertao/engine';
 
@@ -318,7 +318,7 @@ describe('Sertão Fértil: ajudas das casas e melhorias', () => {
   });
 });
 
-describe('Sertão Fértil: pedidos, presente, itens e gotas', () => {
+describe('Sertão Fértil: pedidos, presente, itens e joias', () => {
   const lvl = (n: number) => 25 * n * (n - 1);
   const DAY = 24 * 3_600_000;
 
@@ -346,7 +346,7 @@ describe('Sertão Fértil: pedidos, presente, itens e gotas', () => {
     expect(() => applyFarm(done, { type: 'deliver', order: 0 }, T0)).toThrow('já foi entregue');
   });
 
-  it('presente do dia cresce com os dias seguidos e no 7º traz gota e adubo', () => {
+  it('presente do dia cresce com os dias seguidos e no 7º traz adubos (joias só se compram)', () => {
     let farm: FarmState = { ...createFarm('g'), xp: lvl(3) };
     for (let d = 0; d < 7; d++) {
       const before = farm.coins;
@@ -354,22 +354,22 @@ describe('Sertão Fértil: pedidos, presente, itens e gotas', () => {
       expect(farm.coins - before).toBe(DAILY.giftCoins * 3 * (d + 1));
       expect(() => applyFarm(farm, { type: 'gift' }, T0 + d * DAY + 1000)).toThrow('amanhã');
     }
-    expect(farm.drops).toBe(1);
-    expect(farm.items?.adubo).toBe(1);
+    expect(farm.gems ?? 0).toBe(0);
+    expect(farm.items?.adubo).toBe(DAILY.giftBonusAdubo);
     // Pulou um dia: recomeça.
     farm = applyFarm(farm, { type: 'gift' }, T0 + 9 * DAY);
     expect(farm.streak).toBe(1);
   });
 
-  it('adubo com tostões tem limite por dia; com gotas, não; e corta o tempo pela metade', () => {
+  it('adubo com tostões tem limite por dia; com joias, não; e corta o tempo pela metade', () => {
     let farm: FarmState = { ...createFarm('a'), xp: lvl(4), coins: 100_000 };
     for (let i = 0; i < ITEMS.adubo.perDay; i++) farm = applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'coins' }, T0);
     expect(farm.coins).toBe(100_000 - ITEMS.adubo.perDay * (20 + 40));
     expect(() => applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'coins' }, T0)).toThrow('por dia');
-    expect(() => applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'drops' }, T0)).toThrow('gotas');
-    farm = addDrops(farm, 'teste', 3, 'teste', T0);
-    farm = applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'drops' }, T0);
-    expect(farm.drops).toBe(2);
+    expect(() => applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'gems' }, T0)).toThrow('joias');
+    farm = addGems(farm, 'teste', 3, 'teste', T0);
+    farm = applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'gems' }, T0);
+    expect(farm.gems).toBe(2);
     expect(farm.items?.adubo).toBe(ITEMS.adubo.perDay + 1);
     farm = applyFarm(farm, { type: 'plant', plot: 0, crop: 'milho' }, T0);
     const used = applyFarm(farm, { type: 'useItem', item: 'adubo', plot: 0 }, T0 + 10 * 60_000);
@@ -393,23 +393,76 @@ describe('Sertão Fértil: pedidos, presente, itens e gotas', () => {
     throw new Error('nenhuma semente serve');
   });
 
-  it('trava: gotas não viram tostões nem fichas, e o extrato não lança a mesma chave duas vezes', () => {
-    const farm = addDrops(createFarm('t'), 'pagamento-1', 10, 'teste', T0);
-    expect(addDrops(farm, 'pagamento-1', 10, 'teste', T0)).toBe(farm);
+  it('trava: joias não viram tostões nem fichas, e o extrato não lança a mesma chave duas vezes', () => {
+    const farm = addGems(createFarm('t'), 'pagamento-1', 10, 'teste', T0);
+    expect(addGems(farm, 'pagamento-1', 10, 'teste', T0)).toBe(farm);
     const coins = farm.coins;
     // O câmbio mexe só em tostões e fichas.
     EXCHANGE.coinsToChipsOpen = true;
     EXCHANGE.chipsToCoinsOpen = true;
     const r = exchange({ ...farm, coins: 100 }, 'toChips', 100, 0, T0);
     EXCHANGE.coinsToChipsOpen = false;
-    expect(r.farm.drops).toBe(10);
+    expect(r.farm.gems).toBe(10);
     const back = exchange(farm, 'toCoins', 5, 50, T0);
-    expect(back.farm.drops).toBe(10);
+    expect(back.farm.gems).toBe(10);
     EXCHANGE.chipsToCoinsOpen = false;
-    // Comprar com gotas não rende tostões, e item não vai para o celeiro (não se vende).
-    const bought = applyFarm(farm, { type: 'buyItem', item: 'ajudante', pay: 'drops' }, T0);
+    // Comprar com joias não rende tostões, e item não vai para o celeiro (não se vende).
+    const bought = applyFarm(farm, { type: 'buyItem', item: 'ajudante', pay: 'gems' }, T0);
     expect(bought.coins).toBe(coins);
     expect(Object.keys(bought.barn)).toEqual([]);
-    expect(() => addDrops(farm, 'x', -11, 'teste', T0)).toThrow('Faltam');
+    expect(() => addGems(farm, 'x', -11, 'teste', T0)).toThrow('Faltam');
+  });
+});
+
+describe('Sertão Fértil: joias', () => {
+  const lvl = (n: number) => 25 * n * (n - 1);
+  const withGems = (farm: FarmState, n: number) => addGems(farm, `t${n}`, n, 'teste', T0);
+
+  it('pagam canteiro, casa e melhoria no lugar de tostões, mas o nível continua valendo', () => {
+    let farm = withGems({ ...createFarm('j'), xp: lvl(3), coins: 0 }, 100);
+    farm = applyFarm(farm, { type: 'buyPlot', pay: 'gems' }, T0);
+    expect(farm.plots).toHaveLength(START_PLOTS + 1);
+    expect(farm.gems).toBe(100 - gemsFor(300));
+    farm = applyFarm(farm, { type: 'buyHouse', pay: 'gems' }, T0);
+    expect(farm.house).toBe(1);
+    farm = applyFarm(farm, { type: 'buyImprovement', id: 'cisterna', pay: 'gems' }, T0);
+    expect(farm.improvements).toEqual(['cisterna']);
+    expect(farm.coins).toBe(0);
+    expect(farm.gems).toBe(100 - gemsFor(300) - gemsFor(600) - gemsFor(250));
+    expect(() => applyFarm(farm, { type: 'buyImprovement', id: 'pomar', pay: 'gems' }, T0)).toThrow('nível 6');
+    expect(() => applyFarm({ ...farm, gems: 0 }, { type: 'buyPlot', pay: 'gems' }, T0)).toThrow('Faltam joias');
+  });
+
+  it('"pronto na hora" custa joias pelas horas que faltam', () => {
+    let farm = withGems({ ...createFarm('r'), xp: lvl(9), coins: 1000 }, 30);
+    farm = applyFarm(farm, { type: 'plant', plot: 0, crop: 'umbu' }, T0);
+    expect(ripenGems(24 * 3_600_000)).toBe(24);
+    expect(ripenGems(60_000)).toBe(1);
+    const at = T0 + 3_600_000 * 4.5;
+    const done = applyFarm(farm, { type: 'ripen', plot: 0 }, at);
+    expect(done.plots[0]!.readyAt).toBe(at);
+    expect(done.gems).toBe(30 - 20);
+    expect(() => applyFarm(done, { type: 'ripen', plot: 0 }, at)).toThrow('madura');
+    expect(() => applyFarm({ ...farm, gems: 3 }, { type: 'ripen', plot: 0 }, T0)).toThrow('Faltam joias');
+  });
+
+  it('pacote pago credita uma vez por pagamento, e a compra de teste tem limite por dia', () => {
+    const pack = GEMS.packs[0];
+    let farm = creditGemPack(createFarm('c'), pack, 'p1', true, T0);
+    expect(farm.gems).toBe(pack.gems);
+    expect(creditGemPack(farm, pack, 'p1', true, T0)).toBe(farm);
+    for (let i = 2; i <= GEMS.mockPerDay; i++) farm = creditGemPack(farm, pack, `p${i}`, true, T0);
+    expect(() => creditGemPack(farm, pack, 'px', true, T0)).toThrow('por dia');
+    // Sem o limite (pagamento de verdade, no futuro) e no dia seguinte, credita.
+    expect(creditGemPack(farm, pack, 'px', false, T0).gems).toBe(pack.gems * (GEMS.mockPerDay + 1));
+    expect(creditGemPack(farm, pack, 'py', true, T0 + 24 * 3_600_000).gems).toBe(pack.gems * (GEMS.mockPerDay + 1));
+  });
+
+  it('roça antiga com gotas de chuva passa o saldo e o extrato para joias', () => {
+    const old = { ...createFarm('o'), drops: 2, dropsLog: [{ key: 'presente:1', amount: 2, reason: 'x', at: T0 }] };
+    const farm = parseFarm(JSON.stringify(old))!;
+    expect(farm.gems).toBe(2);
+    expect(farm.gemsLog).toHaveLength(1);
+    expect('drops' in farm).toBe(false);
   });
 });
