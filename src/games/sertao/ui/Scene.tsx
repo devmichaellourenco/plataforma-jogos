@@ -1,11 +1,13 @@
 /**
  * A roça desenhada como cena: canteiros em perspectiva isométrica sobre um tabuleiro de terra,
- * céu que muda com a hora de Brasília, casa de taipa, cerca, mandacaru, umbuzeiro e os bichos do terreiro.
+ * céu que muda com a hora de Brasília, a casa, as melhorias, cerca, mandacaru, umbuzeiro e os bichos do terreiro.
+ * A terra vai ficando verde conforme a roça cresce (`lush`).
  * Só desenha: quem diz o que tem em cada canteiro é a visão que veio do servidor.
  */
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
-import { CROP, MAX_PLOTS, PROBLEMS, stageAt, type PlotView } from '../engine';
+import { CROP, MAX_PLOTS, PROBLEMS, stageAt, type ImprovementId, type PlotView } from '../engine';
 import { CoinIcon, Growing, ProblemArt, Ripe } from './art';
+import { BackImprovements, FrontImprovements, Greenery, House, mix } from './Homestead';
 
 const OUT = '#3a120d';
 export const TILE_W = 136;
@@ -60,6 +62,10 @@ export interface SceneProps {
   visiting?: boolean;
   /** Placa na cerca ("Roça de Ana"). */
   sign?: string;
+  /** Casa (0 a 4), melhorias compradas e quanto a terra está verde (0 a 1). */
+  house?: number;
+  improvements?: readonly ImprovementId[];
+  lush?: number;
   effects: Effect[];
   /** Tela estreita (celular): a câmera chega perto da roça e as etiquetas crescem. */
   compact?: boolean;
@@ -97,22 +103,6 @@ function Mandacaru({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
         <path d="M0 -80 V-6 M-24 -62 V-50 M27 -70 V-56" stroke="#3d7a2c" strokeWidth="2" fill="none" />
         <circle cx="0" cy="-97" r="5" fill="#ff5f8a" />
       </g>
-    </g>
-  );
-}
-
-function House({ night }: { night: boolean }) {
-  return (
-    <g transform="translate(120 290)" stroke={OUT} strokeWidth="3" strokeLinejoin="round">
-      <path d="M0 0 V-70 H140 V0 Z" fill="#d9a56b" />
-      <path d="M140 0 V-70 L190 -92 V-26 Z" fill="#b8814c" />
-      <path d="M-14 -66 L64 -118 L154 -68 Z" fill="#c4512b" />
-      <path d="M64 -118 L120 -140 L204 -96 L154 -68 Z" fill="#a8401f" />
-      <path d="M8 -74 L64 -110 M30 -70 L76 -106 M100 -70 L70 -104 M126 -70 L86 -100" stroke="#8a3218" strokeWidth="2" fill="none" />
-      <rect x="18" y="-48" width="30" height="48" fill="#6b3a1c" />
-      <rect x="78" y="-52" width="36" height="28" fill={night ? '#ffd56a' : '#3b2414'} className={night ? 'window-lit' : undefined} />
-      <path d="M96 -52 V-24 M78 -38 H114" strokeWidth="2" />
-      <path d="M2 -30 C20 -34 40 -28 60 -32 M80 -12 C100 -16 120 -10 138 -14" stroke="#b98a55" strokeWidth="2" fill="none" />
     </g>
   );
 }
@@ -181,7 +171,7 @@ function Cloud({ x, y, s, cls }: { x: number; y: number; s: number; cls: string 
   );
 }
 
-function Sky({ hour }: { hour: number }) {
+function Sky({ hour, lush }: { hour: number; lush: number }) {
   const phase = phaseOf(hour);
   const [top, bottom] = SKY[phase];
   const night = phase === 'noite';
@@ -196,7 +186,7 @@ function Sky({ hour }: { hour: number }) {
           <stop offset="0" stopColor={top} /><stop offset="1" stopColor={bottom} />
         </linearGradient>
         <linearGradient id="sertao-plain" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#e9b46a" /><stop offset="1" stopColor="#d68f4c" />
+          <stop offset="0" stopColor={mix('#e9b46a', '#c9d67e', lush)} /><stop offset="1" stopColor={mix('#d68f4c', '#94bb58', lush)} />
         </linearGradient>
       </defs>
       <rect width="1000" height="240" fill="url(#sertao-sky)" />
@@ -221,8 +211,8 @@ function Sky({ hour }: { hour: number }) {
       <Cloud x={520} y={46} s={0.8} cls="cloud c2" />
       <Cloud x={820} y={100} s={1.1} cls="cloud c3" />
       {!night && <Bird />}
-      <path d="M0 216 L70 176 L150 200 L250 152 L350 196 L460 164 L560 204 L680 142 L790 190 L880 162 L1000 200 V240 H0 Z" fill="#b5694a" stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
-      <path d="M0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 V250 H0 Z" fill="#c98256" />
+      <path d="M0 216 L70 176 L150 200 L250 152 L350 196 L460 164 L560 204 L680 142 L790 190 L880 162 L1000 200 V240 H0 Z" fill={mix('#b5694a', '#7f8f52', lush * 0.8)} stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
+      <path d="M0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 V250 H0 Z" fill={mix('#c98256', '#a4b562', lush)} />
       <rect y="232" width="1000" height="368" fill="url(#sertao-plain)" />
     </>
   );
@@ -313,7 +303,7 @@ function EffectArt({ kind }: { kind: EffectKind }) {
 const WATER_CAN = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#3a120d" stroke-width="2" stroke-linejoin="round"><path fill="#4fa3c7" d="M7 13 H21 L20 27 H8 Z"/><path fill="none" d="M10 13 C10 7 18 7 18 13"/><path fill="#4fa3c7" d="M21 16 L29 9 L30 11 L22 21 Z"/></g></svg>')}`;
 
 /** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
-export function Scene({ plots, now, forSale, selected, visiting, sign, effects, compact, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
+export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
   const hour = hourOf(now);
   const night = phaseOf(hour) === 'noite';
   const k = compact ? 1.5 : 1;
@@ -327,15 +317,16 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, effects, 
     },
   });
   return (
-    <svg ref={svgRef} viewBox={compact ? "150 170 720 430" : "0 30 1000 570"} className={`scene-svg ${night ? 'is-night' : ''}`} role="group" aria-label={sign ?? 'Sua roça'}
+    <svg ref={svgRef} viewBox={compact ? "80 110 800 490" : "0 30 1000 570"} className={`scene-svg ${night ? 'is-night' : ''}`} role="group" aria-label={sign ?? 'Sua roça'}
       style={{ cursor, touchAction }} {...handlers}>
       <defs>
         <pattern id="sertao-dots" width="22" height="22" patternUnits="userSpaceOnUse">
           <circle cx="4" cy="4" r="1.6" fill="#e39a5f" /><circle cx="15" cy="13" r="1.2" fill="#a9552a" />
         </pattern>
       </defs>
-      <Sky hour={hour} />
-      <House night={night} />
+      <Sky hour={hour} lush={lush} />
+      <BackImprovements has={improvements} />
+      <House tier={house} night={night} />
       <Umbuzeiro />
       <Chicken />
       <Fence from={[PL[0] - 6, PL[1]]} to={[PT[0], PT[1] - 6]} posts={7} />
@@ -348,10 +339,14 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, effects, 
           <text y="-19" textAnchor="middle" className="sign-text" fill={OUT} stroke="none">{sign}</text>
         </g>
       )}
-      <Mandacaru x={920} y={470} s={1.1} />
+      <Greenery lush={lush} />
+      <FrontImprovements has={improvements} />
+      <Mandacaru x={improvements.includes('curral') ? 990 : 920} y={improvements.includes('curral') ? 492 : 470} s={1.1} />
       <Mandacaru x={70} y={520} s={0.8} />
       <g fill="#a9a29a" stroke={OUT} strokeWidth="2">
-        <ellipse cx="860" cy="545" rx="16" ry="9" /><ellipse cx="180" cy="430" rx="11" ry="7" /><ellipse cx="960" cy="330" rx="12" ry="7" />
+        {!improvements.includes('acude') && <ellipse cx="860" cy="545" rx="16" ry="9" />}
+        <ellipse cx="180" cy="430" rx="11" ry="7" />
+        {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
       {night && <rect width="1000" height="600" fill="#0a1638" opacity=".38" pointerEvents="none" />}
 

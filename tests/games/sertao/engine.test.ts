@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CROP, CROPS, EXCHANGE, FarmError, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
+  CROP, CROPS, EXCHANGE, FarmError, HOUSES, IMPROVEMENTS, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
 } from '../../../src/games/sertao/engine';
 
@@ -168,7 +168,7 @@ describe('Sertão Fértil: vizinhança', () => {
 
   it('a visão do vizinho não mostra tostões nem celeiro', () => {
     const view = neighborView(createFarm('o'), 'v', createFarm('v'), T0);
-    expect(Object.keys(view).sort()).toEqual(['level', 'now', 'plots']);
+    expect(Object.keys(view).sort()).toEqual(['house', 'improvements', 'level', 'now', 'plots']);
   });
 
   it('a tabela de sementes vai do nível 1 ao 9, cada uma rendendo mais que a semente', () => {
@@ -195,5 +195,42 @@ describe('Sertão Fértil: câmbio', () => {
     expect(r.seq).toBe(1);
     expect(r.chipsDelta).toBe(1);
     expect(exchangeLeft(r.farm, T0).coins).toBe(EXCHANGE.coinsPerDay - 10);
+  });
+});
+
+describe('Sertão Fértil: casas e melhorias', () => {
+  it('a casa sobe uma de cada vez, com nível e tostões, até a sede da fazenda', () => {
+    const farm = createFarm('casa');
+    expect(farmView(farm, T0).house).toBe(0);
+    expect(() => applyFarm({ ...farm, coins: 100_000 }, { type: 'buyHouse' }, T0)).toThrow('nível 3');
+    expect(() => applyFarm({ ...farm, xp: xpForLevel(3) }, { type: 'buyHouse' }, T0)).toThrow('Faltam tostões');
+    let rich: FarmState = { ...farm, xp: 1_000_000, coins: 1_000_000 };
+    for (let i = 1; i < HOUSES.length; i++) {
+      const before = rich.coins;
+      rich = applyFarm(rich, { type: 'buyHouse' }, T0);
+      expect(rich.house).toBe(i);
+      expect(rich.coins).toBe(before - HOUSES[i]!.price);
+    }
+    expect(() => applyFarm(rich, { type: 'buyHouse' }, T0)).toThrow('sede');
+  });
+
+  it('cada melhoria se compra uma vez, e a visão do vizinho mostra a casa e as melhorias', () => {
+    const farm: FarmState = { ...createFarm('m'), xp: xpForLevel(2), coins: 300 };
+    expect(() => applyFarm(farm, { type: 'buyImprovement', id: 'jardim' }, T0)).toThrow('nível 3');
+    const bought = applyFarm(farm, { type: 'buyImprovement', id: 'cisterna' }, T0);
+    expect(bought.coins).toBe(50);
+    expect(farmView(bought, T0).improvements).toEqual(['cisterna']);
+    expect(() => applyFarm({ ...bought, coins: 1000 }, { type: 'buyImprovement', id: 'cisterna' }, T0)).toThrow('já tem');
+    expect(() => applyFarm({ ...farm, coins: 100 }, { type: 'buyImprovement', id: 'cisterna' }, T0)).toThrow('Faltam tostões');
+    expect(neighborView(bought, 'v', createFarm('v'), T0).improvements).toEqual(['cisterna']);
+  });
+
+  it('casas e melhorias custam cada vez mais e pedem nível crescente', () => {
+    for (const list of [HOUSES, IMPROVEMENTS]) {
+      for (let i = 1; i < list.length; i++) {
+        expect(list[i]!.price).toBeGreaterThan(list[i - 1]!.price);
+        expect(list[i]!.level).toBeGreaterThanOrEqual(list[i - 1]!.level);
+      }
+    }
   });
 });

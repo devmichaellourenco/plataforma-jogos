@@ -5,8 +5,8 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  CROP, EXCHANGE, MAX_PLOTS, NEIGHBORS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
-  type CropId, type ProblemKind,
+  CROP, EXCHANGE, HOUSES, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  type CropId, type ImprovementId, type ProblemKind,
 } from './crops';
 
 export interface Problem {
@@ -46,6 +46,10 @@ export interface FarmState {
   chipsInToday?: number;
   /** Trocas feitas desde sempre: dá a chave única de cada lançamento no extrato. */
   exchanges?: number;
+  /** Casa atual (índice em HOUSES); roças antigas não têm e ficam na de taipa. */
+  house?: number;
+  /** Melhorias da terra já compradas. */
+  improvements?: ImprovementId[];
 }
 
 export type FarmAction =
@@ -56,7 +60,9 @@ export type FarmAction =
   | { type: 'uproot'; plot: number }
   | { type: 'sell'; crop: CropId; amount: number }
   | { type: 'sellAll' }
-  | { type: 'buyPlot' };
+  | { type: 'buyPlot' }
+  | { type: 'buyHouse' }
+  | { type: 'buyImprovement'; id: ImprovementId };
 
 /** Pedido recusado, com o motivo para mostrar na tela. */
 export class FarmError extends Error {
@@ -121,6 +127,11 @@ function rollProblems(rng: number, plantedAt: number, growMs: number): [Problem[
   }
   problems.sort((a, b) => a.at - b.at);
   return [problems, rng];
+}
+
+/** Próxima casa à venda, ou null se já é a sede da fazenda. */
+export function nextHouse(farm: FarmState): { name: string; price: number; level: number } | null {
+  return HOUSES[(farm.house ?? 0) + 1] ?? null;
 }
 
 /** Próximo canteiro à venda, ou null se a roça já está no tamanho máximo. */
@@ -191,6 +202,22 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       if (levelOf(farm.xp) < offer.level) throw new FarmError(`O próximo canteiro só a partir do nível ${offer.level}.`);
       if (farm.coins < offer.price) throw new FarmError('Faltam tostões para o canteiro.');
       return { ...farm, coins: farm.coins - offer.price, plots: [...farm.plots, null] };
+    }
+    case 'buyHouse': {
+      const offer = nextHouse(farm);
+      if (!offer) throw new FarmError('Você já tem a sede da fazenda.');
+      if (levelOf(farm.xp) < offer.level) throw new FarmError(`${offer.name} só a partir do nível ${offer.level}.`);
+      if (farm.coins < offer.price) throw new FarmError(`Faltam tostões: ${offer.name.toLowerCase()} custa ${offer.price}.`);
+      return { ...farm, coins: farm.coins - offer.price, house: (farm.house ?? 0) + 1 };
+    }
+    case 'buyImprovement': {
+      const item = IMPROVEMENTS.find((x) => x.id === action.id);
+      if (!item) throw new FarmError('Melhoria desconhecida.');
+      const owned = farm.improvements ?? [];
+      if (owned.includes(item.id)) throw new FarmError(`Você já tem ${item.name.toLowerCase()}.`);
+      if (levelOf(farm.xp) < item.level) throw new FarmError(`${item.name} só a partir do nível ${item.level}.`);
+      if (farm.coins < item.price) throw new FarmError(`Faltam tostões: ${item.name.toLowerCase()} custa ${item.price}.`);
+      return { ...farm, coins: farm.coins - item.price, improvements: [...owned, item.id] };
     }
     default:
       throw new FarmError('Ação desconhecida.');
@@ -305,6 +332,9 @@ export interface FarmView {
   plots: PlotView[];
   barn: Partial<Record<CropId, number>>;
   nextPlot: { price: number; level: number } | null;
+  /** Casa atual (índice em HOUSES) e melhorias compradas. */
+  house: number;
+  improvements: ImprovementId[];
   helpsLeft: number;
   pinchesLeft: number;
   /** Câmbio: quanto ainda sai hoje, em tostões e em fichas. */
@@ -336,6 +366,7 @@ export function farmView(state: FarmState, now: number): FarmView {
   return {
     now, coins: farm.coins, xp: farm.xp, level, levelFrom: xpForLevel(level), levelTo: xpForLevel(level + 1),
     plots: farm.plots.map((p) => plotView(p, now)), barn: farm.barn, nextPlot: nextPlot(farm),
+    house: farm.house ?? 0, improvements: farm.improvements ?? [],
     helpsLeft: Math.max(0, NEIGHBORS.helpsPerDay - farm.helpsToday), pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
     exchangeLeft: exchangeLeft(farm, now),
   };
@@ -346,10 +377,12 @@ export interface NeighborFarmView {
   now: number;
   level: number;
   plots: PlotView[];
+  house: number;
+  improvements: ImprovementId[];
 }
 
 export function neighborView(owner: FarmState, visitorId: string, visitor: FarmState, now: number): NeighborFarmView {
-  return { now, level: levelOf(owner.xp), plots: owner.plots.map((p) => plotView(p, now, { id: visitorId, farm: visitor })) };
+  return { now, level: levelOf(owner.xp), house: owner.house ?? 0, improvements: owner.improvements ?? [], plots: owner.plots.map((p) => plotView(p, now, { id: visitorId, farm: visitor })) };
 }
 
 /** Confere uma roça lida do banco (JSON): se o formato não bate, é null. */

@@ -4,7 +4,7 @@
  * não toca nas fichas da conta.
  */
 import {
-  FarmError, applyFarm, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
+  FarmError, applyFarm, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
   pinchNeighbor, pinchRefusal, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
 } from './engine';
 
@@ -79,9 +79,13 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
     case 'sell':
       if (!isCrop(body.crop)) break;
       return { type: 'sell', crop: body.crop, amount: int(body.amount) };
+    case 'buyImprovement':
+      if (!isImprovement(body.id)) break;
+      return { type: 'buyImprovement', id: body.id };
     case 'harvestAll':
     case 'sellAll':
     case 'buyPlot':
+    case 'buyHouse':
       return { type: body.type };
   }
   throw new FarmError('Ação desconhecida.');

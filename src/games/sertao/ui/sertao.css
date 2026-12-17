@@ -121,7 +121,7 @@
 .plot-info { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; background: var(--card); border: 3px solid var(--line); border-radius: 18px; padding: 12px 16px; }
 .plot-info p { margin: 2px 0 0; font-size: 15px; } .plot-info .row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 
-.seeds, .barn, .exchange, .neighbors { background: var(--card); border: 3px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 var(--line); padding: 16px 18px; display: grid; gap: 10px; }
+.seeds, .barn, .exchange, .neighbors, .fazenda { background: var(--card); border: 3px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 var(--line); padding: 16px 18px; display: grid; gap: 10px; }
 .seeds { padding: 10px; animation: sertao-in .2s; }
 .seed-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 .seed-list button { flex: none; width: 104px; display: grid; justify-items: center; gap: 2px; padding: 8px 4px; background: var(--field); color: var(--ink); border: 2px solid var(--line); border-radius: 14px; box-shadow: none; min-height: 0; }
@@ -139,6 +139,25 @@
 .exchange .segmented { max-width: 420px; } .exchange .segmented button[aria-checked=true] { background: var(--ink); color: var(--card); }
 .exchange-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; } .exchange-form label { flex: 1; min-width: 180px; max-width: 320px; }
 .exchange-quote { margin: 0; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* Fazenda: casas e melhorias */
+.fazenda h2 { margin: 0; }
+.house-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; background: var(--field); border: 2px solid var(--line); border-radius: 16px; padding: 8px 12px; }
+.house-row > div { display: grid; gap: 4px; justify-items: start; } .house-row b { font: 400 20px/1.1 var(--display); }
+.house-row button { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.improvements { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.improvements li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; background: var(--field); border: 2px solid var(--line); border-radius: 14px; padding: 6px 10px; }
+.improvements li > span { display: grid; } .improvements small { font-size: 13px; }
+.improvements li button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 10px; white-space: nowrap; }
+.improvements li.owned { background: #e3f0cf; } .owned-tag { font: 800 13px Figtree; background: var(--leaf); color: #fff; border-radius: 8px; padding: 2px 8px; }
+.windmill { transform-box: fill-box; transform-origin: center; animation: sertao-spin 6s linear infinite; }
+.duck { transform-box: fill-box; transform-origin: center; animation: sertao-bob 2.4s ease-in-out infinite; }
+@keyframes sertao-bob { 50% { transform: translate(6px, 2px) rotate(-4deg); } }
+.goat { transform-box: fill-box; transform-origin: 80% 100%; animation: sertao-peck 3s ease-in-out infinite; }
+.smoke circle { animation: sertao-smoke 3s ease-out infinite; } .smoke circle + circle { animation-delay: 1.5s; }
+@keyframes sertao-smoke { from { transform: translateY(10px); opacity: 0; } 30% { opacity: .8; } to { transform: translateY(-24px); opacity: 0; } }
+.flower { transform-box: fill-box; transform-origin: 50% 100%; animation: sertao-sway 3.5s ease-in-out infinite alternate; }
+.ripple { animation: sertao-drop 3s ease-in-out infinite; }
 
 /* Subiu de nível */
 .level-up { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #3a120d66; animation: sertao-in .2s; cursor: pointer; }
@@ -169,7 +188,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sway, .iso-plot.ripe .sway, .pest, .weed path, .dry path, .cloud, .sun-rays, .stars circle, .window-lit, .canopy, .chicken-walk, .chicken, .lizard-run, .bird-glide, .bird-flap,
-  .sparkles path, .select-ring, .shake, .confetti i { animation: none; }
+  .sparkles path, .select-ring, .shake, .confetti i, .windmill, .duck, .goat, .flower, .ripple { animation: none; }
+  .smoke { display: none; }
   .lizard-run, .bird-glide { display: none; }
   .fx-fall ellipse, .fx-can, .fx-drops path, .fx-scatter path, .fx-up, .fx-burst circle { animation: none; opacity: 0; }
   .fx-float { animation: sertao-fade 1.3s both; }

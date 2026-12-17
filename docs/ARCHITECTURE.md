@@ -49,4 +49,5 @@ server/main.ts         liga o servidor: quais jogos, banco SQLite, e-mail
 - Cada troca muda a roça e o extrato na mesma transação, com um lançamento `exchange` ("Câmbio" no extrato) de chave única `sertao:cambio:<n>`. O `FarmService` recebe as fichas pela porta `ChipsPort` (o `Ledger`).
 - A API aceita `routes` de jogos (`ApiRoutes`), tentadas antes do 404, com a mesma sessão e a mesma checagem de origem.
 - Problema que ainda não apareceu não vai para o navegador; o vizinho vê os canteiros e o nível, sem tostões nem celeiro.
+- Casas (`HOUSES`) e melhorias da terra (`IMPROVEMENTS`), em `engine/crops.ts`, só enfeitam e gastam tostões: não mudam colheita nem preço. A tela deixa a terra mais verde conforme o nível e as melhorias (`lushOf`, em `ui/Homestead.tsx`). A cena fica em `ui/Scene.tsx`, as ferramentas em `ui/tools.ts` e os sons (Web Audio, sem arquivos) em `ui/sfx.ts`.
 - Excluir a conta apaga a roça; "baixar meus dados" traz a roça em `jogos.sertaoFertil`.
