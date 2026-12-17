@@ -154,7 +154,7 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
   const format = formatFor(kit.module, room.maxSeats);
 
   async function copy() {
-    const text = `Vamos jogar ${kit.module.title}? Toque para entrar na mesa: ${location.origin}/?mesa=${room!.code}`;
+    const text = `Vamos jogar ${kit.module.title}? Toque para entrar na mesa: ${location.origin}/?jogo=${room!.gameId}&mesa=${room!.code}`;
     if ((await shareText(text)) === 'copied') setCopied(true);
   }
 

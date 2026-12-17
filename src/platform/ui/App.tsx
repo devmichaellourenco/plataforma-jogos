@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { startFriendlyMatch, type Match } from '../match/match';
 import type { OnlineClient } from '../online/client';
 import { notifyHidden } from '../pwa/push';
 import { LoginModal, ProfilePanel } from './Account';
 import { AdminPanel } from './Admin';
+import { Home } from './Home';
 import { AvatarProvider, PlayerAvatar } from './Avatar';
 import { InstallButton } from './Install';
 import { Lobby } from './Lobby';
@@ -26,16 +27,22 @@ export type OnlineIntent =
   /** Fila da mesa de fichas. */
   | { kind: 'queue'; game: string; roomId: string; players: number };
 
-const GAME_KEY = 'pedemesa.jogo';
-
-/** Jogo do salão ao abrir: o do endereço (`?jogo=poker`), o último escolhido neste aparelho ou o primeiro. */
-function initialGame(kits: AnyGameKit[]): string {
+/**
+ * A página que o endereço pede: a de um jogo (`?jogo=poker`) ou, sem jogo, a página inicial (null).
+ * Com um jogo só no site, não há página inicial. Convite (`?mesa=`) e chamado para a fila (`?sala=`)
+ * sem jogo no endereço caem no primeiro jogo (links antigos).
+ */
+function gameFromUrl(kits: AnyGameKit[]): string | null {
   const ids = kits.map((k) => k.module.id);
-  const asked = new URLSearchParams(location.search).get('jogo');
+  const query = new URLSearchParams(location.search);
+  const asked = query.get('jogo');
   if (asked && ids.includes(asked)) return asked;
-  const last = localStorage.getItem(GAME_KEY);
-  return last && ids.includes(last) ? last : ids[0]!;
+  if (kits.length === 1 || query.has('mesa') || query.has('sala')) return ids[0]!;
+  return null;
 }
+
+/** Endereço da página: a do jogo ou a inicial. */
+const urlFor = (gameId: string | null) => (gameId ? `${location.pathname}?jogo=${encodeURIComponent(gameId)}` : location.pathname);
 
 /** Semente da partida. `crypto.randomUUID` não existe em http:// pela rede local (celular no mesmo Wi-Fi). */
 const newSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
@@ -44,17 +51,28 @@ const newSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n)
  * A casca do site, igual para qualquer jogo: topo, salão, partida contra robôs, mesa online,
  * abandono e fichas. Os jogos chegam prontos em `kits`; a conexão online, por `connect`.
  */
-export function App({ kits, connect, resume = null }: {
+export function App({ kits, connect, resume = null, HomeArt }: {
   kits: AnyGameKit[];
+  /** Ilustração da página inicial. */
+  HomeArt?: ComponentType;
   connect: () => OnlineClient;
   /** Conexão já aberta ao carregar (recarregou a página no meio de uma mesa online). */
   resume?: OnlineClient | null;
 }) {
-  const [gameId, setGameIdState] = useState(() => initialGame(kits));
-  const setGameId = (id: string) => {
+  /** Jogo da página aberta; null na página inicial. */
+  const [gameId, setGameIdState] = useState(() => gameFromUrl(kits));
+  /** Abre a página de um jogo (ou a inicial, com null), guardando no histórico: o "voltar" do navegador funciona. */
+  const openPage = (id: string | null) => {
+    history.pushState(null, '', urlFor(id));
     setGameIdState(id);
-    localStorage.setItem(GAME_KEY, id);
+    window.scrollTo(0, 0);
   };
+  // Voltar e avançar do navegador trocam a página.
+  useEffect(() => {
+    const onPop = () => setGameIdState(gameFromUrl(kits));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [kits]);
   const kitOf = (id: string | undefined) => kits.find((k) => k.module.id === id);
   const { wallet, balance, refresh: refreshWallet } = useWallet();
   const { me, refresh: refreshAccount } = useAccount();
@@ -70,7 +88,7 @@ export function App({ kits, connect, resume = null }: {
   const [online, setOnline] = useState<OnlineClient | null>(resume);
   const onlineState = useOnlineState(online);
   // O jogo na tela: o da partida em andamento, o da mesa online ou o escolhido no salão.
-  const kit = (match && kitOf(match.gameId)) || kitOf(onlineState?.room?.gameId ?? onlineState?.queue?.gameId) || kitOf(gameId) || kits[0]!;
+  const kit = (match && kitOf(match.gameId)) || kitOf(onlineState?.room?.gameId ?? onlineState?.queue?.gameId) || kitOf(gameId ?? undefined) || kits[0]!;
   const { module: game, ui } = kit;
   const onlineStarted = !!onlineState?.room?.started;
   const onlineOver = !!onlineState?.over;
@@ -94,7 +112,7 @@ export function App({ kits, connect, resume = null }: {
   function goOnline(intent: OnlineIntent, name: string) {
     const client = connect();
     // O convite já foi usado: tira o código do endereço.
-    if (location.search) history.replaceState(null, '', location.pathname);
+    if (location.search !== new URL(urlFor(gameId), location.href).search) history.replaceState(null, '', urlFor(gameId));
     if (intent.kind === 'create') client.create(name, intent.players, intent.game);
     else if (intent.kind === 'join') client.join(intent.code, name);
     else client.queueFor(intent.game, intent.roomId, intent.players);
@@ -117,14 +135,19 @@ export function App({ kits, connect, resume = null }: {
     setMatch(null);
   }
 
-  const home = () => history.replaceState(null, '', location.pathname);
+  /** Fecha privacidade ou painel: o endereço volta para a página em que estava. */
+  const home = () => history.replaceState(null, '', urlFor(gameId));
 
   return (
     <AvatarProvider Avatar={ui.Avatar} avatars={ui.avatars}>
       <div className={`app ${inGame ? 'in-game' : ''}`}>
         <header className="topbar">
           <div className="bar">
-            <ui.Logo compact={inGame} />
+            {inGame || kits.length === 1 ? <ui.Logo compact={inGame} /> : (
+              <a className="logo-link" href="/" aria-label="Pé de Mesa: página inicial" onClick={(e) => { e.preventDefault(); play('tap'); openPage(null); }}>
+                <ui.Logo />
+              </a>
+            )}
             {playing && <button type="button" className="quiet" onClick={() => { play('tap'); setLeaving(true); }}>Abandonar</button>}
             <span className="grow" />
             {!inGame && <>
@@ -159,7 +182,8 @@ export function App({ kits, connect, resume = null }: {
         ) : online && onlineState ? (
           <OnlineRoom kit={kit} client={online} state={onlineState} onExit={exitOnline} />
         ) : (
-          <Lobby kit={kit} games={kits.map((k) => k.module)} onGame={setGameId} onLocal={(name, bots) => startLocal(kit, name, bots)} onOnline={goOnline} onLogin={setLogin} />
+          gameId === null ? <Home kits={kits} Art={HomeArt} onGame={openPage} /> :
+          <Lobby key={kit.module.id} kit={kit} onHome={kits.length > 1 ? () => openPage(null) : undefined} onLocal={(name, bots) => startLocal(kit, name, bots)} onOnline={goOnline} onLogin={setLogin} />
         )}
         {leaving && playing && (
           <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="leave-title">

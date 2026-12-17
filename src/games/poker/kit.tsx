@@ -1,6 +1,7 @@
 import type { GameKit } from '../../platform/ui/game-ui';
 import { AVATARS } from '../common/avatars';
 import { BarScene } from '../common/BarScene';
+import { CardFan } from '../common/CardFan';
 import { Face } from '../common/Face';
 import { BIG_BLINDS, HANDS_PER_LEVEL, START_STACK, type Action, type GameState, type PlayerView } from './engine';
 import { poker } from './module';
@@ -29,5 +30,9 @@ const HERO_CARDS = [{ rank: 'A', suit: 2 }, { rank: 'A', suit: 3 }, { rank: 'K',
 /** O Poker completo para a plataforma: regras e telas. */
 export const pokerKit: GameKit<GameState, Action, PlayerView> = {
   module: poker,
-  ui: { Logo: () => <span className="logo">Pé de Mesa</span>, Hero: () => <BarScene cards={HERO_CARDS} />, HowToPlay, Table: PokerTable, Avatar: Face, avatars: AVATARS },
+  ui: { Logo: () => <span className="logo">Pé de Mesa</span>, Hero: () => <BarScene cards={HERO_CARDS} />, HowToPlay, Table: PokerTable, Avatar: Face, avatars: AVATARS,
+    Cover: () => <CardFan label="Par de ases e fichas" cards={HERO_CARDS} chips />,
+    tagline: "Texas Hold'em em torneio: todos começam com as mesmas fichas da mesa e vence quem ficar com todas. De 2 a 4.",
+    accent: '#1f7fc4',
+  },
 };

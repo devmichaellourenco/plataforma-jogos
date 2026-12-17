@@ -5,6 +5,7 @@ import '@fontsource/figtree/400.css';
 import '@fontsource/figtree/600.css';
 import '@fontsource/figtree/800.css';
 import { createServices, walletFor } from './app/services';
+import { BarScene } from './games/common/BarScene';
 import './games/common/table.css';
 import { pokerKit } from './games/poker/kit';
 import './games/poker/ui/poker.css';
@@ -31,7 +32,7 @@ function Root() {
   const { me } = useAccount();
   const accountId = me?.account.id ?? null;
   const wallet = useMemo(() => walletFor(services, accountId), [accountId]);
-  return <WalletProvider wallet={wallet}><App kits={kits} connect={connect} resume={resume} /></WalletProvider>;
+  return <WalletProvider wallet={wallet}><App kits={kits} HomeArt={BarScene} connect={connect} resume={resume} /></WalletProvider>;
 }
 
 createRoot(document.getElementById('root')!).render(

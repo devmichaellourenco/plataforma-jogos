@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatsOf, type AnyGameModule, type GameAction } from '../core/game';
+import { formatsOf, type GameAction } from '../core/game';
 import { CODE_LENGTH, normalizeCode } from '../online/protocol';
 import { disablePush, enablePush, pushState, type PushState } from '../pwa/push';
 import { DEFAULT_ROOM_ID, ROOMS, findRoom, prizeFor } from '../wallet';
@@ -18,12 +18,10 @@ const MODES: { mode: Mode; title: string }[] = [
 const NAME_KEY = 'pedemesa.nome';
 
 /** Salão: a arte do jogo e o balcão onde se escolhe como jogar. */
-export function Lobby<S, A extends GameAction, V>({ kit, games = [kit.module], onGame, onLocal, onOnline, onLogin }: {
-  /** O jogo escolhido. */
+export function Lobby<S, A extends GameAction, V>({ kit, onHome, onLocal, onOnline, onLogin }: {
   kit: GameKit<S, A, V>;
-  /** Todos os jogos do site, para escolher; com um só, não há escolha. */
-  games?: AnyGameModule[];
-  onGame?: (gameId: string) => void;
+  /** Volta à página inicial, com todos os jogos; sem ele, o site tem um jogo só. */
+  onHome?: () => void;
   onLocal: (name: string, botCount: number) => void;
   onOnline: (intent: OnlineIntent, name: string) => void;
   /** Abre a entrada na conta, dizendo por quê. */
@@ -101,16 +99,14 @@ export function Lobby<S, A extends GameAction, V>({ kit, games = [kit.module], o
   return (
     <main className="lobby">
       <div className="hero">
-        <div className="welcome"><h1>Puxa a cadeira que a mesa é sua</h1><p>{games.length > 1 ? `${games.slice(0, -1).map((g) => g.title).join(', ')} e ${games.at(-1)!.title}` : game.title} direto no navegador, contra a turma do bar ou com os amigos.</p></div>
+        <div className="welcome">
+          {onHome && <a className="back-home" href="/" onClick={(e) => { e.preventDefault(); play('tap'); onHome(); }}>&lsaquo; Todos os jogos</a>}
+          <h1>{invited ? 'Puxa a cadeira que a mesa é sua' : game.title}</h1>
+          <p>{invited ? 'Seus amigos estão te esperando na mesa.' : `${ui.tagline ? `${ui.tagline} ` : ''}Direto no navegador, contra a turma do bar ou com os amigos.`}</p>
+        </div>
         <div className="scene"><ui.Hero /></div>
         <section className="ticket" aria-label="Como você quer jogar">
-          {games.length > 1 && !invited ? (
-            <div className="segmented games" role="radiogroup" aria-label="Jogo">
-              {games.map((g) => (
-                <button key={g.id} type="button" role="radio" aria-checked={g.id === game.id} onClick={() => { play('tap'); onGame?.(g.id); setError(null); }}>{g.title}</button>
-              ))}
-            </div>
-          ) : <h2>{invited ? 'Convite para a mesa' : game.title}</h2>}
+          <h2>{invited ? 'Convite para a mesa' : 'Como você quer jogar'}</h2>
           <div className="segmented" role="radiogroup" aria-label="Tipo de mesa">
             {MODES.map((m) => (
               <button key={m.mode} type="button" role="radio" aria-checked={mode === m.mode} onClick={() => { play('tap'); setMode(m.mode); setError(null); }}>{m.title}</button>
