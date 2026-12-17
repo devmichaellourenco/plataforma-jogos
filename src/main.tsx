@@ -9,6 +9,8 @@ import { BarScene } from './games/common/BarScene';
 import './games/common/table.css';
 import { pokerKit } from './games/poker/kit';
 import './games/poker/ui/poker.css';
+import { sertaoKit } from './games/sertao/kit';
+import './games/sertao/ui/sertao.css';
 import { trucoKit, trucoMineiroKit } from './games/truco/kit';
 import './games/truco/ui/truco.css';
 import { OnlineClient, hasSavedSeat } from './platform/online/client';
@@ -23,6 +25,8 @@ setupApp();
 // Raiz de composição do site: quais jogos, qual carteira e como falar com o servidor.
 const services = createServices();
 const kits = [trucoKit, trucoMineiroKit, pokerKit];
+/** Jogos que não são mesa: página própria. */
+const pages = [sertaoKit];
 const connect = () => new OnlineClient();
 // Recarregou a página no meio de uma mesa online: volta para a mesma cadeira.
 const resume = hasSavedSeat() ? connect() : null;
@@ -32,7 +36,7 @@ function Root() {
   const { me } = useAccount();
   const accountId = me?.account.id ?? null;
   const wallet = useMemo(() => walletFor(services, accountId), [accountId]);
-  return <WalletProvider wallet={wallet}><App kits={kits} HomeArt={BarScene} connect={connect} resume={resume} /></WalletProvider>;
+  return <WalletProvider wallet={wallet}><App kits={kits} pages={pages} HomeArt={BarScene} connect={connect} resume={resume} /></WalletProvider>;
 }
 
 createRoot(document.getElementById('root')!).render(

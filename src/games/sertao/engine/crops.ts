@@ -1,0 +1,91 @@
+/**
+ * Tabelas do Sertão Fértil: o que se planta, o que atrapalha a roça e quanto custa cada pedaço de terra.
+ * Os números são do jogo, pensados para a partida render tanto para quem passa rápido quanto para quem volta no dia seguinte.
+ */
+
+export type CropId = 'coentro' | 'feijao' | 'milho' | 'jerimum' | 'melancia' | 'mandioca' | 'algodao' | 'pimenta' | 'caju' | 'umbu';
+
+export interface Crop {
+  id: CropId;
+  name: string;
+  /** Nível em que a semente aparece na venda. */
+  level: number;
+  /** Tempo da semente até a colheita, em milissegundos. */
+  growMs: number;
+  /** Preço da semente, em tostões. */
+  seed: number;
+  /** Quanto o canteiro dá, sem nenhum problema. */
+  yield: number;
+  /** Quanto o atravessador paga por unidade. */
+  price: number;
+  /** Experiência ao colher. */
+  xp: number;
+}
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+export const CROPS: readonly Crop[] = [
+  { id: 'coentro', name: 'Coentro', level: 1, growMs: 2 * MIN, seed: 5, yield: 4, price: 2, xp: 2 },
+  { id: 'feijao', name: 'Feijão-de-corda', level: 1, growMs: 10 * MIN, seed: 10, yield: 5, price: 4, xp: 4 },
+  { id: 'milho', name: 'Milho', level: 2, growMs: 30 * MIN, seed: 20, yield: 6, price: 7, xp: 8 },
+  { id: 'jerimum', name: 'Jerimum', level: 3, growMs: 1 * HOUR, seed: 35, yield: 6, price: 12, xp: 12 },
+  { id: 'melancia', name: 'Melancia', level: 4, growMs: 2 * HOUR, seed: 60, yield: 5, price: 22, xp: 18 },
+  { id: 'mandioca', name: 'Mandioca', level: 5, growMs: 4 * HOUR, seed: 80, yield: 8, price: 18, xp: 25 },
+  { id: 'algodao', name: 'Algodão', level: 6, growMs: 6 * HOUR, seed: 110, yield: 8, price: 24, xp: 32 },
+  { id: 'pimenta', name: 'Pimenta', level: 7, growMs: 8 * HOUR, seed: 130, yield: 10, price: 23, xp: 40 },
+  { id: 'caju', name: 'Caju', level: 8, growMs: 12 * HOUR, seed: 170, yield: 8, price: 38, xp: 52 },
+  { id: 'umbu', name: 'Umbu', level: 9, growMs: 24 * HOUR, seed: 220, yield: 10, price: 45, xp: 80 },
+];
+
+export const CROP: Readonly<Record<CropId, Crop>> = Object.fromEntries(CROPS.map((c) => [c.id, c])) as Record<CropId, Crop>;
+
+export const isCrop = (id: unknown): id is CropId => typeof id === 'string' && Object.hasOwn(CROP, id);
+
+/** O que aparece no canteiro enquanto a planta cresce. Cada um sem cuidar tira um quarto da colheita. */
+export type ProblemKind = 'mato' | 'praga' | 'seca';
+
+export const PROBLEMS: Readonly<Record<ProblemKind, { name: string; fix: string }>> = {
+  mato: { name: 'Mato', fix: 'Capinar' },
+  praga: { name: 'Lagarta', fix: 'Catar' },
+  seca: { name: 'Terra seca', fix: 'Regar' },
+};
+
+export const PROBLEM_KINDS = Object.keys(PROBLEMS) as ProblemKind[];
+
+export const isProblem = (id: unknown): id is ProblemKind => typeof id === 'string' && Object.hasOwn(PROBLEMS, id);
+
+/** Quanto cada problema sem cuidar tira da colheita. */
+export const PROBLEM_LOSS = 0.25;
+
+/** Tostões e canteiros de quem chega. */
+export const START_COINS = 200;
+export const START_PLOTS = 6;
+
+/** Canteiros à venda, na ordem: preço e nível mínimo. */
+export const PLOT_PRICES: readonly { price: number; level: number }[] = [
+  { price: 300, level: 2 }, { price: 400, level: 3 }, { price: 550, level: 4 }, { price: 700, level: 5 },
+  { price: 900, level: 6 }, { price: 1100, level: 7 }, { price: 1400, level: 8 }, { price: 1700, level: 9 },
+  { price: 2000, level: 10 }, { price: 2500, level: 11 }, { price: 3000, level: 12 }, { price: 3600, level: 13 },
+];
+
+export const MAX_PLOTS = START_PLOTS + PLOT_PRICES.length;
+
+/** Vizinhança: ajuda que rende por dia, beliscadas por dia e quanto de um canteiro os vizinhos podem levar. */
+export const NEIGHBORS = {
+  helpsPerDay: 20,
+  helpXp: 2,
+  helpCoins: 2,
+  pinchesPerDay: 15,
+  /** Parte da colheita que os vizinhos podem levar ao todo. */
+  pinchShare: 0.3,
+};
+
+/** Experiência para chegar ao nível n: 25 × n × (n − 1). */
+export const xpForLevel = (level: number) => 25 * level * (level - 1);
+
+export function levelOf(xp: number): number {
+  let level = 1;
+  while (xpForLevel(level + 1) <= xp) level++;
+  return level;
+}

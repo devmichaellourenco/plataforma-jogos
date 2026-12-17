@@ -16,6 +16,7 @@ import type { LedgerEntry, LedgerStore, OpenTable } from '../src/platform/ledger
 import type { MatchHistoryStore, MatchRecord, MatchSummary, PlayerStats, RecordStore, SeatResult } from '../src/platform/records/records';
 import type { TableMode } from '../src/platform/online/protocol';
 import type { Transaction, TransactionKind } from '../src/platform/wallet';
+import type { FarmRow, FarmStore } from '../src/games/sertao/service';
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -130,6 +131,13 @@ CREATE TABLE IF NOT EXISTS season_results (
   games INTEGER NOT NULL,
   PRIMARY KEY (season, account_id)
 );
+CREATE TABLE IF NOT EXISTS farms (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(id),
+  data TEXT NOT NULL,
+  level INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS farms_updated ON farms (updated_at);
 `;
 
 /** Colunas que chegaram depois da primeira versão do banco: (tabela, coluna, definição). */
@@ -142,7 +150,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
 type Row = Record<string, SQLInputValue>;
 
 export class SqliteStore implements AccountStore, LedgerStore, RecordStore, RatingStore, ChallengeStore, MatchHistoryStore, LimitsStore, AdminStore, PushStore, SeasonStore,
-  PrivacyStore {
+  PrivacyStore, FarmStore {
   private db: DatabaseSync;
   private depth = 0;
 
@@ -538,11 +546,28 @@ export class SqliteStore implements AccountStore, LedgerStore, RecordStore, Rati
       .map((r) => ({ ip: String(r.ip), at: Number(r.at) }));
   }
 
+  // Sertão Fértil: a roça de cada conta, guardada inteira em JSON.
+
+  getFarm(accountId: string): string | null {
+    return this.get<Row>('SELECT data FROM farms WHERE account_id = ?', accountId)?.data as string | undefined ?? null;
+  }
+
+  putFarm(accountId: string, data: string, level: number, at: number): void {
+    this.run(`INSERT INTO farms (account_id, data, level, updated_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT (account_id) DO UPDATE SET data = excluded.data, level = excluded.level, updated_at = excluded.updated_at`, accountId, data, level, at);
+  }
+
+  recentFarms(exceptId: string, limit: number): FarmRow[] {
+    return this.all<Row>(`SELECT f.account_id, a.nickname, f.data FROM farms f JOIN accounts a ON a.id = f.account_id
+      WHERE f.account_id <> ? ORDER BY f.updated_at DESC LIMIT ?`, exceptId, limit)
+      .map((r) => ({ accountId: String(r.account_id), nickname: String(r.nickname), data: String(r.data) }));
+  }
+
   eraseAccount(accountId: string, at: number): void {
     this.transaction(() => {
       const account = this.findAccount(accountId);
       if (!account) return;
-      for (const table of ['sessions', 'known_devices', 'login_events', 'push_targets', 'push_notices', 'account_limits', 'ratings']) {
+      for (const table of ['sessions', 'known_devices', 'login_events', 'push_targets', 'push_notices', 'account_limits', 'ratings', 'farms']) {
         this.run(`DELETE FROM ${table} WHERE account_id = ?`, accountId);
       }
       this.run('DELETE FROM login_codes WHERE email = ?', account.email);

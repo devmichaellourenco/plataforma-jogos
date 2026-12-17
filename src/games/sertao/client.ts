@@ -1,0 +1,32 @@
+/** Conversa da tela do Sertão Fértil com o servidor (/api/sertao). O cookie da sessão vai junto. */
+import { apiBase } from '../../platform/accounts/client';
+import type { FarmAction, FarmView, ProblemKind } from './engine';
+import type { Neighbor, Visit } from './service';
+
+export class FarmApiError extends Error {}
+
+async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase()}/api/sertao${path}`, {
+      method,
+      credentials: 'include',
+      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new FarmApiError('Sem conexão com o servidor.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new FarmApiError(data.error ?? 'Erro no servidor.');
+  return data as T;
+}
+
+export const farmApi = {
+  mine: () => call<FarmView>('GET', '/roca'),
+  act: (action: FarmAction) => call<FarmView>('POST', '/roca', action),
+  neighbors: async () => (await call<{ neighbors: Neighbor[] }>('GET', '/vizinhos')).neighbors,
+  visit: (id: string) => call<Visit>('GET', `/vizinhos/${encodeURIComponent(id)}`),
+  help: (id: string, plot: number, problem: ProblemKind) => call<Visit & { rewarded: boolean }>('POST', `/vizinhos/${encodeURIComponent(id)}/ajudar`, { plot, problem }),
+  pinch: (id: string, plot: number) => call<Visit>('POST', `/vizinhos/${encodeURIComponent(id)}/beliscar`, { plot }),
+};

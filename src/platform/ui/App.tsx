@@ -15,7 +15,7 @@ import { PrivacyPolicy } from './Privacy';
 import { ReplayView } from './Replay';
 import { WalletPanel } from './WalletPanel';
 import { useAccount } from './account-context';
-import type { AnyGameKit } from './game-ui';
+import type { AnyGameKit, PageKit } from './game-ui';
 import { play, setMuted, useMuted } from './sound';
 import { useWallet } from './wallet-context';
 
@@ -32,17 +32,19 @@ export type OnlineIntent =
  * Com um jogo só no site, não há página inicial. Convite (`?mesa=`) e chamado para a fila (`?sala=`)
  * sem jogo no endereço caem no primeiro jogo (links antigos).
  */
-function gameFromUrl(kits: AnyGameKit[]): string | null {
+function gameFromUrl(kits: AnyGameKit[], pages: PageKit[]): string | null {
   const ids = kits.map((k) => k.module.id);
   const query = new URLSearchParams(location.search);
   const asked = query.get('jogo');
-  if (asked && ids.includes(asked)) return asked;
-  if (kits.length === 1 || query.has('mesa') || query.has('sala')) return ids[0]!;
+  if (asked && (ids.includes(asked) || pages.some((p) => p.id === asked))) return asked;
+  if ((kits.length === 1 && pages.length === 0) || query.has('mesa') || query.has('sala')) return ids[0]!;
   return null;
 }
 
 /** Endereço da página: a do jogo ou a inicial. */
 const urlFor = (gameId: string | null) => (gameId ? `${location.pathname}?jogo=${encodeURIComponent(gameId)}` : location.pathname);
+
+const NO_PAGES: PageKit[] = [];
 
 /** Semente da partida. `crypto.randomUUID` não existe em http:// pela rede local (celular no mesmo Wi-Fi). */
 const newSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
@@ -51,8 +53,10 @@ const newSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n)
  * A casca do site, igual para qualquer jogo: topo, salão, partida contra robôs, mesa online,
  * abandono e fichas. Os jogos chegam prontos em `kits`; a conexão online, por `connect`.
  */
-export function App({ kits, connect, resume = null, HomeArt }: {
+export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }: {
   kits: AnyGameKit[];
+  /** Jogos que não são mesa: só página própria e cartão na página inicial. */
+  pages?: PageKit[];
   /** Ilustração da página inicial. */
   HomeArt?: ComponentType;
   connect: () => OnlineClient;
@@ -60,7 +64,7 @@ export function App({ kits, connect, resume = null, HomeArt }: {
   resume?: OnlineClient | null;
 }) {
   /** Jogo da página aberta; null na página inicial. */
-  const [gameId, setGameIdState] = useState(() => gameFromUrl(kits));
+  const [gameId, setGameIdState] = useState(() => gameFromUrl(kits, pages));
   /** Abre a página de um jogo (ou a inicial, com null), guardando no histórico: o "voltar" do navegador funciona. */
   const openPage = (id: string | null) => {
     history.pushState(null, '', urlFor(id));
@@ -69,10 +73,12 @@ export function App({ kits, connect, resume = null, HomeArt }: {
   };
   // Voltar e avançar do navegador trocam a página.
   useEffect(() => {
-    const onPop = () => setGameIdState(gameFromUrl(kits));
+    const onPop = () => setGameIdState(gameFromUrl(kits, pages));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [kits]);
+  }, [kits, pages]);
+  const page = pages.find((p) => p.id === gameId);
+  const single = kits.length === 1 && pages.length === 0;
   const kitOf = (id: string | undefined) => kits.find((k) => k.module.id === id);
   const { wallet, balance, refresh: refreshWallet } = useWallet();
   const { me, refresh: refreshAccount } = useAccount();
@@ -143,7 +149,7 @@ export function App({ kits, connect, resume = null, HomeArt }: {
       <div className={`app ${inGame ? 'in-game' : ''}`}>
         <header className="topbar">
           <div className="bar">
-            {inGame || kits.length === 1 ? <ui.Logo compact={inGame} /> : (
+            {inGame || single ? <ui.Logo compact={inGame} /> : (
               <a className="logo-link" href="/" aria-label="Pé de Mesa: página inicial" onClick={(e) => { e.preventDefault(); play('tap'); openPage(null); }}>
                 <ui.Logo />
               </a>
@@ -182,8 +188,9 @@ export function App({ kits, connect, resume = null, HomeArt }: {
         ) : online && onlineState ? (
           <OnlineRoom kit={kit} client={online} state={onlineState} onExit={exitOnline} />
         ) : (
-          gameId === null ? <Home kits={kits} Art={HomeArt} onGame={openPage} /> :
-          <Lobby key={kit.module.id} kit={kit} onHome={kits.length > 1 ? () => openPage(null) : undefined} onLocal={(name, bots) => startLocal(kit, name, bots)} onOnline={goOnline} onLogin={setLogin} />
+          gameId === null ? <Home kits={kits} pages={pages} Art={HomeArt} onGame={openPage} /> :
+          page ? <page.Page key={page.id} onHome={() => openPage(null)} onLogin={setLogin} /> :
+          <Lobby key={kit.module.id} kit={kit} onHome={single ? undefined : () => openPage(null)} onLocal={(name, bots) => startLocal(kit, name, bots)} onOnline={goOnline} onLogin={setLogin} />
         )}
         {leaving && playing && (
           <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="leave-title">

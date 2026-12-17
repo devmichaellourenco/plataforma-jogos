@@ -66,3 +66,25 @@ export interface GameKit<S, A extends GameAction, V> {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyGameKit = GameKit<any, any, any>;
+
+/**
+ * Jogo que não é mesa (ex.: a roça do Sertão Fértil): sem partida nem salão, só uma página própria
+ * e um cartão na página inicial. A plataforma abre a página; o resto é do jogo.
+ */
+export interface PageKit {
+  id: string;
+  title: string;
+  tagline?: string;
+  Cover?: ComponentType;
+  accent?: string;
+  /** Linha pequena do cartão (no lugar de "2 a 4 jogadores"). */
+  note?: string;
+  Page: ComponentType<PageProps>;
+}
+
+export interface PageProps {
+  /** Volta para a página inicial. */
+  onHome: () => void;
+  /** Abre o "Entrar", com o motivo. */
+  onLogin: (reason: string) => void;
+}
