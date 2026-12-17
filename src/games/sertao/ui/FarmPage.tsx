@@ -631,7 +631,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     { id: 'fazenda', name: 'Fazenda', icon: <HouseIcon /> },
     { id: 'vizinhos', name: 'Vizinhos', icon: <NeighborsIcon /> },
     { id: 'ajuda', name: 'Ajuda', icon: <HelpIcon /> },
-  ];
+  ].filter((r) => !narrow || r.id !== 'ajuda') as typeof rail;
   const openPanel = (id: Panel) => {
     play('tap');
     if (id === 'vizinhos') { void openNeighbors(); return; }
@@ -669,7 +669,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
       <div className="farm-hud">
         {visit ? (
           <div className="hud-me">
-            <PlayerAvatar id={visit.avatar} size={42} />
+            <PlayerAvatar id={visit.avatar} size={narrow ? 30 : 42} />
             <span>
               <b>{visit.nickname}</b>
               <span className="lvl" title={`Nível ${visit.farm.level}`}><span className="lvl-badge">{visit.farm.level}</span> <MedalRow medals={visit.farm.medals} /></span>
@@ -678,7 +678,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
           </div>
         ) : (
           <div className="hud-me">
-            <PlayerAvatar id={avatar} size={42} />
+            <PlayerAvatar id={avatar} size={narrow ? 30 : 42} />
             <span>
               <b>{nickname}</b>
               <span className="lvl" title={`${view.xp} de experiência`}>
@@ -690,7 +690,8 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
           </div>
         )}
         <div className="hud-right">
-          <button type="button" className="hud-icon" title="Todos os jogos" aria-label="Voltar para todos os jogos" onClick={() => { play('tap'); onHome(); }}>&lsaquo;</button>
+          {!narrow && <button type="button" className="hud-icon" title="Todos os jogos" aria-label="Voltar para todos os jogos" onClick={() => { play('tap'); onHome(); }}>&lsaquo;</button>}
+          {narrow && <button type="button" className="hud-icon" aria-pressed={panel === 'ajuda'} title="Como se joga" aria-label="Como se joga" onClick={() => openPanel('ajuda')}><HelpIcon /></button>}
           <button type="button" className="hud-icon" aria-pressed={music} title={music ? 'Desligar a música' : 'Ligar a música'} aria-label={music ? 'Desligar a música' : 'Ligar a música'}
             onClick={() => { const on = !music; setMusicOn(on); saveMusic(on); }}>
             <MusicIcon off={!music || muted} />

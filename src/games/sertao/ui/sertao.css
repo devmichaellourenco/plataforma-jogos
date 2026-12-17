@@ -366,3 +366,21 @@
   .seed-list small { font-size: 10px; }
   .seeds { padding: 6px; }
 }
+
+/* Celular: o quadro do jogador vira uma faixa fina; os botões de painel com letra legível. */
+@media (max-width: 640px) {
+  .sertao.full .farm-hud { align-items: center; }
+  .sertao.full .hud-me { flex: 1 1 auto; padding: 3px 8px 3px 3px; gap: 6px; border-radius: 999px; }
+  .sertao.full .hud-me > span:not(.avatar) { display: flex; align-items: center; gap: 6px; flex: 1; }
+  .sertao.full .hud-me > span:not(.avatar) > b { display: none; }
+  .sertao.full .hud-me > :first-child { flex: none; }
+  .sertao.full .hud-me .lvl { flex: 1; } .sertao.full .hud-me .xp-bar { flex: 1; width: auto; min-width: 40px; }
+  .sertao.full .hud-me .lvl small { display: inline; font-size: 11px; white-space: nowrap; }
+  .sertao.full .hud-me .lvl-badge { width: 24px; height: 24px; font-size: 13px; }
+  .sertao.full .visiting ~ .farm-hud .hud-me > span > b, .sertao.full .hud-me:has(.hud-back) > span > b { display: inline; font-size: 14px; }
+  .sertao.full .hud-right { border-radius: 999px; }
+  .sertao.full .hud-icon { width: 34px; min-height: 34px; border-radius: 50%; }
+  .sertao.full .hud-icon svg { width: 20px; height: 20px; }
+  .farm-rail { top: 54px; left: 6px; right: 6px; display: flex; gap: 4px; }
+  .farm-rail button { flex: 1 1 auto; font-size: 11px; letter-spacing: -0.3px; padding: 4px 4px 3px; }
+}
