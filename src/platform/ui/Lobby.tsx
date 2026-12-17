@@ -7,7 +7,7 @@ import type { OnlineIntent } from './App';
 import { WeekStrip } from './Progress';
 import { useAccount } from './account-context';
 import { chips } from './format';
-import type { GameKit } from './game-ui';
+import type { AnyGameKit, GameKit } from './game-ui';
 import { play } from './sound';
 import { useWallet } from './wallet-context';
 
@@ -18,8 +18,11 @@ const MODES: { mode: Mode; title: string }[] = [
 const NAME_KEY = 'pedemesa.nome';
 
 /** Salão: a arte do jogo e o balcão onde se escolhe como jogar. */
-export function Lobby<S, A extends GameAction, V>({ kit, onLocal, onOnline, onLogin }: {
+export function Lobby<S, A extends GameAction, V>({ kit, games = [], onPickGame, onLocal, onOnline, onLogin }: {
   kit: GameKit<S, A, V>;
+  /** Todos os jogos do site, para escolher no balcão (com um só, não aparece a escolha). */
+  games?: readonly AnyGameKit[];
+  onPickGame?: (gameId: string) => void;
   onLocal: (name: string, botCount: number) => void;
   onOnline: (intent: OnlineIntent, name: string) => void;
   /** Abre a entrada na conta, dizendo por quê. */
@@ -36,7 +39,8 @@ export function Lobby<S, A extends GameAction, V>({ kit, onLocal, onOnline, onLo
   const [name, setNameState] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
   const [code, setCode] = useState(invite);
   const [roomId, setRoomId] = useState(called ?? DEFAULT_ROOM_ID);
-  const [waiting, setWaiting] = useState<Record<string, number>>({});
+  const [allWaiting, setWaiting] = useState<Record<string, Record<string, number>>>({});
+  const waiting = allWaiting[game.id] ?? {};
   const [notice, setNotice] = useState<PushState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const formats = formatsOf(game);
@@ -95,10 +99,17 @@ export function Lobby<S, A extends GameAction, V>({ kit, onLocal, onOnline, onLo
   return (
     <main className="lobby">
       <div className="hero">
-        <div className="welcome"><h1>Puxa a cadeira que a mesa é sua</h1><p>{game.title} direto no navegador, contra a turma do bar ou com os amigos.</p></div>
+        <div className="welcome"><h1>Puxa a cadeira que a mesa é sua</h1><p>{games.length > 1 ? `${games.slice(0, -1).map((g) => g.module.title).join(', ')} e ${games.at(-1)!.module.title}` : game.title} direto no navegador, contra a turma do bar ou com os amigos.</p></div>
         <div className="scene"><ui.Hero /></div>
         <section className="ticket" aria-label="Como você quer jogar">
-          <h2>{game.title}</h2>
+          {games.length > 1 && onPickGame ? (
+            <div className="segmented games" role="radiogroup" aria-label="Jogo">
+              {games.map((g) => (
+                <button key={g.module.id} type="button" role="radio" aria-checked={g.module.id === game.id}
+                  onClick={() => { if (g.module.id !== game.id) { play('tap'); onPickGame(g.module.id); } }}>{g.module.title}</button>
+              ))}
+            </div>
+          ) : <h2>{game.title}</h2>}
           <div className="segmented" role="radiogroup" aria-label="Tipo de mesa">
             {MODES.map((m) => (
               <button key={m.mode} type="button" role="radio" aria-checked={mode === m.mode} onClick={() => { play('tap'); setMode(m.mode); setError(null); }}>{m.title}</button>

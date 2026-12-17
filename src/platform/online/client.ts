@@ -45,6 +45,8 @@ const SEAT_KEY = 'pedemesa.online.seat';
 interface SavedSeat {
   code: string;
   token: string;
+  /** Jogo da mesa, para voltar à tela certa. Cadeiras antigas, sem ele, são do primeiro jogo. */
+  gameId?: string;
 }
 
 function loadSeat(): SavedSeat | null {
@@ -60,12 +62,22 @@ export function hasSavedSeat(): boolean {
   return loadSeat() !== null;
 }
 
-/** Endereço do servidor: VITE_SERVER no build; sem ele, a porta 8787 desta mesma máquina. */
-export function serverUrl(): string {
+/** Jogo da mesa guardada nesta aba; '' quando a cadeira é antiga e não diz; null sem mesa. */
+export function savedSeatGame(): string | null {
+  const seat = loadSeat();
+  return seat ? seat.gameId ?? '' : null;
+}
+
+/**
+ * Endereço do servidor: VITE_SERVER no build; sem ele, a porta 8787 desta mesma máquina.
+ * Com `gameId`, as mesas são desse jogo (`?jogo=poker`).
+ */
+export function serverUrl(gameId?: string): string {
   const configured = import.meta.env.VITE_SERVER as string | undefined;
-  if (configured) return configured;
   const secure = location.protocol === 'https:';
-  return `${secure ? 'wss' : 'ws'}://${location.hostname}:8787`;
+  const url = new URL(configured || `${secure ? 'wss' : 'ws'}://${location.hostname}:8787`);
+  if (gameId) url.searchParams.set('jogo', gameId);
+  return url.toString();
 }
 
 export class OnlineClient<A = unknown, V = unknown> {
@@ -79,7 +91,7 @@ export class OnlineClient<A = unknown, V = unknown> {
   private reconnected = false;
   private nextReaction = 1;
 
-  constructor(private url = serverUrl()) {
+  constructor(private url = serverUrl(), private gameId?: string) {
     this.open();
   }
 
@@ -180,7 +192,7 @@ export class OnlineClient<A = unknown, V = unknown> {
   private receive(message: ServerMessage<V>) {
     switch (message.t) {
       case 'seated':
-        sessionStorage.setItem(SEAT_KEY, JSON.stringify({ code: message.code, token: message.token } satisfies SavedSeat));
+        sessionStorage.setItem(SEAT_KEY, JSON.stringify({ code: message.code, token: message.token, ...(this.gameId ? { gameId: this.gameId } : {}) } satisfies SavedSeat));
         return this.set({ code: message.code, playerId: message.playerId, queue: null });
       case 'queued':
         return this.set({

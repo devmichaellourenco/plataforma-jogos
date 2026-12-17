@@ -91,7 +91,7 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
     const others = Math.max(0, queue.waiting - 1);
     const invite = async () => {
       play('tap');
-      const text = `Bora jogar ${kit.module.title}? Estou esperando numa mesa de fichas${paid ? ` de ${paid.entryFee}` : ''}. Toque para sentar na mesma sala: ${location.origin}/?sala=${queue.roomId}&jogadores=${queue.players}`;
+      const text = `Bora jogar ${kit.module.title}? Estou esperando numa mesa de fichas${paid ? ` de ${paid.entryFee}` : ''}. Toque para sentar na mesma sala: ${location.origin}/?jogo=${kit.module.id}&sala=${queue.roomId}&jogadores=${queue.players}`;
       if ((await shareText(text)) === 'copied') setCopied(true);
     };
     return (
@@ -154,7 +154,7 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
   const format = formatFor(kit.module, room.maxSeats);
 
   async function copy() {
-    const text = `Vamos jogar ${kit.module.title}? Toque para entrar na mesa: ${location.origin}/?mesa=${room!.code}`;
+    const text = `Vamos jogar ${kit.module.title}? Toque para entrar na mesa: ${location.origin}/?jogo=${kit.module.id}&mesa=${room!.code}`;
     if ((await shareText(text)) === 'copied') setCopied(true);
   }
 

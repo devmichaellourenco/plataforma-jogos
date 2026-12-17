@@ -23,7 +23,7 @@ let base: string;
 let codes: string[];
 let notices: string[];
 let store: SqliteStore;
-let queueCounts: Record<string, number>;
+let queueCounts: Record<string, Record<string, number>>;
 let pushed: PushMessage[];
 let notifier: Notifier;
 let busy: Set<string>;
@@ -177,8 +177,8 @@ describe('API da conta', () => {
 
 describe('API de filas, ranking, desafios, partidas, aparelhos, limites e painel', () => {
   it('quantos esperam em cada sala e ranking não pedem conta', async () => {
-    queueCounts = { 'balcao': 3 };
-    expect(await (await call('/api/queues')).json()).toEqual({ waiting: { 'balcao': 3 } });
+    queueCounts = { 'truco-paulista': { 'balcao': 3 }, poker: {} };
+    expect(await (await call('/api/queues')).json()).toEqual({ waiting: { 'truco-paulista': { 'balcao': 3 }, poker: {} } });
     expect(await (await call('/api/ranking')).json()).toMatchObject({ top: [], mine: null });
   });
 

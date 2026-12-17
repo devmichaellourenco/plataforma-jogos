@@ -36,8 +36,8 @@ export interface ApiDeps {
   admin: AdminStore;
   /** E-mails de quem vê o painel de suspeitas. */
   adminEmails: string[];
-  /** Quantos esperam em cada sala das mesas de fichas. */
-  queueCounts: () => Record<string, number>;
+  /** Quantos esperam em cada sala das mesas de fichas, por jogo. */
+  queueCounts: () => Record<string, Record<string, number>>;
   /** Passos da partida vistos por um assento. */
   replay: (record: MatchRecord, seatId: string) => unknown[];
   seasons: Seasons;

@@ -142,9 +142,9 @@ export class AccountApi {
     return (await this.call<{ transactions: Transaction[] }>('GET', '/api/me/transactions')).transactions;
   }
 
-  /** Quantos esperam em cada sala das mesas de fichas. */
-  async queues(): Promise<Record<string, number>> {
-    return (await this.call<{ waiting: Record<string, number> }>('GET', '/api/queues')).waiting;
+  /** Quantos esperam em cada sala das mesas de fichas, por jogo. */
+  async queues(): Promise<Record<string, Record<string, number>>> {
+    return (await this.call<{ waiting: Record<string, Record<string, number>> }>('GET', '/api/queues')).waiting;
   }
 
   ranking(): Promise<Ranking> {

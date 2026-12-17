@@ -6,8 +6,8 @@ import { ReactionBubble, ReactionMenu } from '../../../platform/ui/Reactions';
 import { chips } from '../../../platform/ui/format';
 import { buzz, play } from '../../../platform/ui/sound';
 import { useCountdown } from '../../../platform/ui/use-countdown';
-import { AVATARS, avatarFor } from '../../common/avatars';
 import { Face } from '../../common/Face';
+import { seatFaces } from '../../common/faces';
 import { PlayingCard } from '../../common/PlayingCard';
 import { RANKS, rankOf, strength, suitOf, trumpRank, type Action, type Card, type PlayerView } from '../engine';
 import { useFrames } from './frames';
@@ -76,17 +76,7 @@ export function TrucoTable({ view: latest, stake, prizeCredited, deadlineAt, off
   const bubble = (id: string) => reactions.find((r) => r.playerId === id);
   const speech = view.speech;
 
-  // Dois lugares com o mesmo rosto confundem: sem perfil escolhido, quem repete passa para o personagem seguinte.
-  // Igual em todas as telas: primeiro quem escolheu rosto ou tem nome de personagem (a turma do bar), depois os
-  // outros na ordem dos lugares.
-  const faces: Record<string, string> = {};
-  const own = (p: { id: string; name: string }) => !!profiles[p.id]?.avatar || AVATARS.includes(p.name.normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase());
-  for (const p of [...view.players.filter(own), ...view.players.filter((x) => !own(x))]) {
-    let face = profiles[p.id]?.avatar || avatarFor(p.name);
-    const used = new Set(Object.values(faces));
-    if (!profiles[p.id]?.avatar) for (let k = 0; used.has(face) && k < AVATARS.length; k++) face = AVATARS[(AVATARS.indexOf(face) + 1) % AVATARS.length]!;
-    faces[p.id] = face;
-  }
+  const faces = seatFaces(view.players, profiles);
 
   // Onde cada um senta: eu embaixo; em duplas, o parceiro em frente e os adversários dos lados, na ordem da vez.
   const mySeat = view.players.findIndex((p) => p.id === me);
