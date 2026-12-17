@@ -42,7 +42,12 @@ export class AccountService {
       store.logLoginRequest(email, ip, at);
       store.putLoginCode({ email, codeHash: this.codeHash(email, code), expiresAt: at + LOGIN.codeTtlMs, attempts: 0 });
     });
-    await this.deps.sendCode(email, code);
+    try {
+      await this.deps.sendCode(email, code);
+    } catch (err) {
+      // A causa (sem segredos) vai junto para o log do servidor; a pessoa recebe uma mensagem clara.
+      throw new AccountError('MAIL_FAILED', 'Não consegui mandar o código para este e-mail agora. Tente de novo em alguns minutos.', undefined, err);
+    }
   }
 
   /** Confere o código. Certo: abre a sessão (criando a conta na primeira vez) e devolve o token. */

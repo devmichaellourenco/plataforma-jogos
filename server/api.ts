@@ -326,7 +326,8 @@ export function createApi(deps: ApiDeps) {
       }
     } catch (err) {
       if (err instanceof AccountError) {
-        const status = err.code === 'TOO_SOON' || err.code === 'TOO_MANY' ? 429 : 400;
+        if (err.code === 'MAIL_FAILED') console.error('código de entrada não saiu:', err.cause instanceof Error ? err.cause.message : err.cause);
+        const status = err.code === 'TOO_SOON' || err.code === 'TOO_MANY' ? 429 : err.code === 'MAIL_FAILED' ? 503 : 400;
         send(res, status, { error: err.message, code: err.code, retryInMs: err.retryInMs });
       } else if (err instanceof ChallengeError || err instanceof LimitsError || err instanceof NotifyError || err instanceof PrivacyError) {
         send(res, 400, { error: err.message });

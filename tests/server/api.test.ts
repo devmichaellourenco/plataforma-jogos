@@ -45,7 +45,7 @@ beforeEach(async () => {
     randomToken: () => `tok${n++}x`,
     randomId: () => `acc${n++}`,
     hash: (t) => createHash('sha256').update(t).digest('hex'),
-    sendCode: async (_email, code) => { codes.push(code); },
+    sendCode: async (email, code) => { if (email.startsWith('falha@')) throw new Error('Falha ao mandar e-mail: 403'); codes.push(code); },
     sendNotice: async (email, notice) => { notices.push(`${email}: ${notice.device}`); },
     onAccountCreated: (a) => ledger.grantStarter(a.id),
     avatars: ['rei-copas', 'dama-paus'],
@@ -122,6 +122,12 @@ describe('API da conta', () => {
     const res = await call('/api/auth/verify', { method: 'POST', body: { email: 'ana@x.com', code: '000000' } });
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/Código errado/);
+  });
+
+  it('e-mail que não sai responde 503 com mensagem clara, não "Erro no servidor."', async () => {
+    const res = await call('/api/auth/code', { method: 'POST', body: { email: 'falha@x.com' } });
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe('Não consegui mandar o código para este e-mail agora. Tente de novo em alguns minutos.');
   });
 
   it('pedir código de novo cedo demais responde 429', async () => {
