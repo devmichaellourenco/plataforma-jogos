@@ -8,7 +8,7 @@ import { createServices, walletFor } from './app/services';
 import './games/common/table.css';
 import { pokerKit } from './games/poker/kit';
 import './games/poker/ui/poker.css';
-import { trucoKit } from './games/truco/kit';
+import { trucoKit, trucoMineiroKit } from './games/truco/kit';
 import './games/truco/ui/truco.css';
 import { OnlineClient, hasSavedSeat } from './platform/online/client';
 import { setupApp } from './platform/pwa/install';
@@ -21,7 +21,7 @@ setupApp();
 
 // Raiz de composição do site: quais jogos, qual carteira e como falar com o servidor.
 const services = createServices();
-const kits = [trucoKit, pokerKit];
+const kits = [trucoKit, trucoMineiroKit, pokerKit];
 const connect = () => new OnlineClient();
 // Recarregou a página no meio de uma mesa online: volta para a mesma cadeira.
 const resume = hasSavedSeat() ? connect() : null;
