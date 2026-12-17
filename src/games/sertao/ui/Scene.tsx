@@ -171,6 +171,15 @@ function Cloud({ x, y, s, cls }: { x: number; y: number; s: number; cls: string 
   );
 }
 
+/** Serras no horizonte. Passam das bordas para a tela cheia mostrar mais serra dos lados. */
+const RIDGE = (() => {
+  const side = (from: number) => Array.from({ length: 30 }, (_, i) => {
+    const x = from + i * 100;
+    return `L${x} ${Math.round(190 + 26 * Math.sin(x / 137) + 10 * Math.cos(x / 53))}`;
+  }).join(' ');
+  return `M-3000 200 ${side(-3000)} L0 216 L70 176 L150 200 L250 152 L350 196 L460 164 L560 204 L680 142 L790 190 L880 162 L1000 200 ${side(1100)}`;
+})();
+
 function Sky({ hour, lush }: { hour: number; lush: number }) {
   const phase = phaseOf(hour);
   const [top, bottom] = SKY[phase];
@@ -189,7 +198,9 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
           <stop offset="0" stopColor={mix('#e9b46a', '#c9d67e', lush)} /><stop offset="1" stopColor={mix('#d68f4c', '#94bb58', lush)} />
         </linearGradient>
       </defs>
+      <rect x="-3000" y="-3000" width="7000" height="3240" fill={top} />
       <rect width="1000" height="240" fill="url(#sertao-sky)" />
+      <rect x="-3000" width="3000" height="240" fill="url(#sertao-sky)" /><rect x="1000" width="3000" height="240" fill="url(#sertao-sky)" />
       {night && (
         <g className="stars" fill="#fff">
           {[[60, 40], [140, 90], [230, 30], [320, 70], [420, 24], [520, 60], [610, 34], [700, 84], [790, 30], [880, 64], [950, 26], [180, 140], [660, 130]].map(([x, y], i) => (
@@ -211,9 +222,11 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
       <Cloud x={520} y={46} s={0.8} cls="cloud c2" />
       <Cloud x={820} y={100} s={1.1} cls="cloud c3" />
       {!night && <Bird />}
-      <path d="M0 216 L70 176 L150 200 L250 152 L350 196 L460 164 L560 204 L680 142 L790 190 L880 162 L1000 200 V240 H0 Z" fill={mix('#b5694a', '#7f8f52', lush * 0.8)} stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
-      <path d="M0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 V250 H0 Z" fill={mix('#c98256', '#a4b562', lush)} />
-      <rect y="232" width="1000" height="368" fill="url(#sertao-plain)" />
+      <path d={`${RIDGE} V260 H-3000 Z`} fill={mix('#b5694a', '#7f8f52', lush * 0.8)} />
+      <path d={RIDGE} fill="none" stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
+      <path d="M-3000 230 L0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 L4000 230 V250 H-3000 Z" fill={mix('#c98256', '#a4b562', lush)} />
+      <rect x="-3000" y="232" width="7000" height="368" fill="url(#sertao-plain)" />
+      <rect x="-3000" y="599" width="7000" height="3000" fill={mix('#d68f4c', '#94bb58', lush)} />
     </>
   );
 }
@@ -348,7 +361,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         <ellipse cx="180" cy="430" rx="11" ry="7" />
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
-      {night && <rect width="1000" height="600" fill="#0a1638" opacity=".38" pointerEvents="none" />}
+      {night && <rect x="-3000" y="-3000" width="7000" height="7000" fill="#0a1638" opacity=".38" pointerEvents="none" />}
 
       {/* Etiquetas por cima de todos os canteiros (o da frente não cobre a do de trás). */}
       {Array.from({ length: MAX_PLOTS }, (_, i) => {

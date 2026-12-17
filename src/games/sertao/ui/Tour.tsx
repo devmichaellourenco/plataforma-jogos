@@ -3,6 +3,7 @@
  * Fica marcado no aparelho (localStorage) para não aparecer de novo.
  */
 import { useState } from 'react';
+import { CROP } from '../engine';
 
 const KEY = 'sertao-visita-guiada';
 
@@ -15,10 +16,10 @@ export const tourSeen = () => {
 };
 
 const STEPS: { title: string; text: string }[] = [
-  { title: 'Bem-vindo à sua roça!', text: 'Toque num canteiro vazio com a Mão e escolha uma semente. O coentro fica pronto em 2 minutos.' },
+  { title: 'Bem-vindo à sua roça!', text: `Toque num canteiro vazio com a Mão e escolha uma semente. O coentro fica pronto em ${CROP.coentro.growMs / 60_000} minutos.` },
   { title: 'Cuide enquanto cresce', text: 'Se aparecer mato, lagarta ou terra seca, toque no canteiro. Cada problema sem cuidado tira um quarto da colheita.' },
   { title: 'Colha e venda', text: 'Quando brilhar, toque para colher. A colheita vai para o celeiro, e lá você vende por tostões.' },
-  { title: 'Volte todo dia', text: 'Pegue o presente do dia e entregue os pedidos do atravessador: pagam mais que o celeiro. Com os tostões, compre canteiros, casas e melhorias.' },
+  { title: 'Volte todo dia', text: 'Os botões do lado abrem o celeiro, o dia na roça (presente e pedidos), a produção dos bichos, as metas e a fazenda. Tostões e joias ficam no topo.' },
 ];
 
 export function Tour({ onDone }: { onDone: () => void }) {

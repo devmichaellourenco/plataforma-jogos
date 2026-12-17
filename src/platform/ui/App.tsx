@@ -90,6 +90,8 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
   const [adminOpen, setAdminOpen] = useState(() => new URLSearchParams(location.search).has('painel'));
   const [privacyOpen, setPrivacyOpen] = useState(() => new URLSearchParams(location.search).has('privacidade'));
   const [match, setMatch] = useState<Match | null>(null);
+  /** Espaço do topo que uma página pode preencher (saldos do jogo dela). */
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [online, setOnline] = useState<OnlineClient | null>(resume);
   const onlineState = useOnlineState(online);
@@ -101,6 +103,8 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
   const playing = (match !== null && !game.outcome(match.state).over) || (onlineStarted && !onlineOver);
   const inGame = match !== null || onlineStarted || replayId !== null;
   const rankedStarted = onlineStarted && onlineState?.room?.mode === 'ranked';
+  // A página própria de um jogo (ex.: a roça) está na tela, sem nada por cima dela.
+  const pageShown = !inGame && !online && !privacyOpen && !(adminOpen && me) ? page : undefined;
   const muted = useMuted();
 
   // A mesa de fichas formou enquanto a pessoa olhava outra aba: chama de volta.
@@ -146,7 +150,7 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
 
   return (
     <AvatarProvider Avatar={ui.Avatar} avatars={ui.avatars}>
-      <div className={`app ${inGame ? 'in-game' : ''}`}>
+      <div className={`app ${inGame ? 'in-game' : ''} ${pageShown?.fullscreen ? 'page-full' : ''}`}>
         <header className="topbar">
           <div className="bar">
             {inGame || single ? <ui.Logo compact={inGame} /> : (
@@ -157,7 +161,8 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
             {playing && <button type="button" className="quiet" onClick={() => { play('tap'); setLeaving(true); }}>Abandonar</button>}
             <span className="grow" />
             {!inGame && <>
-              {wallet && (
+              {pageShown?.ownsTopbar && <span className="topbar-slot" ref={setTopbarSlot} />}
+              {wallet && !pageShown?.ownsTopbar && (
                 <button type="button" className="quiet" data-testid="balance" title="Suas fichas" onClick={() => setWalletOpen(true)}>
                   <ChipIcon /> {balance === null ? '...' : balance.toLocaleString('pt-BR')}
                 </button>
@@ -175,7 +180,7 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
               <SoundIcon muted={muted} />
             </button>
           </div>
-          {!inGame && <div className="awning" aria-hidden="true" />}
+          {!inGame && !pageShown?.fullscreen && <div className="awning" aria-hidden="true" />}
         </header>
         {match ? (
           <LocalTable kit={kit} match={match} onChange={setMatch} onLeave={() => setMatch(null)} onRematch={() => startLocal(kit, match.seats[0]!.name, match.seats.length - 1)} />
@@ -189,7 +194,7 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
           <OnlineRoom kit={kit} client={online} state={onlineState} onExit={exitOnline} />
         ) : (
           gameId === null ? <Home kits={kits} pages={pages} Art={HomeArt} onGame={openPage} /> :
-          page ? <page.Page key={page.id} onHome={() => openPage(null)} onLogin={setLogin} /> :
+          page ? <page.Page key={page.id} onHome={() => openPage(null)} onLogin={setLogin} topbarSlot={pageShown?.ownsTopbar ? topbarSlot : null} /> :
           <Lobby key={kit.module.id} kit={kit} onHome={single ? undefined : () => openPage(null)} onLocal={(name, bots) => startLocal(kit, name, bots)} onOnline={goOnline} onLogin={setLogin} />
         )}
         {leaving && playing && (

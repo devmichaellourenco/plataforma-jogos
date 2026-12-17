@@ -1,18 +1,23 @@
 /**
- * Página do Sertão Fértil: a roça em cena, as ferramentas, o celeiro, o câmbio (quando aberto) e a vizinhança.
+ * Página do Sertão Fértil, em tela cheia: a roça ocupa a tela, as ferramentas ficam embaixo e o resto
+ * (celeiro, dia na roça, produção, metas, fazenda, vizinhança e ajuda) abre em painéis por cima da cena.
+ * Tostões e joias ficam no topo do site, no espaço que a plataforma dá para a página.
  * A tela só mostra a visão que o servidor manda e envia ações. Cada efeito (semente caindo,
  * água, frutos voando para o celeiro) só aparece depois que o servidor aceitou a ação.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { PlayerAvatar } from '../../../platform/ui/Avatar';
 import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
-import { CROP, CROPS, EXCHANGE, HOUSES, IMPROVEMENTS, ITEMS, PERKS, PROBLEMS, gemsFor, growTime, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, EXCHANGE, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
 import { Daily } from './Daily';
+import { Goals, MedalRow } from './Goals';
+import { Production, ProductIcon } from './Production';
 import { GemIcon, GemShop } from './Gems';
 import { Exchange } from './Exchange';
 import { Tour, tourSeen } from './Tour';
@@ -91,8 +96,26 @@ function useTween(value: number): number {
 
 const ripeNow = (plot: PlotView, now: number) => !!plot.crop && stageAt(plot.plantedAt, plot.readyAt, now) === 3;
 
-export function FarmPage({ onHome, onLogin }: PageProps) {
+/** Tela cheia do navegador (onde existe: o iPhone não tem). */
+function useFullscreen(): [boolean, (() => void) | null] {
+  const on = useSyncExternalStore(
+    (fn) => { document.addEventListener('fullscreenchange', fn); return () => document.removeEventListener('fullscreenchange', fn); },
+    () => !!document.fullscreenElement,
+  );
+  if (typeof document === 'undefined' || !document.fullscreenEnabled) return [false, null];
+  return [on, () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})];
+}
+
+export function FarmPage({ onHome, onLogin, topbarSlot }: PageProps) {
   const { me } = useAccount();
+  if (me) {
+    return (
+      <main className="sertao full">
+        <h1 className="sr-only">Sertão Fértil</h1>
+        <Farm key={me.account.id} nickname={me.account.nickname} avatar={me.account.avatar} onHome={onHome} topbarSlot={topbarSlot ?? null} />
+      </main>
+    );
+  }
   return (
     <main className="sertao">
       <div className="sertao-head">
@@ -101,7 +124,7 @@ export function FarmPage({ onHome, onLogin }: PageProps) {
       </div>
       {me === undefined ? <p className="sertao-wait">Abrindo a porteira...</p>
         : me === null ? <Intro onLogin={() => onLogin('Para ter a sua roça no Sertão Fértil')} />
-        : <Farm key={me.account.id} nickname={me.account.nickname} avatar={me.account.avatar} />}
+        : null}
     </main>
   );
 }
@@ -127,11 +150,14 @@ type Flyer = { id: number; x: number; y: number; dx: number; dy: number; crop?: 
 let ids = 0;
 const nextId = () => ++ids;
 
-function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
+/** Painéis que abrem por cima da cena. */
+type Panel = 'celeiro' | 'dia' | 'producao' | 'metas' | 'fazenda' | 'vizinhos' | 'ajuda';
+
+function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avatar: string; onHome: () => void; topbarSlot: HTMLElement | null }) {
   const [view, setView] = useState<FarmView | null>(null);
   const viewRef = useRef<FarmView | null>(null);
   const [offset, setOffset] = useState(0);
-  const [tab, setTab] = useState<'roca' | 'vizinhos'>('roca');
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [visit, setVisit] = useState<Visit | null>(null);
   const [neighbors, setNeighbors] = useState<Neighbor[] | null>(null);
   const [tool, setTool] = useState<Tool>('mao');
@@ -156,7 +182,8 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
   const narrow = useNarrow();
   const queue = useRef<Promise<void>>(Promise.resolve());
   const svgRef = useRef<SVGSVGElement>(null);
-  const coinsRef = useRef<HTMLSpanElement>(null);
+  const coinsRef = useRef<HTMLButtonElement>(null);
+  const [fullscreen, toggleFullscreen] = useFullscreen();
   const barnRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<Set<number> | null>(null);
   const now = useClock(offset);
@@ -229,8 +256,16 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
 
   const plotRect = (plot: number) => svgRef.current?.querySelector(`[data-plot="${plot}"]`)?.getBoundingClientRect() ?? null;
 
-  /** Rola a página até a cena, para ver o que acabou de chegar na roça. */
-  const showScene = () => svgRef.current?.closest('.scene-wrap')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+  /** Fecha o painel, para ver o que acabou de chegar na roça. */
+  const showScene = () => setPanel(null);
+
+  // Esc fecha o painel aberto.
+  useEffect(() => {
+    if (!panel) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(null); };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [panel]);
 
   /** Envia uma ação, uma de cada vez, e mostra o resultado com efeito e som. */
   function run(action: FarmAction, plot: number | null, from: DOMRect | null = null) {
@@ -306,6 +341,29 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
             setTimeout(() => sfx('level'), 200);
             setBought({ title: `${item.name}!`, about: item.perk });
             showScene();
+            break;
+          }
+          case 'collect': {
+            const got = (after.products[action.product] ?? 0) - (before.products[action.product] ?? 0);
+            fly(from, barnRef.current, got);
+            sfx('harvest');
+            say(`Recolheu ${got} ${(got === 1 ? PRODUCTS[action.product].name : PRODUCTS[action.product].plural).toLowerCase()}: +${xp} XP. Está no celeiro.`);
+            break;
+          }
+          case 'mill':
+            sfx('plant');
+            say('A mandioca foi para o forno. A farinha sai na hora marcada.');
+            break;
+          case 'millNow':
+            sfx('level');
+            say('Fila adiantada: a farinha está pronta.');
+            break;
+          case 'claim': {
+            const goal = GOALS.find((g) => g.id === action.goal)!;
+            const medal = MEDALS[(after.goals.find((g) => g.id === action.goal)?.medals ?? 1) - 1]!;
+            sfx('level');
+            fly(from, coinsRef.current, 6);
+            setBought({ title: `Medalha de ${medal.name.toLowerCase()}!`, about: `${goal.name}: +${medal.coins} tostões e +${medal.adubo} ${medal.adubo === 1 ? 'adubo' : 'adubos'}.` });
             break;
           }
           case 'uproot':
@@ -479,7 +537,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
   const endDrag = () => { drag.current = null; setDragging(false); };
 
   async function openNeighbors() {
-    setTab('vizinhos');
+    setPanel('vizinhos');
     setVisit(null);
     try {
       setNeighbors(await farmApi.neighbors());
@@ -493,6 +551,9 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
       const v = await farmApi.visit(n.accountId);
       setVisit(v);
       show(v.me);
+      setPanel(null);
+      setSelected(null);
+      setSeedFor(null);
       play('tap');
     } catch (err) {
       say((err as Error).message, true);
@@ -514,197 +575,209 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
 
   const levelPct = Math.min(100, ((view.xp - view.levelFrom) / (view.levelTo - view.levelFrom)) * 100);
   const barn = (Object.entries(view.barn) as [CropId, number][]).filter(([, n]) => n > 0);
-  const barnCount = barn.reduce((sum, [, n]) => sum + n, 0);
-  const barnValue = barn.reduce((sum, [c, n]) => sum + n * salePrice(view?.improvements, c), 0);
+  const goods = (Object.entries(view.products) as [ProductId, number][]).filter(([, n]) => n > 0);
+  const barnCount = barn.reduce((sum, [, n]) => sum + n, 0) + goods.reduce((sum, [, n]) => sum + n, 0);
+  const barnValue = barn.reduce((sum, [c, n]) => sum + n * salePrice(view?.improvements, c), 0) + goods.reduce((sum, [p, n]) => sum + n * PRODUCTS[p].price, 0);
   const anyRipe = view.plots.some((p) => ripeNow(p, now));
   const sel = selected !== null ? view.plots[selected] : undefined;
   const hovered = hover && (visit ? visit.farm.plots : view.plots)[hover.plot];
   const showSeeds = !visit && (tool === 'semente' || seedFor !== null);
+  const orderReady = view.orders.some((o) => !o.done && o.items.every((x) => (view.barn[x.crop] ?? 0) >= x.amount));
+  const madeReady = view.animals.some((a) => a.open && a.ready > 0) || view.mill.queue.some((t) => t <= now);
+  const medalReady = view.goals.some((g) => g.claimable);
+  const act = (action: FarmAction, el: HTMLElement) => run(action, null, el.getBoundingClientRect());
+  const shop = () => setGemShop(true);
+
+  /** Botões da borda: cada um abre um painel. `alert` acende o aviso de que tem coisa para fazer lá. */
+  const rail: { id: Panel; name: string; icon: ReactNode; alert?: boolean; count?: number }[] = [
+    { id: 'celeiro', name: 'Celeiro', icon: <BarnIcon />, count: barnCount },
+    { id: 'dia', name: 'Dia', icon: <GiftIcon />, alert: view.giftReady || orderReady },
+    { id: 'producao', name: 'Produção', icon: <ProductIcon product="ovo" size={24} />, alert: madeReady },
+    { id: 'metas', name: 'Metas', icon: <MedalIcon />, alert: medalReady },
+    { id: 'fazenda', name: 'Fazenda', icon: <HouseIcon /> },
+    { id: 'vizinhos', name: 'Vizinhos', icon: <NeighborsIcon /> },
+    { id: 'ajuda', name: 'Ajuda', icon: <HelpIcon /> },
+  ];
+  const openPanel = (id: Panel) => {
+    play('tap');
+    if (id === 'vizinhos') { void openNeighbors(); return; }
+    setPanel(panel === id ? null : id);
+  };
 
   return (
-    <div className="sertao-body">
-      <div className="segmented sertao-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'roca'} onClick={() => { play('tap'); setTab('roca'); setVisit(null); }}>Minha roça</button>
-        <button type="button" role="tab" aria-selected={tab === 'vizinhos'} onClick={() => { play('tap'); void openNeighbors(); }}>Vizinhança</button>
+    <div className={`sertao-body ${panel ? 'with-panel' : ''}`}>
+      {topbarSlot && createPortal(
+        <span className="farm-wallet">
+          <button type="button" className="wallet-coins" ref={coinsRef} title="Tostões: abrir o celeiro" onClick={() => { play('tap'); setVisit(null); setPanel('celeiro'); }}>
+            <CoinIcon size={20} /> <b data-testid="coins">{coins.toLocaleString('pt-BR')}</b>
+          </button>
+          <button type="button" className="wallet-gems" title="Joias: abrir a loja" onClick={() => { play('tap'); setGemShop(true); }}>
+            <GemIcon size={18} /> <b data-testid="gems">{view.gems}</b> <span aria-hidden="true">+</span>
+          </button>
+        </span>,
+        topbarSlot,
+      )}
+
+      <div className={`scene-wrap ${visit ? 'visiting' : ''}`}>
+        <Scene
+          plots={visit ? visit.farm.plots : view.plots} now={now} visiting={!!visit} compact={narrow}
+          house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
+          lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
+          forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
+          selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
+          cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction={visit || tool === 'mao' ? 'pan-y' : 'none'}
+          onActivate={(i) => (visit ? visitPlot(i) : touchPlot(i))}
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={endDrag} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
+        />
       </div>
 
-      {tab === 'vizinhos' && !visit ? (
-        <section className="neighbors">
-          <h2>Vizinhança</h2>
-          <p className="sertao-note">Quem mexeu na roça por último. Ajudar rende experiência e tostões; beliscar leva um pouquinho do que está maduro, sem deixar o dono com menos de 70%.</p>
-          {neighbors === null ? <p>Chamando a vizinhança...</p> : neighbors.length === 0 ? <p>Ninguém por perto ainda. Chame os amigos para o Sertão Fértil.</p> : (
-            <ul>
-              {neighbors.map((n) => (
-                <li key={n.accountId}>
-                  <button type="button" onClick={() => void goVisit(n)}>
-                    <PlayerAvatar id={n.avatar} size={48} />
-                    <span className="who"><b>{n.nickname}</b><small>nível {n.level}</small></span>
-                    <span className="tags">
-                      {n.chores > 0 && <em className="need">{n.chores} para ajudar</em>}
-                      {n.ripe > 0 && <em className="ripe">{n.ripe} para beliscar</em>}
-                    </span>
-                    <span className="go">Visitar</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : (
-        <>
-          <div className={`scene-wrap ${visit ? 'visiting' : ''}`}>
-            <div className="farm-hud">
-              {visit ? (
-                <div className="hud-me">
-                  <PlayerAvatar id={visit.avatar} size={46} />
-                  <span><b>{visit.nickname}</b><span className="lvl"><span className="lvl-badge">{visit.farm.level}</span> nível</span></span>
-                  <button type="button" className="hud-back" onClick={() => { play('tap'); void openNeighbors(); }}>&lsaquo; Vizinhança</button>
-                </div>
-              ) : (
-                <div className="hud-me">
-                  <PlayerAvatar id={avatar} size={46} />
-                  <span>
-                    <b>{nickname}</b>
-                    <span className="lvl" title={`${view.xp} de experiência`}>
-                      <span className="lvl-badge">{view.level}</span>
-                      <span className="xp-bar"><span style={{ width: `${levelPct}%` }} /></span>
-                      <small>{view.xp - view.levelFrom}/{view.levelTo - view.levelFrom}</small>
-                    </span>
-                  </span>
-                </div>
-              )}
-              <div className="hud-right">
-                <span className="hud-coins" ref={coinsRef} title="Tostões"><CoinIcon size={22} /> <b data-testid="coins">{coins.toLocaleString('pt-BR')}</b></span>
-                {!visit && (
-                  <button type="button" className="hud-gems" title="Joias: abrir a loja" onClick={() => { play('tap'); setGemShop(true); }}>
-                    <GemIcon size={20} /> <b data-testid="gems">{view.gems}</b> <span aria-hidden="true">+</span>
-                  </button>
-                )}
-                {!visit && (view.giftReady || view.orders.some((o) => !o.done && o.items.every((x) => (view.barn[x.crop] ?? 0) >= x.amount))) && (
-                  <button type="button" className="hud-day" title="Presente e pedidos do dia" onClick={() => document.getElementById('dia')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' })}>
-                    {view.giftReady ? 'Presente!' : 'Pedido pronto'}
-                  </button>
-                )}
-                <button type="button" className="hud-barn" ref={barnRef} title="Celeiro" onClick={() => document.getElementById('celeiro')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' })}>
-                  <BarnIcon /> <b>{barnCount}</b>
-                </button>
-                <button type="button" className="hud-music" aria-pressed={music} title={music ? 'Desligar a música' : 'Ligar a música'}
-                  onClick={() => { const on = !music; setMusicOn(on); saveMusic(on); }}>
-                  <MusicIcon off={!music || muted} />
-                </button>
-              </div>
-            </div>
-            <Scene
-              plots={visit ? visit.farm.plots : view.plots} now={now} visiting={!!visit} compact={narrow}
-              house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
-              lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
-              forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
-              selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
-              cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction={visit || tool === 'mao' ? 'pan-y' : 'none'}
-              onActivate={(i) => (visit ? visitPlot(i) : touchPlot(i))}
-              onPointerDown={onDown} onPointerMove={onMove} onPointerUp={endDrag} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
-            />
+      <div className="farm-hud">
+        {visit ? (
+          <div className="hud-me">
+            <PlayerAvatar id={visit.avatar} size={42} />
+            <span>
+              <b>{visit.nickname}</b>
+              <span className="lvl" title={`Nível ${visit.farm.level}`}><span className="lvl-badge">{visit.farm.level}</span> <MedalRow medals={visit.farm.medals} /></span>
+            </span>
+            <button type="button" className="hud-back" onClick={() => { play('tap'); setVisit(null); }}>&lsaquo; Minha roça</button>
           </div>
+        ) : (
+          <div className="hud-me">
+            <PlayerAvatar id={avatar} size={42} />
+            <span>
+              <b>{nickname}</b>
+              <span className="lvl" title={`${view.xp} de experiência`}>
+                <span className="lvl-badge">{view.level}</span>
+                <span className="xp-bar"><span style={{ width: `${levelPct}%` }} /></span>
+                <small>{view.xp - view.levelFrom}/{view.levelTo - view.levelFrom}</small>
+              </span>
+            </span>
+          </div>
+        )}
+        <div className="hud-right">
+          <button type="button" className="hud-icon" title="Todos os jogos" aria-label="Voltar para todos os jogos" onClick={() => { play('tap'); onHome(); }}>&lsaquo;</button>
+          <button type="button" className="hud-icon" aria-pressed={music} title={music ? 'Desligar a música' : 'Ligar a música'} aria-label={music ? 'Desligar a música' : 'Ligar a música'}
+            onClick={() => { const on = !music; setMusicOn(on); saveMusic(on); }}>
+            <MusicIcon off={!music || muted} />
+          </button>
+          {toggleFullscreen && (
+            <button type="button" className="hud-icon" aria-pressed={fullscreen} title={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} onClick={toggleFullscreen}>
+              <FullscreenIcon on={fullscreen} />
+            </button>
+          )}
+        </div>
+      </div>
 
-          {visit ? (
-            <p className="visit-note">
-              Toque nos canteiros com <b>Ajudar</b> para cuidar (a ajuda ainda rende {view.helpsLeft} vezes hoje) e nos com <b>Beliscar</b> para levar 1 (restam {view.pinchesLeft} hoje).
-            </p>
-          ) : (
-            <>
-              <div className="toolbar" role="toolbar" aria-label="Ferramentas">
-                {TOOLS.map((t) => (
-                  <button key={t.id} type="button" aria-pressed={tool === t.id} title={t.hint}
-                    onClick={() => { sfx('tool'); setTool(t.id); setSelected(null); setSeedFor(null); }}>
-                    {t.id === 'semente' && seed ? <CropIcon crop={seed} size={34} /> : <img src={toolImage(t.id)} alt="" width="34" height="34" />}
-                    {t.id === 'adubo' && <em className="tool-count">{view.items.adubo ?? 0}</em>}
-                    <span>{t.id === 'semente' && seed ? CROP[seed].name : t.name}</span>
-                  </button>
-                ))}
-                <button type="button" className="harvest-all" disabled={!anyRipe} onClick={() => {
-                  const v = viewRef.current;
-                  if (!v) return;
-                  v.plots.forEach((p, i) => { if (ripeNow(p, Date.now() + offset)) run({ type: 'harvest', plot: i }, i); });
-                }}>Colher tudo</button>
-                {view.plots.some((p) => p.crop && !ripeNow(p, now) && p.problems.length > 0) && (
-                  <button type="button" className="care-all" onClick={() => {
+      <nav className="farm-rail" aria-label="Painéis da roça">
+        {rail.map((r) => (
+          <button key={r.id} type="button" aria-pressed={panel === r.id} aria-label={r.alert ? `${r.name} (tem novidade)` : r.name} title={r.name}
+            ref={r.id === 'celeiro' ? barnRef : undefined} onClick={() => openPanel(r.id)}>
+            {r.icon}
+            <span>{r.name}</span>
+            {r.count ? <em className="rail-count">{r.count}</em> : r.alert ? <em className="rail-dot" aria-hidden="true" /> : null}
+          </button>
+        ))}
+      </nav>
+
+      <div className="farm-dock">
+        {visit ? (
+          <p className="visit-note">
+            Toque nos canteiros com <b>Ajudar</b> para cuidar (a ajuda ainda rende {view.helpsLeft} vezes hoje) e nos com <b>Beliscar</b> para levar 1 (restam {view.pinchesLeft} hoje).
+          </p>
+        ) : (
+          <>
+            {sel?.crop && (
+              <section className="plot-info">
+                <CropIcon crop={sel.crop} size={44} />
+                <div>
+                  <b>{CROP[sel.crop].name}</b> · canteiro {selected! + 1}
+                  <p>{ripeNow(sel, now) ? `Madura: dá ${sel.amount ?? '...'}.` : `Fica pronta em ${timeLeft(sel.readyAt - now)}.`}
+                    {sel.problems.length > 0 && ` Precisa: ${sel.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}. Cada problema sem cuidado até amadurecer tira um quarto da colheita.`}</p>
+                </div>
+                <button type="button" className="close-x" aria-label="Fechar" onClick={() => setSelected(null)}>×</button>
+                {!ripeNow(sel, now) && (
+                  <div className="row">
+                    <button type="button" className="gem-btn" onClick={() => {
+                      const cost = ripenGems(sel.readyAt - now);
+                      if (view.gems < cost) { setGemShop(true); return; }
+                      const at = selected!;
+                      setSelected(null);
+                      run({ type: 'ripen', plot: at }, at);
+                    }}>Pronto agora: <GemIcon size={15} /> {ripenGems(sel.readyAt - now)}</button>
+                    {uproot
+                      ? <button type="button" className="danger" onClick={() => { setUproot(false); const at = selected!; setSelected(null); run({ type: 'uproot', plot: at }, at); }}>Arrancar mesmo</button>
+                      : <button type="button" onClick={() => setUproot(true)}>Arrancar</button>}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {showSeeds && (
+              <section className="seeds" aria-label="Sementes">
+                {seed && seedFor === null && view.plots.some((p) => !p.crop) && (
+                  <button type="button" className="primary plant-all" onClick={() => {
                     const v = viewRef.current;
                     if (!v) return;
-                    v.plots.forEach((p, i) => { if (p.crop && !ripeNow(p, Date.now() + offset)) p.problems.forEach((problem) => run({ type: 'tend', plot: i, problem }, i)); });
-                  }}>Cuidar de tudo</button>
+                    v.plots.forEach((p, i) => { if (!p.crop) run({ type: 'plant', plot: i, crop: seed }, i); });
+                  }}>Plantar {CROP[seed].name.toLowerCase()} em todos os vazios ({view.plots.filter((p) => !p.crop).length})</button>
                 )}
-                {view.orchardReady && (
-                  <button type="button" className="orchard" onClick={(e) => orchard(e.currentTarget)}>
-                    <CropIcon crop={PERKS.pomarCrop} size={26} /> Colher o pomar
-                  </button>
-                )}
-              </div>
-              <p className="tool-hint">{seedFor !== null ? 'Escolha a semente para este canteiro.' : TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
+                <div className="seed-list" role="radiogroup" aria-label="Semente para plantar">
+                  {CROPS.map((c) => {
+                    const locked = view.level < c.level;
+                    return (
+                      <button key={c.id} type="button" role="radio" aria-checked={seed === c.id} disabled={locked} onClick={() => pickSeed(c.id)}>
+                        <CropIcon crop={c.id} size={38} />
+                        <b>{c.name}</b>
+                        {locked ? <small>Nível {c.level}</small> : <small><CoinIcon size={13} /> {c.seed} · {timeLeft(growTime(view.improvements, c.id))}</small>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
-              {(view.house > 0 || view.improvements.length > 0) && (
-                <details className="perks" open={!narrow}>
-                <summary>Ajudas da sua fazenda ({(view.house > 0 ? 1 : 0) + view.improvements.length})</summary>
-                <ul className="perk-chips" aria-label="Ajudas da sua fazenda">
-                  {view.house > 0 && <li title={housePerk(view.house)}>{HOUSES[view.house]!.name}: +{Math.round(HOUSES[view.house]!.xpBonus * 100)}% XP, +{HOUSES[view.house]!.extraHelps} ajudas</li>}
-                  {IMPROVEMENTS.filter((x) => view.improvements.includes(x.id)).map((x) => <li key={x.id} title={x.perk}><ImprovementIcon id={x.id} size={20} /> {x.perk}</li>)}
-                </ul>
-                </details>
+            <p className="tool-hint">{seedFor !== null ? 'Escolha a semente para este canteiro.' : TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
+            <div className="toolbar" role="toolbar" aria-label="Ferramentas">
+              {TOOLS.map((t) => (
+                <button key={t.id} type="button" aria-pressed={tool === t.id} title={t.hint}
+                  onClick={() => { sfx('tool'); setTool(t.id); setSelected(null); setSeedFor(null); }}>
+                  {t.id === 'semente' && seed ? <CropIcon crop={seed} size={32} /> : <img src={toolImage(t.id)} alt="" width="32" height="32" />}
+                  {t.id === 'adubo' && <em className="tool-count">{view.items.adubo ?? 0}</em>}
+                  <span>{t.id === 'semente' && seed ? CROP[seed].name : t.name}</span>
+                </button>
+              ))}
+              <button type="button" className="harvest-all" disabled={!anyRipe} onClick={() => {
+                const v = viewRef.current;
+                if (!v) return;
+                v.plots.forEach((p, i) => { if (ripeNow(p, Date.now() + offset)) run({ type: 'harvest', plot: i }, i); });
+              }}>Colher tudo</button>
+              {view.plots.some((p) => p.crop && !ripeNow(p, now) && p.problems.length > 0) && (
+                <button type="button" className="care-all" onClick={() => {
+                  const v = viewRef.current;
+                  if (!v) return;
+                  v.plots.forEach((p, i) => { if (p.crop && !ripeNow(p, Date.now() + offset)) p.problems.forEach((problem) => run({ type: 'tend', plot: i, problem }, i)); });
+                }}>Cuidar de tudo</button>
               )}
-
-              {showSeeds && (
-                <section className="seeds" aria-label="Sementes">
-                  {seed && seedFor === null && view.plots.some((p) => !p.crop) && (
-                    <button type="button" className="primary plant-all" onClick={() => {
-                      const v = viewRef.current;
-                      if (!v) return;
-                      v.plots.forEach((p, i) => { if (!p.crop) run({ type: 'plant', plot: i, crop: seed }, i); });
-                    }}>Plantar {CROP[seed].name.toLowerCase()} em todos os vazios ({view.plots.filter((p) => !p.crop).length})</button>
-                  )}
-                  <div className="seed-list" role="radiogroup" aria-label="Semente para plantar">
-                    {CROPS.map((c) => {
-                      const locked = view.level < c.level;
-                      return (
-                        <button key={c.id} type="button" role="radio" aria-checked={seed === c.id} disabled={locked} onClick={() => pickSeed(c.id)}>
-                          <CropIcon crop={c.id} size={42} />
-                          <b>{c.name}</b>
-                          {locked ? <small>Nível {c.level}</small> : <small><CoinIcon size={13} /> {c.seed} · {timeLeft(growTime(view.improvements, c.id))}</small>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
+              {view.orchardReady && (
+                <button type="button" className="orchard" onClick={(e) => orchard(e.currentTarget)}>
+                  <CropIcon crop={PERKS.pomarCrop} size={26} /> Colher o pomar
+                </button>
               )}
+            </div>
+          </>
+        )}
+      </div>
 
-              {sel?.crop && (
-                <section className="plot-info">
-                  <CropIcon crop={sel.crop} size={44} />
-                  <div>
-                    <b>{CROP[sel.crop].name}</b> · canteiro {selected! + 1}
-                    <p>{ripeNow(sel, now) ? `Madura: dá ${sel.amount ?? '...'}.` : `Fica pronta em ${timeLeft(sel.readyAt - now)}.`}
-                      {sel.problems.length > 0 && ` Precisa: ${sel.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}. Cada problema sem cuidado até amadurecer tira um quarto da colheita.`}</p>
-                  </div>
-                  {!ripeNow(sel, now) && (
-                    <div className="row">
-                      <button type="button" className="gem-btn" onClick={() => {
-                        const cost = ripenGems(sel.readyAt - now);
-                        if (view.gems < cost) { setGemShop(true); return; }
-                        const at = selected!;
-                        setSelected(null);
-                        run({ type: 'ripen', plot: at }, at);
-                      }}>Pronto agora: <GemIcon size={15} /> {ripenGems(sel.readyAt - now)}</button>
-                      {uproot
-                        ? <button type="button" className="danger" onClick={() => { setUproot(false); const at = selected!; setSelected(null); run({ type: 'uproot', plot: at }, at); }}>Arrancar mesmo</button>
-                        : <button type="button" onClick={() => setUproot(true)}>Arrancar</button>}
-                    </div>
-                  )}
-                </section>
-              )}
-
-              <Daily view={view} now={now} onAct={(action, el) => run(action, null, el.getBoundingClientRect())} onShop={() => setGemShop(true)} />
-
+      {panel && (
+        <aside className="farm-panel" aria-labelledby="panel-title">
+          <header>
+            <h2 id="panel-title">{PANEL_TITLE[panel]}</h2>
+            <button type="button" className="close-x" autoFocus aria-label="Fechar o painel" onClick={() => { play('tap'); setPanel(null); }}>×</button>
+          </header>
+          <div className="panel-body">
+            {panel === 'celeiro' && (
               <section className="barn" id="celeiro" aria-label="Celeiro">
-                <h2>Celeiro</h2>
-                {barn.length === 0 ? <p className="sertao-note">Vazio. O que você colhe fica aqui até vender.</p> : (
+                {barn.length + goods.length === 0 ? <p className="sertao-note">Vazio. O que você colhe e recolhe fica aqui até vender.</p> : (
                   <>
                     <ul>
                       {barn.map(([c, n]) => (
@@ -714,20 +787,75 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
                           <button type="button" onClick={(e) => sell({ type: 'sell', crop: c, amount: n }, e.currentTarget)}>Vender</button>
                         </li>
                       ))}
+                      {goods.map(([p, n]) => (
+                        <li key={p}>
+                          <ProductIcon product={p} size={40} />
+                          <span><b>{n}</b> {n === 1 ? PRODUCTS[p].name : PRODUCTS[p].plural} <small>· {PRODUCTS[p].price} cada</small></span>
+                          <button type="button" onClick={(e) => sell({ type: 'sellProduct', product: p, amount: n }, e.currentTarget)}>Vender</button>
+                        </li>
+                      ))}
                     </ul>
                     <button type="button" className="primary" onClick={(e) => sell({ type: 'sellAll' }, e.currentTarget)}>
                       Vender tudo: <CoinIcon size={16} /> {barnValue}
                     </button>
                   </>
                 )}
+                <p className="sertao-note">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. Eles ficam só na roça.</p>
               </section>
-
-              <Fazenda view={view} onBuy={(action) => run(action, null)} onShop={() => setGemShop(true)} />
-
-              {(EXCHANGE.coinsToChipsOpen || EXCHANGE.chipsToCoinsOpen) && <Exchange view={view} onDone={(farm, text) => { show(farm); say(text); sfx('coin'); }} onError={(text) => { sfx('nope'); say(text, true); }} />}
-            </>
-          )}
-        </>
+            )}
+            {panel === 'dia' && <Daily view={view} now={now} onAct={act} onShop={shop} />}
+            {panel === 'producao' && <Production view={view} now={now} onAct={act} onShop={shop} timeLeft={timeLeft} />}
+            {panel === 'metas' && <Goals view={view} onAct={act} />}
+            {panel === 'fazenda' && (
+              <>
+                {(view.house > 0 || view.improvements.length > 0) && (
+                  <ul className="perk-chips" aria-label="Ajudas da sua fazenda">
+                    {view.house > 0 && <li title={housePerk(view.house)}>{HOUSES[view.house]!.name}: +{Math.round(HOUSES[view.house]!.xpBonus * 100)}% XP, +{HOUSES[view.house]!.extraHelps} ajudas</li>}
+                    {IMPROVEMENTS.filter((x) => view.improvements.includes(x.id)).map((x) => <li key={x.id} title={x.perk}><ImprovementIcon id={x.id} size={20} /> {x.perk}</li>)}
+                  </ul>
+                )}
+                <Fazenda view={view} onBuy={(action) => run(action, null)} onShop={shop} />
+                {(EXCHANGE.coinsToChipsOpen || EXCHANGE.chipsToCoinsOpen) && <Exchange view={view} onDone={(farm, text) => { show(farm); say(text); sfx('coin'); }} onError={(text) => { sfx('nope'); say(text, true); }} />}
+              </>
+            )}
+            {panel === 'vizinhos' && (
+              <section className="neighbors">
+                <p className="sertao-note">Quem mexeu na roça por último. Ajudar rende experiência e tostões; beliscar leva um pouquinho do que está maduro, sem deixar o dono com menos de 70%.</p>
+                {neighbors === null ? <p>Chamando a vizinhança...</p> : neighbors.length === 0 ? <p>Ninguém por perto ainda. Chame os amigos para o Sertão Fértil.</p> : (
+                  <ul>
+                    {neighbors.map((n) => (
+                      <li key={n.accountId}>
+                        <button type="button" onClick={() => void goVisit(n)}>
+                          <PlayerAvatar id={n.avatar} size={44} />
+                          <span className="who"><b>{n.nickname}</b><small>nível {n.level}</small></span>
+                          <span className="tags">
+                            {n.chores > 0 && <em className="need">{n.chores} para ajudar</em>}
+                            {n.ripe > 0 && <em className="ripe">{n.ripe} para beliscar</em>}
+                          </span>
+                          <span className="go">Visitar</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+            {panel === 'ajuda' && (
+              <section className="help">
+                <ul>
+                  <li><b>Plantar:</b> toque num canteiro vazio com a Mão e escolha a semente, ou pegue a ferramenta Semente e arraste por cima dos canteiros.</li>
+                  <li><b>Cuidar:</b> mato, lagarta e terra seca tiram um quarto da colheita cada. Use a enxada, a mão de catar e o regador, ou "Cuidar de tudo".</li>
+                  <li><b>Colher e vender:</b> o que brilha está maduro. A colheita vai para o celeiro, e lá vira tostões.</li>
+                  <li><b>Todo dia:</b> presente do dia, pedidos do atravessador (pagam mais que o celeiro) e os bichos da Produção.</li>
+                  <li><b>Metas:</b> cada meta dá medalhas de bronze, prata e ouro, com tostões e adubo.</li>
+                  <li><b>Joias:</b> só adiantam o caminho. Tudo também se consegue com tostões e tempo.</li>
+                </ul>
+                <button type="button" onClick={() => { setPanel(null); setTour(true); }}>Rever a visita guiada</button>
+                <p className="sertao-note">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. As joias só valem na roça.</p>
+              </section>
+            )}
+          </div>
+        </aside>
       )}
 
       {hover && !dragging && hovered && (
@@ -775,7 +903,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
         </div>
       )}
 
-      {tour && !visit && tab === 'roca' && <Tour onDone={() => setTour(false)} />}
+      {tour && !visit && <Tour onDone={() => setTour(false)} />}
       {gemShop && (
         <GemShop onClose={() => setGemShop(false)} onError={gemError}
           onBought={(farm, gems) => { setGemShop(false); show(farm); sfx('level'); setBought({ title: `+${gems} joias!`, about: 'Compra de teste: nada foi cobrado. As joias já estão na sua roça.' }); }} />
@@ -808,8 +936,29 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
       )}
 
       {toast && <p key={toast.id} className={`sertao-toast ${toast.bad ? 'bad' : ''}`} role="status">{toast.text}</p>}
-      <p className="sertao-note foot">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. Eles ficam só na roça.</p>
     </div>
+  );
+}
+
+const PANEL_TITLE: Record<Panel, string> = {
+  celeiro: 'Celeiro', dia: 'Dia na roça', producao: 'Produção', metas: 'Metas e medalhas', fazenda: 'Fazenda', vizinhos: 'Vizinhança', ajuda: 'Como se joga',
+};
+
+/** Ícones da borda, no mesmo traço da roça. */
+function RailSvg({ children }: { children: ReactNode }) {
+  return <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><g stroke="#3a120d" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">{children}</g></svg>;
+}
+const GiftIcon = () => <RailSvg><rect x="5" y="13" width="22" height="15" fill="#e0703a" /><rect x="3" y="9" width="26" height="6" fill="#f2a524" /><path d="M16 9 V28" fill="none" /><path d="M16 9 C12 3 7 5 10 9 Z M16 9 C20 3 25 5 22 9 Z" fill="#ffc233" /></RailSvg>;
+const MedalIcon = () => <RailSvg><path d="M10 2 L16 12 L22 2" fill="#d5321f" /><circle cx="16" cy="20" r="10" fill="#ffcf3a" /></RailSvg>;
+const HouseIcon = () => <RailSvg><path d="M4 15 L16 5 L28 15" fill="none" /><path d="M7 13 V28 H25 V13" fill="#f4d9a6" /><rect x="13" y="19" width="6" height="9" fill="#8a5a2e" /></RailSvg>;
+const NeighborsIcon = () => <RailSvg><circle cx="11" cy="11" r="5" fill="#d9a06b" /><circle cx="22" cy="12" r="4.5" fill="#c4612f" /><path d="M3 28 C3 19 19 19 19 28 Z" fill="#4f8f3a" /><path d="M15 28 C15 21 29 21 29 28 Z" fill="#0d6b70" /></RailSvg>;
+const HelpIcon = () => <RailSvg><circle cx="16" cy="16" r="12" fill="#fff6e0" /><path d="M12 12 C12 7 20 7 20 12 C20 15 16 15 16 19" fill="none" strokeWidth="2.5" /><circle cx="16" cy="24" r="1" fill="#3a120d" /></RailSvg>;
+
+function FullscreenIcon({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path d={on ? 'M9 3 V9 H3 M15 3 V9 H21 M9 21 V15 H3 M15 21 V15 H21' : 'M3 9 V3 H9 M21 9 V3 H15 M3 15 V21 H9 M21 15 V21 H15'} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
@@ -851,7 +1000,6 @@ function Fazenda({ view, onBuy, onShop }: { view: FarmView; onBuy: (action: Farm
   const houseWhy = next && why(next.level, next.price);
   return (
     <section className="fazenda" id="fazenda" aria-label="Fazenda">
-      <h2>Fazenda</h2>
       <p className="sertao-note">Casas e melhorias deixam a terra mais verde e ajudam a roça. Vale a casa atual e todas as melhorias que você tem.</p>
       <div className="house-row">
         <svg viewBox="96 80 320 224" width="120" height="84" aria-hidden="true"><House tier={view.house} night={false} /></svg>
