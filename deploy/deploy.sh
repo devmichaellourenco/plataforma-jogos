@@ -53,9 +53,10 @@ publish() {
   VITE_SERVER="wss://$DOMAIN/ws" VITE_SITE_URL="https://$DOMAIN" npm run build >/dev/null
 
   echo "== Envio"
-  local pack remote_dir
+  local remote_dir
+  # Global de propósito: o trap roda no fim do script, quando as variáveis locais já sumiram.
   pack="$(mktemp -d)"
-  trap 'rm -rf "$pack"' EXIT
+  trap 'rm -rf "${pack:-}"' EXIT
   mkdir "$pack/new"
   cp -R dist "$pack/new/site"
   cp dist-server/server.mjs deploy/backup.sh deploy/remoto.sh "$pack/new/"
