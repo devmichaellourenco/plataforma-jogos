@@ -10,8 +10,9 @@ src/platform/          serve a qualquer jogo; nunca importa src/games
   ui/                  casca React; game-ui.ts é o contrato das telas de um jogo
 src/games/common/      rostos, cartas, cena do bar e sorteio com semente
 src/games/truco/       engine/ (regras), bots/, ui/, module.ts (GameModule), kit.tsx (regras + telas)
-src/main.tsx           liga o site: qual jogo e qual carteira
-server/main.ts         liga o servidor: qual jogo, banco SQLite, e-mail
+src/games/poker/       Texas Hold'em em torneio, com as mesmas partes
+src/main.tsx           liga o site: quais jogos e qual carteira
+server/main.ts         liga o servidor: quais jogos, banco SQLite, e-mail
 ```
 
 ## Jogos em que um joga depois do outro
@@ -23,6 +24,12 @@ server/main.ts         liga o servidor: qual jogo, banco SQLite, e-mail
 - **`Outcome.winners`**: todos que venceram (a dupla). O prêmio da mesa de fichas se divide em partes iguais entre eles; a parte de quem abandonou não é paga a ninguém (`Ledger.settleTable`).
 - **`TurnInfo.anyOf`**: basta um dos listados agir (a dupla responde ao truco). A plataforma não deixa o robô responder enquanto houver uma pessoa entre os listados, e o tempo esgotado age uma vez só.
 - **Cadeira vazia** da mesa com amigos vira robô da casa quando o anfitrião começa (`Seat.filler`). Esse robô ganha e perde como qualquer um; abandono continua sendo só de quem saiu. Nas mesas de fichas não há robô de cadeira vazia.
+
+## Vários jogos no mesmo site e servidor
+- O servidor cria um `RoomServer` por jogo. O navegador diz o jogo no endereço do WebSocket (`/ws?jogo=poker`); sem `jogo`, vale o primeiro da lista (o truco), para quem estava com a página aberta antes.
+- O salão mostra a escolha do jogo; a escolha fica no `localStorage` e os convites levam `?jogo=` no endereço. A cadeira guardada para voltar à mesa também diz o jogo.
+- `/api/queues` responde as filas por jogo. Conta, fichas, ranking, temporada e desafios são da pessoa, não do jogo.
+- Para pôr um jogo novo no ar: o kit na lista `GAMES` de `src/main.tsx` e o módulo na de `server/main.ts`.
 
 ## Criar um jogo
 1. `engine/` puro, com estado em JSON e `viewFor` que esconde o que não é do jogador.

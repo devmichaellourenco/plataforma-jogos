@@ -15,7 +15,7 @@ import { PrivacyPolicy } from './Privacy';
 import { ReplayView } from './Replay';
 import { WalletPanel } from './WalletPanel';
 import { useAccount } from './account-context';
-import type { GameKit } from './game-ui';
+import type { AnyGameKit, GameKit } from './game-ui';
 import { play, setMuted, useMuted } from './sound';
 import { useWallet } from './wallet-context';
 
@@ -33,8 +33,12 @@ const newSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n)
  * A casca do site, igual para qualquer jogo: topo, salão, partida contra robôs, mesa online,
  * abandono e fichas. O jogo chega pronto em `kit`; a conexão online, por `connect`.
  */
-export function App<S, A extends GameAction, V>({ kit, connect, resume = null }: {
+export function App<S, A extends GameAction, V>({ kit, games, onPickGame, connect, resume = null }: {
   kit: GameKit<S, A, V>;
+  /** Todos os jogos do site: escolha no salão e a mesa certa ao rever uma partida. */
+  games?: readonly AnyGameKit[];
+  /** Troca o jogo do salão. */
+  onPickGame?: (gameId: string) => void;
   connect: () => OnlineClient<A, V>;
   /** Conexão já aberta ao carregar (recarregou a página no meio de uma mesa online). */
   resume?: OnlineClient<A, V> | null;
@@ -132,7 +136,7 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
         {match ? (
           <LocalTable kit={kit} match={match} onChange={setMatch} onLeave={() => setMatch(null)} onRematch={() => startLocal(match.seats[0]!.name, match.seats.length - 1)} />
         ) : replayId ? (
-          <ReplayView kit={kit} matchId={replayId} onClose={() => setReplayId(null)} />
+          <ReplayView kit={kit} kits={games} matchId={replayId} onClose={() => setReplayId(null)} />
         ) : privacyOpen ? (
           <PrivacyPolicy title="Pé de Mesa" onClose={() => { home(); setPrivacyOpen(false); }} />
         ) : adminOpen && me ? (
@@ -140,7 +144,7 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
         ) : online && onlineState ? (
           <OnlineRoom kit={kit} client={online} state={onlineState} onExit={exitOnline} />
         ) : (
-          <Lobby kit={kit} onLocal={startLocal} onOnline={goOnline} onLogin={setLogin} />
+          <Lobby kit={kit} games={games} onPickGame={onPickGame} onLocal={startLocal} onOnline={goOnline} onLogin={setLogin} />
         )}
         {leaving && playing && (
           <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="leave-title">

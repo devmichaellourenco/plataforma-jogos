@@ -29,6 +29,12 @@ beforeEach(() => {
 });
 
 describe('aviso de fila', () => {
+  it('com vários jogos, o aviso diz o jogo e leva a ele', async () => {
+    notifier.subscribe('bia', target(2));
+    expect(await notifier.someoneWaiting('balcao', 6, 'ana', { id: 'poker', title: 'Poker' })).toBe(1);
+    expect(sent[0]!.message).toMatchObject({ body: 'Alguém espera no Poker, em Balcão, entrada de 100 fichas. Toque para sentar.', url: '/?jogo=poker&sala=balcao&jogadores=6' });
+  });
+
   it('avisa quem pediu, menos quem entrou na fila, sem dizer quem espera', async () => {
     notifier.subscribe('ana', target(1));
     notifier.subscribe('bia', target(2));

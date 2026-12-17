@@ -1,6 +1,8 @@
 /**
  * Servidor do Pé de Mesa: API da conta (HTTP /api), mesas online (WebSocket) e /saude para monitorar.
- * Raiz de composição do servidor: qual jogo, qual banco, de onde vêm os sorteios e como sai o e-mail.
+ * Raiz de composição do servidor: quais jogos, qual banco, de onde vêm os sorteios e como sai o e-mail.
+ * Cada jogo tem as próprias mesas e filas; o navegador escolhe o jogo no endereço do WebSocket (`?jogo=poker`).
+ * Sem `jogo`, as mesas são do primeiro da lista (o truco), como antes de haver outros jogos.
  *
  * Variáveis:
  * - PORT (padrão 8787)
@@ -17,11 +19,13 @@ import { createServer } from 'node:http';
 import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AVATARS } from '../src/games/common/avatars';
-import { trucoPaulista as game } from '../src/games/truco/module';
+import { poker } from '../src/games/poker/module';
+import { trucoPaulista } from '../src/games/truco/module';
 import { LimitsService } from '../src/platform/accounts/limits';
 import { PrivacyService } from '../src/platform/accounts/privacy';
 import { Profiles } from '../src/platform/accounts/profile';
 import { LOGIN, describeDevice } from '../src/platform/accounts/rules';
+import type { AnyGameModule } from '../src/platform/core/game';
 import { AccountService } from '../src/platform/accounts/service';
 import { Challenges } from '../src/platform/challenges/challenges';
 import { Ledger } from '../src/platform/ledger/ledger';
@@ -43,6 +47,7 @@ const DB_PATH = process.env.DB_FILE ?? 'data/pedemesa.db';
 const KINDS = new Set(['create', 'join', 'resume', 'start', 'act', 'rematch', 'react', 'queue', 'flex', 'unqueue', 'leave']);
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 const now = () => Date.now();
+const GAMES: AnyGameModule[] = [trucoPaulista, poker];
 
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const store = new SqliteStore(DB_PATH);
@@ -81,28 +86,33 @@ const seasonClock = setInterval(rollSeason, 60_000);
 
 const notifier: Notifier = new Notifier({
   store, send: push.send, now, title: 'Pé de Mesa',
-  skip: (accountId) => limits.blocked(accountId) !== null || rooms.isBusy(accountId),
+  skip: (accountId) => limits.blocked(accountId) !== null || isBusy(accountId),
 });
 
-const rooms = new RoomServer(game, {
+/** Mesas de cada jogo. */
+const tables = new Map(GAMES.map((game) => [game.id, new RoomServer(game, {
   randomBytes: (n) => randomBytes(n),
   randomId: () => randomUUID(),
   hooks: tableHooks({
     ledger, records: store, ratings, limits, seasons,
     waiting: (roomId, players, accountId) => {
-      if (push.publicKey) notifier.someoneWaiting(roomId, players, accountId).catch((err) => console.error('erro no aviso de fila', err));
+      if (push.publicKey) notifier.someoneWaiting(roomId, players, accountId, game).catch((err) => console.error('erro no aviso de fila', err));
     },
     profile: (accountId) => {
       const profile = profiles.of(accountId);
       return profile && { avatar: profile.avatar, rating: profile.rating, badges: profile.badges };
     },
   }),
-});
+})]));
+const allTables = [...tables.values()];
+/** Na fila ou numa mesa paga de qualquer jogo. */
+const isBusy = (accountId: string) => allTables.some((t) => t.isBusy(accountId));
+const tablesFor = (url: string | undefined) => tables.get(new URL(url ?? '/', 'http://x').searchParams.get('jogo') ?? '') ?? allTables[0]!;
 
 const iso = (at: number) => new Date(at).toISOString();
 const privacy = new PrivacyService({
   store, now,
-  busy: (accountId) => rooms.isBusy(accountId),
+  busy: isBusy,
   collect: (accountId, at) => {
     const account = store.findAccount(accountId)!;
     return {
@@ -123,16 +133,19 @@ const privacy = new PrivacyService({
 const api = createApi({
   accounts, ledger, records: store, ratings, challenges, limits, history: store, admin: store,
   origins: ORIGINS, secureCookie: process.env.COOKIE_SECURE === '1', adminEmails: ADMIN_EMAILS,
-  queueCounts: () => rooms.queueCounts(),
+  queueCounts: () => Object.fromEntries([...tables].map(([id, t]) => [id, t.queueCounts()])),
   seasons, profiles, notifier, pushKey: push.publicKey, privacy,
-  replay: (record, seatId) => (record.gameId === game.id ? replayViews(game, record, seatId) : []),
+  replay: (record, seatId) => {
+    const game = GAMES.find((g) => g.id === record.gameId);
+    return game ? replayViews(game, record, seatId) : [];
+  },
   now,
 });
 
 const http = createServer((req, res) => {
   if (req.url === '/saude') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, mesas: rooms.size, fila: rooms.waiting }));
+    res.end(JSON.stringify({ ok: true, mesas: allTables.reduce((n, t) => n + t.size, 0), fila: allTables.reduce((n, t) => n + t.waiting, 0) }));
     return;
   }
   api(req, res).then((handled) => {
@@ -157,7 +170,7 @@ wss.on('connection', (ws, req) => {
   // Quem está conectado: o cookie da sessão vem junto na abertura do WebSocket.
   const account = accounts.session(readCookie(req, SESSION_COOKIE));
   const identity: Identity | null = account && { accountId: account.id, nickname: account.nickname, ip: clientIp(req) };
-  const session = rooms.connect({
+  const session = tablesFor(req.url).connect({
     send: (message) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
     },
@@ -197,7 +210,7 @@ http.listen(PORT, () => console.log(`Pé de Mesa online na porta ${PORT}${mailer
 function stop() {
   clearInterval(heartbeat);
   clearInterval(seasonClock);
-  rooms.shutdown();
+  for (const t of allTables) t.shutdown();
   wss.close();
   http.close(() => {
     store.close();

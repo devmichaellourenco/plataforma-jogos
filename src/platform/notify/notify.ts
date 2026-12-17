@@ -110,15 +110,15 @@ export class Notifier {
    * Alguém ficou esperando numa sala: avisa os outros. Devolve quantas contas foram avisadas.
    * Quem espera não é identificado, e ninguém recebe mais de um aviso a cada 30 minutos.
    */
-  async someoneWaiting(roomId: string, players: number, byAccountId: string): Promise<number> {
+  async someoneWaiting(roomId: string, players: number, byAccountId: string, game?: { id: string; title: string }): Promise<number> {
     const { store, now, send, skip, title } = this.deps;
     const room = findRoom(roomId);
     if (!room) return 0;
     const at = now();
     const message: PushMessage = {
       title: `${title}: tem gente procurando mesa`,
-      body: `Alguém espera em ${room.title}, entrada de ${room.entryFee} fichas. Toque para sentar.`,
-      url: `/?sala=${encodeURIComponent(roomId)}&jogadores=${players}`,
+      body: `Alguém espera ${game ? `no ${game.title}, ` : ''}em ${room.title}, entrada de ${room.entryFee} fichas. Toque para sentar.`,
+      url: `/?${game ? `jogo=${encodeURIComponent(game.id)}&` : ''}sala=${encodeURIComponent(roomId)}&jogadores=${players}`,
       tag: 'fila',
     };
     const chosen = store.pushAccounts().filter((id) => {

@@ -3,15 +3,17 @@ import type { Replay } from '../accounts/client';
 import type { GameAction } from '../core/game';
 import { stakeFor } from '../match/match';
 import { useAccount } from './account-context';
-import type { GameKit } from './game-ui';
+import type { AnyGameKit, GameKit } from './game-ui';
 import { play } from './sound';
 
 /**
  * Rever a partida: a mesa do jogo mostra, passo a passo, o que o seu assento viu.
  * Só leitura: nenhuma ação sai daqui.
  */
-export function ReplayView<S, A extends GameAction, V>({ kit, matchId, onClose }: {
+export function ReplayView<S, A extends GameAction, V>({ kit, kits = [], matchId, onClose }: {
   kit: GameKit<S, A, V>;
+  /** Todos os jogos: a partida abre na mesa do jogo dela. */
+  kits?: readonly AnyGameKit[];
   matchId: string;
   onClose: () => void;
 }) {
@@ -62,7 +64,7 @@ export function ReplayView<S, A extends GameAction, V>({ kit, matchId, onClose }
     setPlaying(false);
     setStep(Math.max(0, Math.min(total - 1, next)));
   };
-  const { ui } = kit;
+  const { ui } = kits.find((k) => k.module.id === replay.gameId) ?? kit;
 
   return (
     <div className="replay">

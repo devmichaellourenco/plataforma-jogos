@@ -82,3 +82,5 @@ footer { background: var(--dark); color: var(--cream); padding: 26px max(20px, c
 }
 @media (max-width: 460px) { .ticket, .modal { padding: 18px; } .logo { font-size: 21px; } .bar { padding-inline: 12px; gap: 6px; } .segmented button { font-size: 14px; } .nick { display: none; } button.quiet { padding-inline: 9px; } .room-code span { font-size: 32px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.segmented.games button { font: 400 21px/1.1 var(--display); padding: 10px 4px; }
+.segmented.formats small { display: block; font-size: 12px; font-weight: 400; }

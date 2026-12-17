@@ -1,0 +1,48 @@
+/* Mesa do poker. Usa as cartas, balões, aviso e fim de partida do truco.css; aqui só o que é do poker. */
+.poker { --cw: clamp(44px, min(12vw, 9dvh), 72px); height: calc(100dvh - 58px); min-height: 520px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #8f1d12; color: #fff6e0; user-select: none; -webkit-user-select: none; }
+.replay .poker { height: calc(100dvh - 124px); } .replay .bet-size { display: none; }
+.poker-bar { display: flex; justify-content: center; align-items: center; gap: 18px; padding: 8px 14px 0; text-align: center; } .poker-bar p { display: grid; min-width: 70px; } .poker-bar b { font: 400 28px/1 var(--display); }
+.poker-bar .blinds { background: #ffc233; color: #3a120d; border-radius: 10px; padding: 5px 14px; gap: 2px; } .poker-bar .blinds strong { font: 400 20px/1 var(--display); } .poker-bar .blinds small { font-weight: 600; font-size: 12px; }
+.poker .felt { position: relative; width: min(980px, 100% - 20px); justify-self: center; margin: 10px; border-radius: 999px / 46%; background: #126b4b; border: 12px solid #d5321f; box-shadow: inset 0 0 0 4px #3a120d55, 0 0 0 3px #3a120d; }
+.poker .seat { position: absolute; display: grid; justify-items: center; line-height: 1.2; text-align: center; font-size: 14px; z-index: 2; translate: -50% -50%; }
+.poker .seat > b { background: #0a4b34; border-radius: 8px; padding: 2px 10px; margin-top: -8px; z-index: 1; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poker .seat .stack { font-weight: 800; background: #3a120d; border-radius: 6px; padding: 0 8px; margin-top: 2px; }
+.poker .seat .status { font-weight: 800; color: #ffc233; text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+.poker .seat.folded .seat-face, .poker .seat.out .seat-face { opacity: .45; } .poker .seat.away { opacity: .6; }
+.poker .seat.won .seat-face { border-color: #ffc233; box-shadow: 0 0 0 4px #ffc23366; }
+.poker .seat.at-bottom { left: 50%; top: auto; bottom: 2px; translate: -50% 0; }
+.poker .seat.at-top { left: 50%; top: 15%; } .poker .seat.at-tl { left: 27%; top: 16%; } .poker .seat.at-tr { left: 73%; top: 16%; }
+.poker .seat.at-left { left: 9%; top: 48%; } .poker .seat.at-right { left: 91%; top: 48%; }
+.poker.seats-6 .seat.at-left { top: 58%; } .poker.seats-6 .seat.at-right { top: 58%; }
+.poker .dealer { position: absolute; top: 0; right: -10px; width: 24px; height: 24px; border-radius: 50%; background: #fffaf0; color: #3a120d; border: 2px solid #3a120d; font: 400 14px/20px var(--display); z-index: 3; }
+.their-cards { display: flex; align-items: center; margin-top: 3px; min-height: 32px; } .their-cards .pcard { --cw: 22px; margin-inline: -2px; }
+.their-cards.shown { flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 130px; } .their-cards.shown .pcard { --cw: 34px; margin: 0; } .their-cards em { flex-basis: 100%; font-style: normal; font-weight: 800; font-size: 12px; color: #ffc233; }
+.poker .seat .bet { position: absolute; z-index: 3; top: 100%; background: #fff6e0; color: #3a120d; border: 2px solid #3a120d; border-radius: 999px; padding: 0 9px 0 22px; font-weight: 800; font-size: 13px; line-height: 20px;
+  background-image: radial-gradient(circle at 10px 50%, #d5321f 0 5px, #fff 5px 6px, #d5321f 6px 8px, transparent 8px); white-space: nowrap; animation: pop .18s; }
+.poker .seat.at-bottom .bet { top: 14px; left: calc(100% + 6px); }
+.poker .seat.at-top .bet, .poker .seat.at-tl .bet, .poker .seat.at-tr .bet { top: 22px; left: calc(100% + 4px); } .poker .seat.at-left .bet { top: 50%; left: 100%; margin-left: 6px; } .poker .seat.at-right .bet { top: 50%; right: 100%; margin-right: 6px; }
+.poker .seat .bet.win { background-color: #ffc233; }
+.poker .seat.at-right .bubble { left: auto; right: 70%; } .poker .seat.at-bottom .bubble { left: 70%; top: -20px; }
+.poker .center { position: absolute; left: 50%; top: 54%; translate: -50% -50%; display: grid; justify-items: center; gap: 8px; }
+.poker .pot { background: #0a4b34; border-radius: 10px; padding: 3px 14px; font: 400 20px/1.2 var(--display); }
+.poker .board { display: flex; gap: 6px; } .poker .board .slot { width: var(--cw); aspect-ratio: 5 / 7; border: 2px dashed #fff6e044; border-radius: calc(var(--cw) * .11); }
+.poker .board .land { animation: land .22s ease-out; }
+.poker .table-note { top: 74%; font-size: 19px; max-width: min(90%, 560px); }
+.poker .react { right: auto; left: 18px; bottom: 18px; }
+.poker .dock { padding-top: 14px; } .poker .actions button { min-width: 110px; }
+.bet-size { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; } .bet-size input { width: min(260px, 60vw); accent-color: #ffc233; } .bet-size button { padding: 6px 12px; font-size: 14px; }
+.poker .my-hand { align-items: center; min-height: calc(var(--cw) * 1.4); } .poker .my-hand .pcard { --cw: clamp(52px, min(15vw, 10dvh), 80px); } .poker .my-hand .mucked { filter: brightness(.55); }
+.hand-name { font-style: normal; font: 400 20px/1.1 var(--display); color: #ffc233; max-width: 110px; }
+@media (max-width: 600px) {
+  .poker .felt { border-width: 8px; margin: 8px; width: calc(100% - 16px); border-radius: 160px / 30%; }
+  .poker .seat { font-size: 12px; } .poker .seat-face .face { width: 40px; height: 40px; } .poker .seat > b { max-width: 78px; padding: 1px 6px; }
+  .poker .seat.at-left, .poker.seats-6 .seat.at-left { left: 12%; top: 64%; } .poker .seat.at-right, .poker.seats-6 .seat.at-right { left: 88%; top: 64%; }
+  .poker .seat.at-top { top: 11%; } .poker .seat.at-tl { left: 22%; top: 13%; } .poker .seat.at-tr { left: 78%; top: 13%; }
+  .poker .center { top: 48%; } .poker .board { gap: 3px; } .poker { --cw: 36px; } .poker .pot { font-size: 17px; }
+  .poker .seat.at-top .bet, .poker .seat.at-tl .bet, .poker .seat.at-tr .bet { top: 100%; left: auto; }
+  .poker .table-note { top: 78%; font-size: 16px; padding: 8px 12px; }
+  .their-cards.shown { max-width: 76px; } .their-cards.shown .pcard { --cw: 28px; }
+  .bet-size { flex-wrap: nowrap; gap: 5px; } .bet-size input { width: 30vw; } .bet-size button { padding: 5px 8px; font-size: 13px; }
+  .poker .seat.at-left .bet, .poker .seat.at-right .bet { top: 100%; left: auto; right: auto; margin: 0; }
+  .poker-bar { gap: 10px; } .poker-bar b { font-size: 22px; }
+}
