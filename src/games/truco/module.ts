@@ -1,18 +1,21 @@
 import type { GameModule } from '../../platform/core/game';
 import { houseBot } from './bots';
-import { applyAction, createGame, viewFor, type Action, type GameState, type PlayerView } from './engine';
+import { answerers, applyAction, createGame, viewFor, type Action, type GameState, type PlayerView } from './engine';
 
 /** Tempo para ver a vaza fechada e o resultado da mão antes de o jogo seguir. A tela usa os mesmos números. */
 export const TRICK_MS = 1500;
 export const HAND_MS = 2300;
 
-/** Truco Paulista mano a mano, visto pela plataforma. */
+/** Truco Paulista, mano a mano ou em duplas, visto pela plataforma. */
 export const trucoPaulista: GameModule<GameState, Action, PlayerView> = {
   id: 'truco-paulista',
   title: 'Truco Paulista',
   minPlayers: 2,
-  maxPlayers: 2,
-  rankedPlayers: 2,
+  maxPlayers: 4,
+  formats: [
+    { players: 2, title: 'Mano a mano', winners: 1 },
+    { players: 4, title: 'Em duplas', winners: 2 },
+  ],
 
   create: createGame,
   apply: applyAction,
@@ -20,7 +23,9 @@ export const trucoPaulista: GameModule<GameState, Action, PlayerView> = {
 
   turn(s) {
     if (s.phase === 'gameover') return null;
-    return { playerIds: [s.players[s.turn]!.id], limitMs: 30_000, key: String(s.step) };
+    // Pedido e mão de onze: a dupla responde, e basta um dos dois.
+    const seats = answerers(s);
+    return { playerIds: seats.map((i) => s.players[i]!.id), limitMs: 30_000, key: String(s.step), ...(seats.length > 1 ? { anyOf: true } : {}) };
   },
 
   outcome(s) {
@@ -28,6 +33,7 @@ export const trucoPaulista: GameModule<GameState, Action, PlayerView> = {
     return {
       over: true,
       winner: s.players[s.winner]!.id,
+      winners: s.players.filter((_, i) => i % 2 === s.winner).map((p) => p.id),
       places: Object.fromEntries(s.players.map((p, i) => [p.id, i % 2 === s.winner ? 1 : 2])),
     };
   },

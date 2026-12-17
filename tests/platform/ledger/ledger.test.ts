@@ -24,7 +24,7 @@ describe('extrato no servidor', () => {
     expect(ledger.chargeTable('m1', 'mesa-do-canto', ['ana', 'bia', 'caio'])).toEqual({ ok: true });
     expect(ledger.balance('bia')).toBe(STARTER_BALANCE - 1000);
     expect(store.openTables()).toHaveLength(1);
-    ledger.settleTable('m1', 'ana');
+    ledger.settleTable('m1', ['ana']);
     expect(ledger.balance('ana')).toBe(STARTER_BALANCE - 1000 + prizeFor(1000, 3));
     expect(store.openTables()).toHaveLength(0);
     const [prize, fee] = ledger.transactions('ana');
@@ -37,17 +37,17 @@ describe('extrato no servidor', () => {
     ledger.chargeTable('m1', 'balcao', ['ana', 'bia']);
     ledger.chargeTable('m1', 'balcao', ['ana', 'bia']);
     expect(ledger.balance('ana')).toBe(STARTER_BALANCE - 100);
-    ledger.settleTable('m1', 'ana');
-    ledger.settleTable('m1', 'ana');
+    ledger.settleTable('m1', ['ana']);
+    ledger.settleTable('m1', ['ana']);
     expect(ledger.balance('ana')).toBe(STARTER_BALANCE - 100 + prizeFor(100, 2));
   });
 
   it('se alguém não tem saldo, ninguém paga e a resposta diz quem faltou', () => {
     const { ledger } = setup();
     ledger.chargeTable('m1', 'salao-do-fundo', ['caio', 'bia']);
-    ledger.settleTable('m1', 'bia');
+    ledger.settleTable('m1', ['bia']);
     ledger.chargeTable('m2', 'salao-do-fundo', ['caio', 'ana']);
-    ledger.settleTable('m2', 'ana');
+    ledger.settleTable('m2', ['ana']);
     expect(ledger.balance('caio')).toBe(0);
     expect(ledger.chargeTable('m3', 'balcao', ['ana', 'caio', 'bia'])).toEqual({ ok: false, broke: ['caio'] });
     expect(ledger.balance('ana')).toBe(STARTER_BALANCE - 5000 + prizeFor(5000, 2));
@@ -56,7 +56,7 @@ describe('extrato no servidor', () => {
   it('assento abandonado que vence: ninguém recebe', () => {
     const { ledger } = setup(['ana', 'bia']);
     ledger.chargeTable('m1', 'balcao', ['ana', 'bia']);
-    ledger.settleTable('m1', null);
+    ledger.settleTable('m1', [], 1);
     expect(ledger.balance('ana') + ledger.balance('bia')).toBe(2 * STARTER_BALANCE - 200);
   });
 
@@ -68,7 +68,7 @@ describe('extrato no servidor', () => {
     expect(ledger.balance('ana')).toBe(STARTER_BALANCE);
     expect(ledger.transactions('ana')[0]).toMatchObject({ kind: 'refund', amount: 1000 });
     // Mesa devolvida não paga prêmio depois.
-    ledger.settleTable('m1', 'ana');
+    ledger.settleTable('m1', ['ana']);
     expect(ledger.balance('ana')).toBe(STARTER_BALANCE);
   });
 
@@ -77,5 +77,29 @@ describe('extrato no servidor', () => {
     const db = (store as unknown as { db: { exec: (sql: string) => void } }).db;
     expect(() => db.exec("UPDATE ledger SET amount = 999999")).toThrow(/não se edita/);
     expect(() => db.exec('DELETE FROM ledger')).toThrow(/não se apaga/);
+  });
+});
+
+describe('extrato em duplas', () => {
+  it('a dupla vencedora divide a entrada dos quatro, e a soma dos saldos não muda', () => {
+    const { ledger } = setup(['ana', 'bia', 'caio', 'duda']);
+    ledger.chargeTable('m1', 'balcao', ['ana', 'bia', 'caio', 'duda']);
+    ledger.settleTable('m1', ['ana', 'caio']);
+    expect(ledger.balance('ana')).toBe(STARTER_BALANCE + 100);
+    expect(ledger.balance('caio')).toBe(STARTER_BALANCE + 100);
+    expect(ledger.balance('bia')).toBe(STARTER_BALANCE - 100);
+    const total = ['ana', 'bia', 'caio', 'duda'].reduce((n, id) => n + ledger.balance(id), 0);
+    expect(total).toBe(4 * STARTER_BALANCE);
+    ledger.settleTable('m1', ['ana', 'caio']);
+    expect(ledger.balance('ana')).toBe(STARTER_BALANCE + 100);
+  });
+
+  it('parceiro que abandonou não recebe, e a parte dele não vai para o outro', () => {
+    const { ledger } = setup(['ana', 'bia', 'caio', 'duda']);
+    ledger.chargeTable('m1', 'mesa-do-canto', ['ana', 'bia', 'caio', 'duda']);
+    ledger.settleTable('m1', ['ana'], 2);
+    expect(ledger.balance('ana')).toBe(STARTER_BALANCE + 1000);
+    expect(ledger.balance('caio')).toBe(STARTER_BALANCE - 1000);
+    expect(ledger.transactions('ana')[0]).toMatchObject({ kind: 'prize', amount: 2000 });
   });
 });

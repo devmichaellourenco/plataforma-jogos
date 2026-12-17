@@ -18,6 +18,12 @@ server/main.ts         liga o servidor: qual jogo, banco SQLite, e-mail
 - **`botPaceMs`**: os robôs jogam um de cada vez, com esse intervalo. Sem ele, agem todos juntos (jogos de escolha simultânea, como o MIL).
 - O motor resolve a vaza e já dá a mão seguinte na mesma ação, e guarda `lastTrick` e `lastHand`. `pauseAfter` diz ao servidor quanto esperar, e `ui/frames.ts` mostra esses quadros em fila na tela. Os dois usam os mesmos tempos.
 
+## Mesas de tamanhos diferentes e duplas
+- **`formats`** no `GameModule` lista os tamanhos aceitos (truco: 2 mano a mano, 4 em duplas) e quantos vencem juntos. O salão mostra a escolha, a fila e a mesa com amigos só aceitam esses tamanhos, e o contrato testa cada um.
+- **`Outcome.winners`**: todos que venceram (a dupla). O prêmio da mesa de fichas se divide em partes iguais entre eles; a parte de quem abandonou não é paga a ninguém (`Ledger.settleTable`).
+- **`TurnInfo.anyOf`**: basta um dos listados agir (a dupla responde ao truco). A plataforma não deixa o robô responder enquanto houver uma pessoa entre os listados, e o tempo esgotado age uma vez só.
+- **Cadeira vazia** da mesa com amigos vira robô da casa quando o anfitrião começa (`Seat.filler`). Esse robô ganha e perde como qualquer um; abandono continua sendo só de quem saiu. Nas mesas de fichas não há robô de cadeira vazia.
+
 ## Criar um jogo
 1. `engine/` puro, com estado em JSON e `viewFor` que esconde o que não é do jogador.
 2. `module.ts` com o `GameModule` e o teste chamando `contractTests`.

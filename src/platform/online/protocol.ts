@@ -33,6 +33,8 @@ export interface SeatInfo {
   connected: boolean;
   /** Abandonou a mesa: um bot joga no lugar. */
   replacedByBot: boolean;
+  /** Robô da casa desde o começo, numa cadeira que ficou vazia. */
+  bot?: boolean;
 }
 
 /** Mesa com amigos (código, sem fichas, E12) ou mesa paga com pareamento aleatório. */
@@ -50,7 +52,8 @@ export interface RoomInfo {
 }
 
 export type ClientMessage<A = unknown> =
-  | { t: 'create'; name: string }
+  /** Abre mesa com amigos para `players` jogadores (sem ele, o menor tamanho do jogo). */
+  | { t: 'create'; name: string; players?: number }
   | { t: 'join'; code: string; name: string }
   | { t: 'resume'; code: string; token: string }
   | { t: 'start' }
@@ -63,7 +66,7 @@ export type ClientMessage<A = unknown> =
   | { t: 'queue'; roomId: string; players: number }
   /** Sai da fila. */
   | { t: 'unqueue' }
-  /** Aceita mesa menor que a pedida, de 2 até o tamanho escolhido. */
+  /** Aceita mesa menor que a pedida, do menor tamanho do jogo até o escolhido. */
   | { t: 'flex' }
   | { t: 'leave' };
 

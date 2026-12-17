@@ -89,8 +89,8 @@ export class OnlineClient<A = unknown, V = unknown> {
     return () => this.listeners.delete(fn);
   }
 
-  create(name: string) {
-    this.send({ t: 'create', name });
+  create(name: string, players?: number) {
+    this.send({ t: 'create', name, players });
   }
 
   join(code: string, name: string) {
@@ -103,7 +103,7 @@ export class OnlineClient<A = unknown, V = unknown> {
     this.send({ t: 'queue', roomId, players });
   }
 
-  /** "Jogar com menos gente": aceita mesa de 2 até o tamanho escolhido. */
+  /** "Jogar com menos gente": aceita mesa menor que a escolhida. */
   flex() {
     if (!this.state.queue) return;
     this.set({ queue: { ...this.state.queue, flexible: true } });

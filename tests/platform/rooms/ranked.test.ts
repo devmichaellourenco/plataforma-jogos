@@ -358,25 +358,72 @@ describe('aviso de fila e perfil à mesa', () => {
   });
 });
 
-describe('mesa de fichas do truco: sempre mano a mano', () => {
-  it('forma com a segunda pessoa, o relógio leva até o fim e o vencedor recebe a entrada dos dois', () => {
-    const base = setup();
+describe('mesa de fichas do truco: mano a mano ou em duplas', () => {
+  function trucoServer() {
+    const base = setup([['ana', '1.1.1.1'], ['bia', '2.2.2.2'], ['caio', '3.3.3.3'], ['duda', '4.4.4.4']]);
     const server = new RoomServer(trucoPaulista, { randomBytes: (n) => randomBytes(n), randomId: () => randomUUID(), hooks: tableHooks({ ledger: base.ledger, records: base.store }) });
     const sit = (id: string, ip: string) => {
       const inbox: ServerMessage<TrucoView>[] = [];
       const session = server.connect({ send: (m) => inbox.push(m) }, { accountId: id, nickname: id, ip });
       return { say: session.receive, inbox };
     };
+    return { ...base, server, sit };
+  }
+
+  it('mano a mano: forma com a segunda pessoa, o relógio leva até o fim e o vencedor recebe a entrada dos dois', () => {
+    const base = trucoServer();
+    const { server, sit } = base;
     const ana = sit('ana', '1.1.1.1');
     const bia = sit('bia', '2.2.2.2');
-    ana.say({ t: 'queue', roomId: 'salao-do-fundo', players: 4 });
-    expect(ana.inbox.at(-1)).toMatchObject({ t: 'error' });
+    ana.say({ t: 'queue', roomId: 'salao-do-fundo', players: 3 });
+    expect(ana.inbox.at(-1)).toMatchObject({ t: 'error', message: expect.stringMatching(/2 ou 4/) });
     for (const p of [ana, bia]) p.say({ t: 'queue', roomId: 'salao-do-fundo', players: 2 });
     expect(base.ledger.balance('ana')).toBe(STARTER_BALANCE - 5000);
     const over = () => ana.inbox.some((m) => m.t === 'game' && m.over);
     for (let i = 0; i < 5000 && !over(); i++) vi.advanceTimersToNextTimer();
     expect(over()).toBe(true);
     expect([base.ledger.balance('ana'), base.ledger.balance('bia')].sort((a, b) => a - b)).toEqual([STARTER_BALANCE - 5000, STARTER_BALANCE + 5000]);
+    server.shutdown();
+  });
+
+  it('em duplas: forma com quatro, a dupla vencedora divide a entrada dos quatro e o extrato fecha', () => {
+    const base = trucoServer();
+    const { server, sit, store } = base;
+    const ids = ['ana', 'bia', 'caio', 'duda'];
+    const people = ids.map((id, i) => sit(id, `${i + 1}.${i + 1}.${i + 1}.${i + 1}`));
+    people.slice(0, 3).forEach((p) => p.say({ t: 'queue', roomId: 'mesa-do-canto', players: 4 }));
+    expect(people[0]!.inbox.some((m) => m.t === 'seated')).toBe(false);
+    people[3]!.say({ t: 'queue', roomId: 'mesa-do-canto', players: 4 });
+    for (const id of ids) expect(base.ledger.balance(id)).toBe(STARTER_BALANCE - 1000);
+    const over = () => people[0]!.inbox.some((m) => m.t === 'game' && m.over);
+    for (let i = 0; i < 20000 && !over(); i++) vi.advanceTimersToNextTimer();
+    expect(over()).toBe(true);
+    const view = (people[0]!.inbox.filter((m) => m.t === 'game').at(-1) as Extract<ServerMessage<TrucoView>, { t: 'game' }>).view;
+    const winners = view.players.filter((p) => p.team === view.winner).map((p) => p.id);
+    expect(winners).toHaveLength(2);
+    const balances = ids.map((id) => base.ledger.balance(id));
+    expect([...balances].sort((a, b) => a - b)).toEqual([STARTER_BALANCE - 1000, STARTER_BALANCE - 1000, STARTER_BALANCE + 1000, STARTER_BALANCE + 1000]);
+    // Nenhuma ficha nasce nem some: o que os perdedores pagaram é o que os vencedores receberam.
+    expect(balances.reduce((a, b) => a + b, 0)).toBe(4 * STARTER_BALANCE);
+    const prizes = ids.flatMap((id) => base.ledger.transactions(id).filter((t) => t.kind === 'prize'));
+    expect(prizes.map((t) => t.amount)).toEqual([2000, 2000]);
+    expect(store.stats('ana').played).toBe(1);
+    server.shutdown();
+  });
+
+  it('"Jogar com menos gente" no truco cai para mano a mano, nunca para 3', () => {
+    const { server, sit } = trucoServer();
+    const ana = sit('ana', '1.1.1.1');
+    const bia = sit('bia', '2.2.2.2');
+    const caio = sit('caio', '3.3.3.3');
+    for (const p of [ana, bia, caio]) p.say({ t: 'queue', roomId: 'balcao', players: 4 });
+    ana.say({ t: 'flex' });
+    expect(ana.inbox.at(-1)).toMatchObject({ t: 'queued', min: 2 });
+    bia.say({ t: 'flex' });
+    const seated = (p: typeof ana) => p.inbox.some((m) => m.t === 'seated');
+    expect([seated(ana), seated(bia), seated(caio)]).toEqual([true, true, false]);
+    const room = ana.inbox.filter((m) => m.t === 'room').at(-1) as Extract<ServerMessage<TrucoView>, { t: 'room' }>;
+    expect(room.room.seats).toHaveLength(2);
     server.shutdown();
   });
 });

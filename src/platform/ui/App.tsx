@@ -20,7 +20,8 @@ import { play, setMuted, useMuted } from './sound';
 import { useWallet } from './wallet-context';
 
 export type OnlineIntent =
-  | { kind: 'create' }
+  /** Mesa com amigos, com o tamanho escolhido. */
+  | { kind: 'create'; players: number }
   | { kind: 'join'; code: string }
   /** Fila da mesa de fichas. */
   | { kind: 'queue'; roomId: string; players: number };
@@ -75,7 +76,7 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
     const client = connect();
     // O convite já foi usado: tira o código do endereço.
     if (location.search) history.replaceState(null, '', location.pathname);
-    if (intent.kind === 'create') client.create(name);
+    if (intent.kind === 'create') client.create(name, intent.players);
     else if (intent.kind === 'join') client.join(intent.code, name);
     else client.queueFor(intent.roomId, intent.players);
     setOnline(client);

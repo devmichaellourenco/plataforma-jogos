@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runBots, type AnyGameModule, type SeatSetup } from '../../../src/platform/core/game';
+import { formatsOf, runBots, type AnyGameModule, type SeatSetup } from '../../../src/platform/core/game';
 
 /**
  * Testes que todo jogo precisa passar para rodar na plataforma.
@@ -16,9 +16,14 @@ export function contractTests(game: AnyGameModule) {
       expect(game.title.length).toBeGreaterThan(0);
       expect(game.minPlayers).toBeGreaterThanOrEqual(1);
       expect(game.maxPlayers).toBeGreaterThanOrEqual(game.minPlayers);
+      for (const f of formatsOf(game)) {
+        expect(f.players).toBeGreaterThanOrEqual(game.minPlayers);
+        expect(f.players).toBeLessThanOrEqual(game.maxPlayers);
+        expect(f.winners).toBeGreaterThanOrEqual(1);
+      }
     });
 
-    for (let n = game.minPlayers; n <= game.maxPlayers; n++) {
+    for (const { players: n } of formatsOf(game)) {
       it(`só com bots, uma partida de ${n} jogadores termina`, () => {
         for (let k = 0; k < 5; k++) {
           const end = play(n, `contrato-${n}-${k}`);

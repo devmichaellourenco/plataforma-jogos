@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { GameAction } from '../core/game';
+import { formatFor, formatsOf, type GameAction } from '../core/game';
 import { stakeFor } from '../match/match';
 import { findRoom } from '../wallet';
 import { chips } from './format';
@@ -63,10 +63,10 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
         {state.error && <p className="online-banner error">{state.error}</p>}
         <ui.Table
           view={view}
-          stake={ranked && room.roomId ? stakeFor(room.roomId, room.seats.length) : null}
+          stake={ranked && room.roomId ? stakeFor(room.roomId, room.seats.length, formatFor(kit.module, room.seats.length)?.winners) : null}
           prizeCredited={ranked && state.over}
           deadlineAt={state.deadlineAt}
-          offline={room.seats.filter((s) => !s.connected && !s.replacedByBot).map((s) => s.id)}
+          offline={room.seats.filter((s) => !s.connected && !s.replacedByBot && !s.bot).map((s) => s.id)}
           onAct={(action) => {
             client.act(action);
             return undefined;
@@ -86,11 +86,12 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
     const { queue } = state;
     const paid = findRoom(queue.roomId);
     const waited = Math.max(0, now - queue.since);
-    const canFlex = !kit.module.rankedPlayers && !queue.flexible && queue.players > 2 && waited >= FLEX_AFTER_MS;
+    const smallest = formatsOf(kit.module)[0]!.players;
+    const canFlex = !queue.flexible && queue.players > smallest && waited >= FLEX_AFTER_MS;
     const others = Math.max(0, queue.waiting - 1);
     const invite = async () => {
       play('tap');
-      const text = `Bora jogar ${kit.module.title}? Estou esperando numa mesa de fichas${paid ? ` de ${paid.entryFee}` : ''}. Toque para sentar na mesma sala: ${location.origin}/?sala=${queue.roomId}${kit.module.rankedPlayers ? '' : `&jogadores=${queue.players}`}`;
+      const text = `Bora jogar ${kit.module.title}? Estou esperando numa mesa de fichas${paid ? ` de ${paid.entryFee}` : ''}. Toque para sentar na mesma sala: ${location.origin}/?sala=${queue.roomId}&jogadores=${queue.players}`;
       if ((await shareText(text)) === 'copied') setCopied(true);
     };
     return (
@@ -98,7 +99,7 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
         <section className="ticket waiting-room queue-room">
           <h2>Procurando mesa</h2>
           <p className="mode-note">
-            {paid?.title ?? 'Mesa de fichas'}, mesa {queue.flexible ? `de 2 a ${queue.players}` : `de ${queue.players}`} jogadores{paid && <>, entrada de {chips(paid.entryFee)}</>}. A entrada só é cobrada quando a mesa formar.
+            {paid?.title ?? 'Mesa de fichas'}, mesa {queue.flexible ? `de ${smallest} a ${queue.players}` : `de ${queue.players}`} jogadores{paid && <>, entrada de {chips(paid.entryFee)}</>}. A entrada só é cobrada quando a mesa formar.
           </p>
           <div className="queue-seats" aria-label={`${queue.waiting} esperando nesta sala`}>
             {Array.from({ length: queue.players }, (_, i) => (
@@ -115,13 +116,13 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
           </p>
           {canFlex && (
             <div className="queue-flex">
-              <p>A fila está demorando. Aceita jogar numa mesa menor, a partir de 2 jogadores? A entrada é a mesma e o prêmio segue o número de jogadores.</p>
+              <p>A fila está demorando. Aceita jogar numa mesa menor, a partir de {smallest} jogadores? A entrada é a mesma e o prêmio segue o número de jogadores.</p>
               <button type="button" className="primary" onClick={() => { play('tap'); client.flex(); }}>
                 Jogar com menos gente
               </button>
             </div>
           )}
-          {queue.flexible && <p className="ticket-hint">Você aceita mesa de 2 a {queue.players} jogadores.</p>}
+          {queue.flexible && <p className="ticket-hint">Você aceita mesa de {smallest} a {queue.players} jogadores.</p>}
           <button type="button" className="link share" data-testid="queue-invite" onClick={invite}>
             <InviteIcon size={16} /> {copied ? 'Convite copiado' : 'Chamar gente para esta sala'}
           </button>
@@ -149,8 +150,8 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
   }
 
   const isHost = room.hostId === playerId;
-  const canStart = room.seats.length >= 2;
   const empty = room.maxSeats - room.seats.length;
+  const format = formatFor(kit.module, room.maxSeats);
 
   async function copy() {
     const text = `Vamos jogar ${kit.module.title}? Toque para entrar na mesa: ${location.origin}/?mesa=${room!.code}`;
@@ -160,8 +161,8 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
   return (
     <main className="online-wait">
       <section className="ticket waiting-room">
-        <h2>Mesa com amigos</h2>
-        <p className="mode-note">Mande o convite para quem vai jogar: o link já entra nesta mesa. Não vale fichas.</p>
+        <h2>Mesa com amigos{format && formatsOf(kit.module).length > 1 ? `, ${format.title.toLowerCase()}` : ''}</h2>
+        <p className="mode-note">Mande o convite para quem vai jogar: o link já entra nesta mesa. Cadeira que ficar vazia vira robô quando a partida começar. Não vale fichas.</p>
         <div className="room-code" aria-label={`Código da mesa: ${room.code.split('').join(' ')}`}>
           {room.code.split('').map((ch, i) => <span key={i}>{ch}</span>)}
         </div>
@@ -178,13 +179,13 @@ export function OnlineRoom<S, A extends GameAction, V>({ kit, client, state, onE
               {!s.connected && <small>sem conexão</small>}
             </li>
           ))}
-          {Array.from({ length: empty }, (_, i) => <li key={`v${i}`} className="free">Cadeira livre</li>)}
+          {Array.from({ length: empty }, (_, i) => <li key={`v${i}`} className="free">Cadeira livre: robô, se ninguém sentar</li>)}
         </ol>
         {state.status !== 'open' && <p className="message">{STATUS_TEXT[state.status]}</p>}
         {state.error && <p className="message">{state.error}</p>}
         {isHost ? (
-          <button type="button" className="primary big" disabled={!canStart} onClick={() => { play('tap'); client.start(); }}>
-            {canStart ? `Começar com ${room.seats.length} jogadores` : 'Esperando mais alguém...'}
+          <button type="button" className="primary big" onClick={() => { play('tap'); client.start(); }}>
+            {empty === 0 ? `Começar com ${room.seats.length} jogadores` : `Começar com ${empty} ${empty === 1 ? 'robô' : 'robôs'}`}
           </button>
         ) : (
           <p className="ticket-hint">Esperando o anfitrião começar...</p>
