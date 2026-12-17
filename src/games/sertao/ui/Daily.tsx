@@ -4,18 +4,10 @@
  */
 import { CROP, DAILY, ITEMS, type FarmAction, type FarmView, type ItemId } from '../engine';
 import { CoinIcon, CropIcon } from './art';
+import { GemIcon } from './Gems';
 import { toolImage } from './tools';
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
-
-export function DropIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="drop-icon">
-      <path d="M12 2 C8 8 5 12 5 15.5 a7 7 0 0 0 14 0 C19 12 16 8 12 2 Z" fill="#4fa3c7" stroke="#3a120d" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M9 15 a3 3 0 0 0 3 3" stroke="#e8f8ff" strokeWidth="2" fill="none" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 function HelperIcon({ size = 36 }: { size?: number }) {
   return (
@@ -33,9 +25,11 @@ interface Props {
   view: FarmView;
   now: number;
   onAct: (action: FarmAction, from: HTMLElement) => void;
+  /** Abre a loja de joias (quando faltam joias). */
+  onShop: () => void;
 }
 
-export function Daily({ view, now, onAct }: Props) {
+export function Daily({ view, now, onAct, onShop }: Props) {
   const giftCoins = DAILY.giftCoins * view.level * Math.min(view.streak, DAILY.giftMaxStreak);
   const helperOn = view.helperUntil > now;
   return (
@@ -55,10 +49,10 @@ export function Daily({ view, now, onAct }: Props) {
           <small>
             {view.giftReady ? `${view.streak}º dia seguido: ` : `Pego hoje (${view.streak}º dia seguido). `}
             {view.giftReady ? <>+{giftCoins} tostões</> : 'Volte amanhã para não perder a sequência.'}
-            {view.giftReady && view.streak % DAILY.giftDropsEvery === 0 && ' + 1 gota de chuva e 1 adubo'}
+            {view.giftReady && view.streak % DAILY.giftBonusEvery === 0 && ` + ${DAILY.giftBonusAdubo} adubos`}
           </small>
-          <span className="streak" aria-label={`${view.streak} de ${DAILY.giftDropsEvery} dias`}>
-            {Array.from({ length: DAILY.giftDropsEvery }, (_, i) => <i key={i} className={i < (view.streak - 1) % DAILY.giftDropsEvery + (view.giftReady ? 0 : 1) ? 'on' : ''} />)}
+          <span className="streak" aria-label={`${view.streak} de ${DAILY.giftBonusEvery} dias`}>
+            {Array.from({ length: DAILY.giftBonusEvery }, (_, i) => <i key={i} className={i < (view.streak - 1) % DAILY.giftBonusEvery + (view.giftReady ? 0 : 1) ? 'on' : ''} />)}
           </span>
         </div>
         <button type="button" className="primary" disabled={!view.giftReady} onClick={(e) => onAct({ type: 'gift' }, e.currentTarget)}>
@@ -112,11 +106,10 @@ export function Daily({ view, now, onAct }: Props) {
                   title={shop.left === 0 ? 'Com tostões, acabou por hoje' : `Ainda dá para comprar ${shop.left} hoje com tostões`}>
                   <CoinIcon size={14} /> {shop.coins}{shop.left === 0 && <small> · amanhã</small>}
                 </button>
-                {view.drops > 0 && (
-                  <button type="button" disabled={view.drops < shop.drops} onClick={(e) => onAct({ type: 'buyItem', item: id, pay: 'drops' }, e.currentTarget)}>
-                    <DropIcon size={15} /> {shop.drops}
-                  </button>
-                )}
+                <button type="button" className="gem-btn" title={`Sem limite por dia: ${shop.gems} ${shop.gems === 1 ? 'joia' : 'joias'}`}
+                  onClick={(e) => (view.gems < shop.gems ? onShop() : onAct({ type: 'buyItem', item: id, pay: 'gems' }, e.currentTarget))}>
+                  <GemIcon size={15} /> {shop.gems}
+                </button>
                 {id === 'ajudante' && have > 0 && (
                   <button type="button" className="primary" onClick={(e) => onAct({ type: 'useItem', item: 'ajudante' }, e.currentTarget)}>Chamar</button>
                 )}
@@ -125,9 +118,7 @@ export function Daily({ view, now, onAct }: Props) {
           );
         })}
       </ul>
-      {view.drops > 0 && (
-        <p className="sertao-note"><DropIcon size={14} /> Você tem {view.drops} {view.drops === 1 ? 'gota' : 'gotas'} de chuva. Elas compram itens sem limite por dia e só valem aqui na roça.</p>
-      )}
+      <p className="sertao-note">Com tostões, cada item tem limite por dia. Com <GemIcon size={14} /> joias não tem limite.</p>
     </section>
   );
 }

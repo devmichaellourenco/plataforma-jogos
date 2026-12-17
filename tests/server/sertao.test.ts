@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CROP, EXCHANGE, START_COINS, type FarmState } from '../../src/games/sertao/engine';
 import { Ledger } from '../../src/platform/ledger/ledger';
 import { STARTER_BALANCE } from '../../src/platform/wallet';
-import { FarmService, parseAction } from '../../src/games/sertao/service';
+import { FarmService, mockPayments, parseAction } from '../../src/games/sertao/service';
 import { HttpError, type RouteRequest } from '../../server/api';
 import { sertaoRoutes } from '../../server/sertao';
 import { SqliteStore } from '../../server/store';
@@ -225,21 +225,43 @@ describe('Sertão Fértil no servidor', () => {
     });
   });
 
-  it('gotas de chuva: entram com chave única e não mexem nas fichas nem em tostões', () => {
+  it('joias: entram com chave única e não mexem nas fichas nem em tostões', () => {
     farms.mine('ana');
     const chips = ledger.balance('ana');
-    const a = farms.grantDrops('ana', 'pg-1', 5, 'teste');
-    expect(a.drops).toBe(5);
-    expect(farms.grantDrops('ana', 'pg-1', 5, 'teste').drops).toBe(5);
+    const a = farms.grantGems('ana', 'pg-1', 5, 'teste');
+    expect(a.gems).toBe(5);
+    expect(farms.grantGems('ana', 'pg-1', 5, 'teste').gems).toBe(5);
     expect(a.coins).toBe(START_COINS);
     expect(ledger.balance('ana')).toBe(chips);
-    expect(() => farms.grantDrops('ana', 'pg-2', -3, 'teste')).toThrow('inválida');
-    // Não há ação para vender itens, trocar gotas ou passar gotas a outra conta.
+    expect(() => farms.grantGems('ana', 'pg-2', -3, 'teste')).toThrow('inválida');
+    // Não há ação para vender itens, trocar joias ou passar joias a outra conta.
     expect(() => parseAction({ type: 'sell', crop: 'adubo', amount: 1 })).toThrow('desconhecida');
-    expect(() => parseAction({ type: 'sellDrops', amount: 1 })).toThrow('desconhecida');
-    expect(() => parseAction({ type: 'giveDrops', to: 'bia', amount: 1 })).toThrow('desconhecida');
-    expect(() => farms.exchange('ana', 'toChips' as never, 'gotas' as never)).toThrow();
-    expect(parseAction({ type: 'buyItem', item: 'adubo', pay: 'drops' })).toEqual({ type: 'buyItem', item: 'adubo', pay: 'drops' });
+    expect(() => parseAction({ type: 'sellGems', amount: 1 })).toThrow('desconhecida');
+    expect(() => parseAction({ type: 'giveGems', to: 'bia', amount: 1 })).toThrow('desconhecida');
+    expect(() => farms.exchange('ana', 'toChips' as never, 'joias' as never)).toThrow();
+    expect(parseAction({ type: 'buyItem', item: 'adubo', pay: 'gems' })).toEqual({ type: 'buyItem', item: 'adubo', pay: 'gems' });
     expect(() => parseAction({ type: 'buyItem', item: 'adubo', pay: 'fichas' })).toThrow('desconhecida');
+  });
+
+  it('loja de joias: compra de teste credita pelo provedor, com limite por dia, e fechada recusa', () => {
+    let n = 0;
+    const shop = new FarmService({ store, chips: ledger, now: () => now, randomSeed: () => 's', payments: mockPayments(() => `id${++n}`), profile: () => null });
+    expect(shop.gemStore('ana')).toMatchObject({ mode: 'mock', left: 5 });
+    const chips = ledger.balance('ana');
+    const view = shop.buyGems('ana', 'bornal');
+    expect(view.gems).toBe(120);
+    expect(view.coins).toBe(START_COINS);
+    expect(ledger.balance('ana')).toBe(chips);
+    expect(farmOf('ana').gemsLog![0]).toMatchObject({ key: 'pagamento:teste-id1', amount: 120 });
+    expect(() => shop.buyGems('ana', 'diamante')).toThrow('Pacote desconhecido');
+    for (let i = 0; i < 4; i++) shop.buyGems('ana', 'saquinho');
+    expect(() => shop.buyGems('ana', 'saquinho')).toThrow('por dia');
+    expect(shop.gemStore('ana').left).toBe(0);
+    const closed = new FarmService({ store, chips: ledger, now: () => now, randomSeed: () => 's', payments: mockPayments(() => 'x', 'off'), profile: () => null });
+    expect(() => closed.buyGems('ana', 'bornal')).toThrow('fechada');
+    expect(() => farms.buyGems('ana', 'bornal')).toThrow('fechada');
+    expect(parseAction({ type: 'buyPlot', pay: 'gems' })).toEqual({ type: 'buyPlot', pay: 'gems' });
+    expect(parseAction({ type: 'buyHouse', pay: 'fichas' })).toEqual({ type: 'buyHouse' });
+    expect(parseAction({ type: 'ripen', plot: 2 })).toEqual({ type: 'ripen', plot: 2 });
   });
 });

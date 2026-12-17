@@ -7,7 +7,9 @@
  * - GET  /api/sertao/vizinhos/:id            visitar um vizinho
  * - POST /api/sertao/vizinhos/:id/ajudar     cuidar de um problema na roça dele
  * - POST /api/sertao/vizinhos/:id/beliscar   levar uma unidade de um canteiro maduro
- * - POST /api/sertao/cambio                  câmbio do armazém entre tostões e fichas
+ * - POST /api/sertao/cambio                  câmbio do armazém entre tostões e fichas (fechado por enquanto)
+ * - GET  /api/sertao/joias                   a loja de joias (modo, pacotes, compras que restam hoje)
+ * - POST /api/sertao/joias                   comprar um pacote de joias (hoje, compra simulada)
  */
 import { FarmError } from '../src/games/sertao/engine';
 import { parseAction, type FarmService } from '../src/games/sertao/service';
@@ -30,6 +32,13 @@ export function sertaoRoutes(farms: FarmService): ApiRoutes {
         const me = accountId();
         const req = await body();
         return farms.exchange(me, req.direction, req.amount);
+      }
+      if (path === '/api/sertao/joias') {
+        if (method === 'GET') return farms.gemStore(accountId());
+        if (method === 'POST') {
+          const me = accountId();
+          return farms.buyGems(me, (await body()).pack);
+        }
       }
       if (method === 'GET' && path === '/api/sertao/vizinhos') return { neighbors: farms.neighbors(accountId()) };
       const visit = /^\/api\/sertao\/vizinhos\/([\w-]{1,64})(?:\/(ajudar|beliscar))?$/.exec(path);

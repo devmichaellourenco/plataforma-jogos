@@ -8,11 +8,12 @@ import { PlayerAvatar } from '../../../platform/ui/Avatar';
 import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
-import { CROP, CROPS, EXCHANGE, HOUSES, IMPROVEMENTS, ITEMS, PERKS, PROBLEMS, growTime, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, EXCHANGE, HOUSES, IMPROVEMENTS, ITEMS, PERKS, PROBLEMS, gemsFor, growTime, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
-import { Daily, DropIcon } from './Daily';
+import { Daily } from './Daily';
+import { GemIcon, GemShop } from './Gems';
 import { Exchange } from './Exchange';
 import { Tour, tourSeen } from './Tour';
 import { House, lushOf } from './Homestead';
@@ -145,6 +146,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
   const [flyers, setFlyers] = useState<Flyer[]>([]);
   const [levelUp, setLevelUp] = useState<number | null>(null);
   const [tour, setTour] = useState(() => !tourSeen());
+  const [gemShop, setGemShop] = useState(false);
   /** Festa de compra: casa nova ou melhoria. */
   const [bought, setBought] = useState<{ title: string; about: string; house?: number } | null>(null);
   const [hover, setHover] = useState<{ plot: number; x: number; y: number } | null>(null);
@@ -161,6 +163,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
   const coins = useTween(view?.coins ?? 0);
 
   const say = useCallback((text: string, bad = false) => setToast({ text, bad, id: nextId() }), []);
+  const gemError = useCallback((text: string) => { sfx('nope'); setToast({ text, bad: true, id: nextId() }); }, []);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 3200);
@@ -261,6 +264,11 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
             effect(after.plots.length - 1, 'buy', 'Canteiro novo!');
             sfx('buy');
             break;
+          case 'ripen':
+            effect(action.plot, 'harvest', 'Pronto!');
+            sfx('level');
+            say('Pronto na hora: já dá para colher.');
+            break;
           case 'deliver':
             fly(from, coinsRef.current, 6);
             sfx('coin');
@@ -270,7 +278,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
           case 'gift':
             fly(from, coinsRef.current, 6);
             sfx('level');
-            say(`Presente do ${after.streak}º dia: +${after.coins - before.coins} tostões${after.drops > before.drops ? ', 1 gota de chuva e 1 adubo' : ''}.`);
+            say(`Presente do ${after.streak}º dia: +${after.coins - before.coins} tostões${(after.items.adubo ?? 0) > (before.items.adubo ?? 0) ? ' e adubos de brinde' : ''}.`);
             break;
           case 'buyItem':
             sfx('buy');
@@ -373,7 +381,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
       // Canteiro à venda.
       if (quiet || i !== v.plots.length || !v.nextPlot) return;
       if (v.level < v.nextPlot.level) return wrong(i, `O próximo canteiro só a partir do nível ${v.nextPlot.level}.`);
-      if (v.coins < v.nextPlot.price) return wrong(i, `Faltam tostões: o canteiro custa ${v.nextPlot.price}.`);
+      if (v.coins < v.nextPlot.price && v.gems < gemsFor(v.nextPlot.price)) return wrong(i, `Faltam tostões: o canteiro custa ${v.nextPlot.price} (ou ${gemsFor(v.nextPlot.price)} joias).`);
       setBuying(true);
       return;
     }
@@ -567,7 +575,11 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
               )}
               <div className="hud-right">
                 <span className="hud-coins" ref={coinsRef} title="Tostões"><CoinIcon size={22} /> <b data-testid="coins">{coins.toLocaleString('pt-BR')}</b></span>
-                {!visit && view.drops > 0 && <span className="hud-coins" title="Gotas de chuva"><DropIcon size={20} /> <b>{view.drops}</b></span>}
+                {!visit && (
+                  <button type="button" className="hud-gems" title="Joias: abrir a loja" onClick={() => { play('tap'); setGemShop(true); }}>
+                    <GemIcon size={20} /> <b data-testid="gems">{view.gems}</b> <span aria-hidden="true">+</span>
+                  </button>
+                )}
                 {!visit && (view.giftReady || view.orders.some((o) => !o.done && o.items.every((x) => (view.barn[x.crop] ?? 0) >= x.amount))) && (
                   <button type="button" className="hud-day" title="Presente e pedidos do dia" onClick={() => document.getElementById('dia')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' })}>
                     {view.giftReady ? 'Presente!' : 'Pedido pronto'}
@@ -673,6 +685,13 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
                   </div>
                   {!ripeNow(sel, now) && (
                     <div className="row">
+                      <button type="button" className="gem-btn" onClick={() => {
+                        const cost = ripenGems(sel.readyAt - now);
+                        if (view.gems < cost) { setGemShop(true); return; }
+                        const at = selected!;
+                        setSelected(null);
+                        run({ type: 'ripen', plot: at }, at);
+                      }}>Pronto agora: <GemIcon size={15} /> {ripenGems(sel.readyAt - now)}</button>
                       {uproot
                         ? <button type="button" className="danger" onClick={() => { setUproot(false); const at = selected!; setSelected(null); run({ type: 'uproot', plot: at }, at); }}>Arrancar mesmo</button>
                         : <button type="button" onClick={() => setUproot(true)}>Arrancar</button>}
@@ -681,7 +700,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
                 </section>
               )}
 
-              <Daily view={view} now={now} onAct={(action, el) => run(action, null, el.getBoundingClientRect())} />
+              <Daily view={view} now={now} onAct={(action, el) => run(action, null, el.getBoundingClientRect())} onShop={() => setGemShop(true)} />
 
               <section className="barn" id="celeiro" aria-label="Celeiro">
                 <h2>Celeiro</h2>
@@ -703,7 +722,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
                 )}
               </section>
 
-              <Fazenda view={view} onBuy={(action) => run(action, null)} />
+              <Fazenda view={view} onBuy={(action) => run(action, null)} onShop={() => setGemShop(true)} />
 
               {(EXCHANGE.coinsToChipsOpen || EXCHANGE.chipsToCoinsOpen) && <Exchange view={view} onDone={(farm, text) => { show(farm); say(text); sfx('coin'); }} onError={(text) => { sfx('nope'); say(text, true); }} />}
             </>
@@ -740,9 +759,16 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="buy-title">
           <div className="modal">
             <h2 id="buy-title">Comprar canteiro?</h2>
-            <p>Um canteiro novo na roça por <b>{view.nextPlot.price} tostões</b>.</p>
+            <p>Um canteiro novo na roça por <b>{view.nextPlot.price} tostões</b> ou <b>{gemsFor(view.nextPlot.price)} joias</b>.</p>
             <div className="row">
-              <button type="button" className="primary" autoFocus onClick={() => { setBuying(false); run({ type: 'buyPlot' }, null); }}>Comprar</button>
+              <button type="button" className="primary" autoFocus disabled={view.coins < view.nextPlot.price} onClick={() => { setBuying(false); run({ type: 'buyPlot' }, null); }}>
+                <CoinIcon size={15} /> {view.nextPlot.price}
+              </button>
+              <button type="button" className="gem-btn" onClick={() => {
+                setBuying(false);
+                if (view.gems < gemsFor(view.nextPlot!.price)) setGemShop(true);
+                else run({ type: 'buyPlot', pay: 'gems' }, null);
+              }}><GemIcon size={15} /> {gemsFor(view.nextPlot.price)}</button>
               <button type="button" onClick={() => setBuying(false)}>Agora não</button>
             </div>
           </div>
@@ -750,6 +776,10 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
       )}
 
       {tour && !visit && tab === 'roca' && <Tour onDone={() => setTour(false)} />}
+      {gemShop && (
+        <GemShop onClose={() => setGemShop(false)} onError={gemError}
+          onBought={(farm, gems) => { setGemShop(false); show(farm); sfx('level'); setBought({ title: `+${gems} joias!`, about: 'Compra de teste: nada foi cobrado. As joias já estão na sua roça.' }); }} />
+      )}
 
       {levelUp !== null && (
         <div className="level-up" role="status" onClick={() => setLevelUp(null)}>
@@ -807,7 +837,14 @@ function MusicIcon({ off }: { off: boolean }) {
 }
 
 /** Loja da fazenda: a próxima casa e as melhorias da terra. Só mostra preço e nível; quem confere é o servidor. */
-function Fazenda({ view, onBuy }: { view: FarmView; onBuy: (action: FarmAction) => void }) {
+function Fazenda({ view, onBuy, onShop }: { view: FarmView; onBuy: (action: FarmAction) => void; onShop: () => void }) {
+  /** Botão de pagar em joias: com nível, compra; sem joias bastantes, abre a loja. */
+  const gemButton = (level: number, price: number, action: FarmAction) => (
+    <button type="button" className="gem-btn" disabled={view.level < level} title="Pagar com joias"
+      onClick={() => (view.gems < gemsFor(price) ? onShop() : onBuy(action))}>
+      <GemIcon size={14} /> {gemsFor(price)}
+    </button>
+  );
   const next = HOUSES[view.house + 1];
   const why = (level: number, price: number) =>
     view.level < level ? `Nível ${level}` : view.coins < price ? `Faltam ${(price - view.coins).toLocaleString('pt-BR')}` : null;
@@ -827,6 +864,7 @@ function Fazenda({ view, onBuy }: { view: FarmView; onBuy: (action: FarmAction) 
               {next.name}: <CoinIcon size={15} /> {next.price.toLocaleString('pt-BR')}{houseWhy && <small> · {houseWhy}</small>}
             </button>
           ) : null}
+          {next && gemButton(next.level, next.price, { type: 'buyHouse', pay: 'gems' })}
           {next ? (
             <span className="perk next">Com {next.name.toLowerCase()}: {housePerk(view.house + 1)}</span>
           ) : <p className="sertao-note">Você já tem a casa mais bonita do sertão.</p>}
@@ -841,9 +879,12 @@ function Fazenda({ view, onBuy }: { view: FarmView; onBuy: (action: FarmAction) 
               <ImprovementIcon id={item.id} />
               <span><b>{item.name}</b><small className="perk">{item.perk}</small></span>
               {owned ? <span className="owned-tag">Já tem</span> : (
-                <button type="button" disabled={!!block} onClick={() => onBuy({ type: 'buyImprovement', id: item.id })}>
-                  {block && view.level < item.level ? block : <><CoinIcon size={14} /> {item.price.toLocaleString('pt-BR')}</>}
-                </button>
+                <span className="buy-pair">
+                  <button type="button" disabled={!!block} onClick={() => onBuy({ type: 'buyImprovement', id: item.id })}>
+                    {block && view.level < item.level ? block : <><CoinIcon size={14} /> {item.price.toLocaleString('pt-BR')}</>}
+                  </button>
+                  {view.level >= item.level && gemButton(item.level, item.price, { type: 'buyImprovement', id: item.id, pay: 'gems' })}
+                </span>
               )}
             </li>
           );

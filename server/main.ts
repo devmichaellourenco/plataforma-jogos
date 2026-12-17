@@ -19,7 +19,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { AVATARS } from '../src/games/common/avatars';
 import { poker } from '../src/games/poker/module';
 import { parseFarm } from '../src/games/sertao/engine';
-import { FarmService } from '../src/games/sertao/service';
+import { FarmService, mockPayments } from '../src/games/sertao/service';
 import { trucoMineiro, trucoPaulista } from '../src/games/truco/module';
 import type { AnyGameModule } from '../src/platform/core/game';
 import { LimitsService } from '../src/platform/accounts/limits';
@@ -131,6 +131,8 @@ const privacy = new PrivacyService({
 /** Sertão Fértil: a roça de cada conta, com moeda própria (tostões), separada das fichas. */
 const farms = new FarmService({
   store, now, chips: ledger, randomSeed: () => randomBytes(12).toString('base64url'),
+  // Loja de joias: compra simulada (não cobra nada). SERTAO_LOJA_JOIAS=off fecha a loja.
+  payments: mockPayments(() => randomBytes(9).toString('base64url'), process.env.SERTAO_LOJA_JOIAS === 'off' ? 'off' : 'mock'),
   profile: (accountId) => {
     const account = store.findAccount(accountId);
     return account && { nickname: account.nickname, avatar: account.avatar };

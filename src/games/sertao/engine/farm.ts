@@ -5,7 +5,7 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  CROP, CROPS, DAILY, EXCHANGE, HOUSES, ITEMS, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  CROP, CROPS, DAILY, EXCHANGE, GEMS, HOUSES, ITEMS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
   type CropId, type ImprovementId, type ItemId, type ProblemKind,
 } from './crops';
 
@@ -65,9 +65,11 @@ export interface FarmState {
   boughtToday?: Partial<Record<ItemId, number>>;
   /** Até quando o ajudante cuida da roça. */
   helperUntil?: number;
-  /** Gotas de chuva e o extrato delas (cada lançamento com chave única). */
-  drops?: number;
-  dropsLog?: DropEntry[];
+  /** Joias e o extrato delas (cada lançamento com chave única). */
+  gems?: number;
+  gemsLog?: GemEntry[];
+  /** Compras de joias (simuladas) hoje. */
+  gemBuysToday?: number;
 }
 
 export interface Order {
@@ -77,13 +79,16 @@ export interface Order {
   done: boolean;
 }
 
-/** Lançamento das gotas: entra (positivo) ou sai (negativo), com chave única. */
-export interface DropEntry {
+/** Lançamento das joias: entra (positivo) ou sai (negativo), com chave única. */
+export interface GemEntry {
   key: string;
   amount: number;
   reason: string;
   at: number;
 }
+
+/** Forma de pagar: tostões (o normal) ou joias. */
+export type Pay = 'coins' | 'gems';
 
 export type FarmAction =
   | { type: 'plant'; plot: number; crop: CropId }
@@ -93,13 +98,14 @@ export type FarmAction =
   | { type: 'uproot'; plot: number }
   | { type: 'sell'; crop: CropId; amount: number }
   | { type: 'sellAll' }
-  | { type: 'buyPlot' }
-  | { type: 'buyHouse' }
-  | { type: 'buyImprovement'; id: ImprovementId }
+  | { type: 'buyPlot'; pay?: Pay }
+  | { type: 'buyHouse'; pay?: Pay }
+  | { type: 'buyImprovement'; id: ImprovementId; pay?: Pay }
+  | { type: 'ripen'; plot: number }
   | { type: 'orchard' }
   | { type: 'deliver'; order: number }
   | { type: 'gift' }
-  | { type: 'buyItem'; item: ItemId; pay: 'coins' | 'drops' }
+  | { type: 'buyItem'; item: ItemId; pay: 'coins' | 'gems' }
   | { type: 'useItem'; item: ItemId; plot?: number };
 
 /** Pedido recusado, com o motivo para mostrar na tela. */
@@ -121,7 +127,7 @@ export function createFarm(seed: string | number): FarmState {
 /** Zera as contas do dia quando o dia virou e sorteia os pedidos do dia. */
 function today(state: FarmState, now: number): FarmState {
   const day = dayOf(now);
-  let farm = state.day === day ? state : { ...state, day, helpsToday: 0, pinchesToday: 0, coinsOutToday: 0, chipsInToday: 0, boughtToday: {} };
+  let farm = state.day === day ? state : { ...state, day, helpsToday: 0, pinchesToday: 0, coinsOutToday: 0, chipsInToday: 0, boughtToday: {}, gemBuysToday: 0 };
   if (farm.ordersDay !== day) {
     const [orders, rng] = rollOrders(farm.rng, levelOf(farm.xp));
     farm = { ...farm, orders, ordersDay: day, rng };
@@ -152,14 +158,39 @@ function rollOrders(rng: number, level: number): [Order[], number] {
   return [orders, rng];
 }
 
-/** Lança gotas no extrato da roça. Chave repetida não lança de novo (devolve a roça igual). */
-export function addDrops(farm: FarmState, key: string, amount: number, reason: string, now: number): FarmState {
+/** Lança joias no extrato da roça. Chave repetida não lança de novo (devolve a roça igual). */
+export function addGems(farm: FarmState, key: string, amount: number, reason: string, now: number): FarmState {
   if (!Number.isInteger(amount) || amount === 0) throw new FarmError('Quantidade inválida.');
-  const log = farm.dropsLog ?? [];
+  const log = farm.gemsLog ?? [];
   if (log.some((e) => e.key === key)) return farm;
-  const drops = (farm.drops ?? 0) + amount;
-  if (drops < 0) throw new FarmError('Faltam gotas de chuva.');
-  return { ...farm, drops, dropsLog: [...log, { key, amount, reason, at: now }] };
+  const gems = (farm.gems ?? 0) + amount;
+  if (gems < 0) throw new FarmError('Faltam joias.');
+  return { ...farm, gems, gemsLog: [...log, { key, amount, reason, at: now }] };
+}
+
+/** Compras simuladas de joias que ainda dá para fazer hoje. */
+export const gemBuysLeft = (state: FarmState, now: number) => Math.max(0, GEMS.mockPerDay - (today(state, now).gemBuysToday ?? 0));
+
+/**
+ * Credita um pacote de joias pago (`paymentId` é a chave do pagamento: o mesmo aviso duas vezes credita uma vez só).
+ * `limited`: compra simulada, com limite por dia.
+ */
+export function creditGemPack(state: FarmState, pack: { name: string; gems: number }, paymentId: string, limited: boolean, now: number): FarmState {
+  const farm = today(state, now);
+  if (limited && gemBuysLeft(farm, now) === 0) throw new FarmError(`Compras de teste: até ${GEMS.mockPerDay} por dia. Volte amanhã.`);
+  const paid = addGems(farm, `pagamento:${paymentId}`, pack.gems, `Pacote ${pack.name}`, now);
+  return paid === farm ? farm : { ...paid, gemBuysToday: (farm.gemBuysToday ?? 0) + 1 };
+}
+
+/** Paga `coins` tostões, ou o mesmo em joias. `what` vai no extrato e na mensagem de falta. */
+function charge(farm: FarmState, coins: number, pay: Pay | undefined, what: string, now: number): FarmState {
+  if (pay === 'gems') {
+    const gems = gemsFor(coins);
+    if ((farm.gems ?? 0) < gems) throw new FarmError(`Faltam joias: ${what} custa ${gems}.`);
+    return addGems(farm, `compra:${(farm.gemsLog ?? []).length + 1}`, -gems, what, now);
+  }
+  if (farm.coins < coins) throw new FarmError(`Faltam tostões: ${what} custa ${coins}.`);
+  return { ...farm, coins: farm.coins - coins };
 }
 
 /** Preço de um item em tostões, no nível da roça. */
@@ -320,21 +351,28 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       const offer = nextPlot(farm);
       if (!offer || farm.plots.length >= MAX_PLOTS) throw new FarmError('A roça já está no tamanho máximo.');
       if (levelOf(farm.xp) < offer.level) throw new FarmError(`O próximo canteiro só a partir do nível ${offer.level}.`);
-      if (farm.coins < offer.price) throw new FarmError('Faltam tostões para o canteiro.');
-      return { ...farm, coins: farm.coins - offer.price, plots: [...farm.plots, null] };
+      const paid = charge(farm, offer.price, action.pay, 'o canteiro', now);
+      return { ...paid, plots: [...paid.plots, null] };
     }
     case 'buyHouse': {
       const offer = nextHouse(farm);
       if (!offer) throw new FarmError('Você já tem a sede da fazenda.');
       if (levelOf(farm.xp) < offer.level) throw new FarmError(`${offer.name} só a partir do nível ${offer.level}.`);
-      if (farm.coins < offer.price) throw new FarmError(`Faltam tostões: ${offer.name.toLowerCase()} custa ${offer.price}.`);
-      return { ...farm, coins: farm.coins - offer.price, house: (farm.house ?? 0) + 1 };
+      return { ...charge(farm, offer.price, action.pay, offer.name.toLowerCase(), now), house: (farm.house ?? 0) + 1 };
     }
     case 'orchard': {
       if (!owns(farm.improvements, 'pomar')) throw new FarmError('Você ainda não tem pomar.');
       if (farm.orchardDay === farm.day) throw new FarmError('O pomar já foi colhido hoje. Volte amanhã.');
       const c = PERKS.pomarCrop;
       return { ...farm, orchardDay: farm.day, barn: { ...farm.barn, [c]: (farm.barn[c] ?? 0) + PERKS.pomarAmount } };
+    }
+    case 'ripen': {
+      const p = planting(farm, action.plot);
+      if (isReady(p, now)) throw new FarmError('A planta já está madura.');
+      const gems = ripenGems(p.readyAt - now);
+      if ((farm.gems ?? 0) < gems) throw new FarmError(`Faltam joias: deixar pronto agora custa ${gems}.`);
+      const paid = addGems(farm, `compra:${(farm.gemsLog ?? []).length + 1}`, -gems, `${CROP[p.crop].name} pronto na hora`, now);
+      return withPlot(paid, action.plot, { ...p, readyAt: now });
     }
     case 'deliver': {
       const order = farm.orders?.[action.order];
@@ -355,19 +393,16 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       const streak = farm.giftDay === farm.day - 1 ? (farm.streak ?? 0) + 1 : 1;
       const coins = DAILY.giftCoins * levelOf(farm.xp) * Math.min(streak, DAILY.giftMaxStreak);
       let next: FarmState = { ...farm, giftDay: farm.day, streak, coins: farm.coins + coins };
-      if (streak % DAILY.giftDropsEvery === 0) {
-        next = addDrops(next, `presente:${farm.day}`, 1, `Presente de ${streak} dias seguidos`, now);
-        next = { ...next, items: { ...next.items, adubo: (next.items?.adubo ?? 0) + 1 } };
-      }
+      if (streak % DAILY.giftBonusEvery === 0) next = { ...next, items: { ...next.items, adubo: (next.items?.adubo ?? 0) + DAILY.giftBonusAdubo } };
       return next;
     }
     case 'buyItem': {
       const item = ITEMS[action.item];
       if (!item) throw new FarmError('Item desconhecido.');
       let next: FarmState;
-      if (action.pay === 'drops') {
-        if ((farm.drops ?? 0) < item.drops) throw new FarmError('Faltam gotas de chuva.');
-        next = addDrops(farm, `item:${(farm.dropsLog ?? []).length + 1}`, -item.drops, item.name, now);
+      if (action.pay === 'gems') {
+        if ((farm.gems ?? 0) < item.gems) throw new FarmError('Faltam joias.');
+        next = addGems(farm, `item:${(farm.gemsLog ?? []).length + 1}`, -item.gems, item.name, now);
       } else if (action.pay === 'coins') {
         const price = itemCoins(action.item, farm.xp);
         const bought = farm.boughtToday?.[action.item] ?? 0;
@@ -397,8 +432,7 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       const owned = farm.improvements ?? [];
       if (owned.includes(item.id)) throw new FarmError(`Você já tem ${item.name.toLowerCase()}.`);
       if (levelOf(farm.xp) < item.level) throw new FarmError(`${item.name} só a partir do nível ${item.level}.`);
-      if (farm.coins < item.price) throw new FarmError(`Faltam tostões: ${item.name.toLowerCase()} custa ${item.price}.`);
-      return { ...farm, coins: farm.coins - item.price, improvements: [...owned, item.id] };
+      return { ...charge(farm, item.price, action.pay, item.name.toLowerCase(), now), improvements: [...owned, item.id] };
     }
     default:
       throw new FarmError('Ação desconhecida.');
@@ -527,9 +561,9 @@ export interface FarmView {
   streak: number;
   items: Partial<Record<ItemId, number>>;
   /** Preço em tostões e quantos ainda dá para comprar hoje com tostões. */
-  shop: Record<ItemId, { coins: number; left: number; drops: number }>;
+  shop: Record<ItemId, { coins: number; left: number; gems: number }>;
   helperUntil: number;
-  drops: number;
+  gems: number;
   helpsLeft: number;
   pinchesLeft: number;
   /** Câmbio: quanto ainda sai hoje, em tostões e em fichas. */
@@ -565,8 +599,8 @@ export function farmView(state: FarmState, now: number): FarmView {
     helpsLeft: Math.max(0, helpLimit(farm.house) - farm.helpsToday), orchardReady: owns(farm.improvements, 'pomar') && farm.orchardDay !== farm.day,
     orders: farm.orders ?? [], giftReady: farm.giftDay !== farm.day,
     streak: farm.giftDay === farm.day ? farm.streak ?? 1 : farm.giftDay === farm.day - 1 ? (farm.streak ?? 0) + 1 : 1,
-    items: farm.items ?? {}, helperUntil: farm.helperUntil ?? 0, drops: farm.drops ?? 0,
-    shop: Object.fromEntries((Object.keys(ITEMS) as ItemId[]).map((id) => [id, { coins: itemCoins(id, farm.xp), left: Math.max(0, ITEMS[id].perDay - (farm.boughtToday?.[id] ?? 0)), drops: ITEMS[id].drops }])) as FarmView['shop'], pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
+    items: farm.items ?? {}, helperUntil: farm.helperUntil ?? 0, gems: farm.gems ?? 0,
+    shop: Object.fromEntries((Object.keys(ITEMS) as ItemId[]).map((id) => [id, { coins: itemCoins(id, farm.xp), left: Math.max(0, ITEMS[id].perDay - (farm.boughtToday?.[id] ?? 0)), gems: ITEMS[id].gems }])) as FarmView['shop'], pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
     exchangeLeft: exchangeLeft(farm, now),
   };
 }
@@ -587,8 +621,14 @@ export function neighborView(owner: FarmState, visitorId: string, visitor: FarmS
 /** Confere uma roça lida do banco (JSON): se o formato não bate, é null. */
 export function parseFarm(json: string): FarmState | null {
   try {
-    const farm = JSON.parse(json) as FarmState;
-    return farm && farm.v === 1 && Array.isArray(farm.plots) ? farm : null;
+    const farm = JSON.parse(json) as FarmState & { drops?: number; dropsLog?: GemEntry[] };
+    if (!farm || farm.v !== 1 || !Array.isArray(farm.plots)) return null;
+    // As "gotas de chuva" viraram joias (17/12/2026): o saldo e o extrato antigos passam para cá.
+    if (farm.drops !== undefined || farm.dropsLog !== undefined) {
+      const { drops, dropsLog, ...rest } = farm;
+      return { ...rest, gems: (rest.gems ?? 0) + (drops ?? 0), gemsLog: [...(rest.gemsLog ?? []), ...(dropsLog ?? [])] };
+    }
+    return farm;
   } catch {
     return null;
   }
