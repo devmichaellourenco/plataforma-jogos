@@ -584,7 +584,19 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const goods = (Object.entries(view.products) as [ProductId, number][]).filter(([, n]) => n > 0);
   const barnCount = barn.reduce((sum, [, n]) => sum + n, 0) + goods.reduce((sum, [, n]) => sum + n, 0);
   const barnValue = barn.reduce((sum, [c, n]) => sum + n * salePrice(view?.improvements, c), 0) + goods.reduce((sum, [p, n]) => sum + n * PRODUCTS[p].price, 0);
-  const anyRipe = view.plots.some((p) => ripeNow(p, now));
+  const ripeCount = view.plots.filter((p) => ripeNow(p, now)).length;
+  const anyRipe = ripeCount > 0;
+  const careCount = view.plots.filter((p) => p.crop && !ripeNow(p, now) && p.problems.length > 0).length;
+  const harvestAll = () => {
+    const v = viewRef.current;
+    if (!v) return;
+    v.plots.forEach((p, i) => { if (ripeNow(p, Date.now() + offset)) run({ type: 'harvest', plot: i }, i); });
+  };
+  const careAll = () => {
+    const v = viewRef.current;
+    if (!v) return;
+    v.plots.forEach((p, i) => { if (p.crop && !ripeNow(p, Date.now() + offset)) p.problems.forEach((problem) => run({ type: 'tend', plot: i, problem }, i)); });
+  };
   const sel = selected !== null ? view.plots[selected] : undefined;
   const hovered = hover && (visit ? visit.farm.plots : view.plots)[hover.plot];
   const showSeeds = !visit && (tool === 'semente' || seedFor !== null);
@@ -759,6 +771,12 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
               </section>
             )}
 
+            {narrow && !showSeeds && !sel?.crop && (ripeCount > 0 || careCount > 0) && (
+              <div className="quick-acts">
+                {careCount > 0 && <button type="button" className="care-all" onClick={careAll}>Cuidar {careCount}</button>}
+                {ripeCount > 0 && <button type="button" className="harvest-all" onClick={harvestAll}>Colher {ripeCount}</button>}
+              </div>
+            )}
             <p className="tool-hint">{seedFor !== null ? 'Escolha a semente para este canteiro.' : TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
             <Slider className="toolbar" role="toolbar" aria-label="Ferramentas">
               {TOOLS.map((t) => (
@@ -769,18 +787,8 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                   <span>{t.id === 'semente' && seed ? CROP[seed].name : t.name}</span>
                 </button>
               ))}
-              <button type="button" className="harvest-all" disabled={!anyRipe} onClick={() => {
-                const v = viewRef.current;
-                if (!v) return;
-                v.plots.forEach((p, i) => { if (ripeNow(p, Date.now() + offset)) run({ type: 'harvest', plot: i }, i); });
-              }}>Colher tudo</button>
-              {view.plots.some((p) => p.crop && !ripeNow(p, now) && p.problems.length > 0) && (
-                <button type="button" className="care-all" onClick={() => {
-                  const v = viewRef.current;
-                  if (!v) return;
-                  v.plots.forEach((p, i) => { if (p.crop && !ripeNow(p, Date.now() + offset)) p.problems.forEach((problem) => run({ type: 'tend', plot: i, problem }, i)); });
-                }}>Cuidar de tudo</button>
-              )}
+              {!narrow && <button type="button" className="harvest-all" disabled={!anyRipe} onClick={harvestAll}>Colher tudo</button>}
+              {!narrow && careCount > 0 && <button type="button" className="care-all" onClick={careAll}>Cuidar de tudo</button>}
               {view.orchardReady && (
                 <button type="button" className="orchard" onClick={(e) => orchard(e.currentTarget)}>
                   <CropIcon crop={PERKS.pomarCrop} size={26} /> Colher o pomar

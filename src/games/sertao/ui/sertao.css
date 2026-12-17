@@ -345,3 +345,10 @@
 .slider-arrow:active { translate: 0 calc(-50% + 2px); box-shadow: 0 1px 0 var(--line); transform: none; }
 .seeds .slider-arrow { background: var(--cream); }
 @media (prefers-reduced-motion: reduce) { .slider-arrow { animation: none; } }
+
+/* Celular: colher e cuidar de tudo num botão que flutua acima da barra, só quando tem o que fazer. */
+.quick-acts { position: absolute; right: 10px; bottom: calc(100% + 10px); display: flex; gap: 8px; animation: sertao-fade .2s; }
+.quick-acts button { min-height: 48px; padding: 6px 18px; border: 3px solid var(--line); border-radius: 999px; box-shadow: 0 4px 0 var(--line); font: 400 19px/1 var(--display); }
+.quick-acts .harvest-all { background: var(--leaf); color: #fff; animation: sertao-ripe 1.6s ease-in-out infinite; }
+.quick-acts .care-all { background: var(--yellow); color: var(--dark); }
+@media (prefers-reduced-motion: reduce) { .quick-acts .harvest-all { animation: none; } }
