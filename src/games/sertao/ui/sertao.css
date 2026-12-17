@@ -163,6 +163,34 @@
 .flower { transform-box: fill-box; transform-origin: 50% 100%; animation: sertao-sway 3.5s ease-in-out infinite alternate; }
 .ripple { animation: sertao-drop 3s ease-in-out infinite; }
 
+/* Dia na roça: presente, pedidos e itens */
+.daily { background: var(--card); border: 3px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 var(--line); padding: 16px 18px; display: grid; gap: 10px; }
+.daily h2, .daily h3 { margin: 0; } .daily h3 { font: 400 20px/1.1 var(--display); margin-top: 4px; }
+.gift { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; background: var(--field); border: 2px solid var(--line); border-radius: 16px; padding: 8px 12px; }
+.gift > div { display: grid; gap: 2px; } .gift.ready { background: #fff3c4; } .gift.ready .gift-box { animation: sertao-ripe 1.2s ease-in-out infinite; }
+.streak { display: flex; gap: 4px; } .streak i { width: 18px; height: 8px; border-radius: 4px; border: 1.5px solid var(--line); background: #fff; } .streak i.on { background: var(--leaf); }
+.orders, .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.orders { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.orders li { display: grid; gap: 6px; background: var(--field); border: 2px solid var(--line); border-radius: 14px; padding: 8px 10px; }
+.orders li.ready { background: #e3f0cf; } .orders li.done { opacity: .6; }
+.order-items { display: flex; flex-wrap: wrap; gap: 8px; } .order-items span { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; } .order-items span.got { color: #2f6b22; }
+.order-pay { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 14px; }
+.orders li button, .orders li .owned-tag { justify-self: start; }
+.items li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; background: var(--field); border: 2px solid var(--line); border-radius: 14px; padding: 6px 10px; }
+.items li > span { display: grid; } .items small { font-size: 13px; }
+.item-buy { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end; } .item-buy button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 10px; white-space: nowrap; }
+.hud-day { min-height: 38px; padding: 4px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--yellow); color: var(--dark); font-weight: 800; box-shadow: none; animation: sertao-ripe 1.4s ease-in-out infinite; }
+.tool-count { position: absolute; top: 2px; right: 4px; font: 800 12px Figtree; font-style: normal; background: var(--leaf); color: #fff; border-radius: 8px; padding: 0 5px; }
+.toolbar button { position: relative; }
+.toolbar .care-all { background: var(--yellow); color: var(--dark); font: 400 17px/1.1 var(--display); }
+.plant-all { justify-self: start; margin: 0 0 8px; }
+.perks summary { cursor: pointer; font-weight: 800; margin-bottom: 6px; }
+.drop-icon { flex: none; vertical-align: middle; }
+
+/* Visita guiada */
+.tour { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; z-index: 48; width: min(92vw, 460px); background: var(--cream); color: var(--dark); border: 4px solid var(--line); border-radius: 22px; box-shadow: 0 8px 0 var(--line); padding: 16px 20px; display: grid; gap: 6px; animation: sertao-in .25s; }
+.tour h2 { margin: 0; font-size: 24px; } .tour p { margin: 0; } .tour .row { display: flex; gap: 8px; } .tour-step { font: 800 13px Figtree; color: #8a5a2e; }
+
 /* Subiu de nível */
 .level-up { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #3a120d66; animation: sertao-in .2s; cursor: pointer; }
 .level-card { position: relative; display: grid; justify-items: center; gap: 8px; background: var(--cream); color: var(--dark); border: 4px solid var(--line); border-radius: 26px; box-shadow: 0 8px 0 var(--line); padding: 26px 34px; text-align: center; animation: sertao-pop .5s cubic-bezier(.3, 1.6, .5, 1) both; max-width: 90vw; }
@@ -184,16 +212,20 @@
   .scene-wrap { border-radius: 18px; }
   .farm-hud { position: static; padding: 8px; background: #fff3d6; border-bottom: 3px solid var(--line); flex-wrap: wrap; }
   .hud-me, .hud-right { box-shadow: none; border-width: 2px; }
-  .hud-me { flex: 1 1 auto; } .hud-right { flex: none; }
+  .hud-me { flex: 1 1 auto; } .hud-right { flex: 1 1 auto; flex-wrap: wrap; }
   .toolbar button { min-width: 66px; padding: 4px 6px; }
   .perk-chips li { font-size: 12px; padding: 1px 8px 1px 4px; }
+  .toolbar { position: sticky; bottom: 0; z-index: 20; background: var(--yellow); padding: 6px 4px; margin: 0 -10px; border-top: 3px solid var(--line); }
+  .orders { grid-template-columns: 1fr; }
+  .items li { grid-template-columns: auto 1fr; } .item-buy { grid-column: 1 / -1; justify-content: start; }
+  .gift { grid-template-columns: auto 1fr; } .gift > button { grid-column: 1 / -1; justify-self: start; }
   .hud-me b { font-size: 16px; }
   .neighbors li button { grid-template-columns: auto 1fr auto; } .neighbors .tags { grid-column: 2 / -1; grid-row: 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sway, .iso-plot.ripe .sway, .pest, .weed path, .dry path, .cloud, .sun-rays, .stars circle, .window-lit, .canopy, .chicken-walk, .chicken, .lizard-run, .bird-glide, .bird-flap,
-  .sparkles path, .select-ring, .shake, .confetti i, .windmill, .duck, .goat, .flower, .ripple { animation: none; }
+  .sparkles path, .select-ring, .shake, .confetti i, .windmill, .duck, .goat, .flower, .ripple, .hud-day, .gift.ready .gift-box, .tour { animation: none; }
   .smoke { display: none; }
   .lizard-run, .bird-glide { display: none; }
   .fx-fall ellipse, .fx-can, .fx-drops path, .fx-scatter path, .fx-up, .fx-burst circle { animation: none; opacity: 0; }

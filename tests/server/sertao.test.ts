@@ -204,4 +204,22 @@ describe('Sertão Fértil no servidor', () => {
       await expect(routes()(req('POST', '/api/sertao/vizinhos/bia/beliscar', { plot: 0 }))).rejects.toMatchObject({ status: 400 });
     });
   });
+
+  it('gotas de chuva: entram com chave única e não mexem nas fichas nem em tostões', () => {
+    farms.mine('ana');
+    const chips = ledger.balance('ana');
+    const a = farms.grantDrops('ana', 'pg-1', 5, 'teste');
+    expect(a.drops).toBe(5);
+    expect(farms.grantDrops('ana', 'pg-1', 5, 'teste').drops).toBe(5);
+    expect(a.coins).toBe(START_COINS);
+    expect(ledger.balance('ana')).toBe(chips);
+    expect(() => farms.grantDrops('ana', 'pg-2', -3, 'teste')).toThrow('inválida');
+    // Não há ação para vender itens, trocar gotas ou passar gotas a outra conta.
+    expect(() => parseAction({ type: 'sell', crop: 'adubo', amount: 1 })).toThrow('desconhecida');
+    expect(() => parseAction({ type: 'sellDrops', amount: 1 })).toThrow('desconhecida');
+    expect(() => parseAction({ type: 'giveDrops', to: 'bia', amount: 1 })).toThrow('desconhecida');
+    expect(() => farms.exchange('ana', 'toChips' as never, 'gotas' as never)).toThrow();
+    expect(parseAction({ type: 'buyItem', item: 'adubo', pay: 'drops' })).toEqual({ type: 'buyItem', item: 'adubo', pay: 'drops' });
+    expect(() => parseAction({ type: 'buyItem', item: 'adubo', pay: 'fichas' })).toThrow('desconhecida');
+  });
 });

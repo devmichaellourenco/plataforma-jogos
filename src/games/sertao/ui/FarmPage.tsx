@@ -8,11 +8,13 @@ import { PlayerAvatar } from '../../../platform/ui/Avatar';
 import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
-import { CROP, CROPS, HOUSES, IMPROVEMENTS, PERKS, PROBLEMS, growTime, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, HOUSES, IMPROVEMENTS, ITEMS, PERKS, PROBLEMS, growTime, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
+import { Daily, DropIcon } from './Daily';
 import { Exchange } from './Exchange';
+import { Tour, tourSeen } from './Tour';
 import { House, lushOf } from './Homestead';
 import { Scene, type Effect, type EffectKind } from './Scene';
 import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
@@ -142,6 +144,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
   const [effects, setEffects] = useState<Effect[]>([]);
   const [flyers, setFlyers] = useState<Flyer[]>([]);
   const [levelUp, setLevelUp] = useState<number | null>(null);
+  const [tour, setTour] = useState(() => !tourSeen());
   /** Festa de compra: casa nova ou melhoria. */
   const [bought, setBought] = useState<{ title: string; about: string; house?: number } | null>(null);
   const [hover, setHover] = useState<{ plot: number; x: number; y: number } | null>(null);
@@ -227,7 +230,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
   const showScene = () => svgRef.current?.closest('.scene-wrap')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
 
   /** Envia uma ação, uma de cada vez, e mostra o resultado com efeito e som. */
-  function run(action: FarmAction, plot: number | null) {
+  function run(action: FarmAction, plot: number | null, from: DOMRect | null = null) {
     queue.current = queue.current.then(async () => {
       const before = viewRef.current;
       if (!before) return;
@@ -257,6 +260,30 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
           case 'buyPlot':
             effect(after.plots.length - 1, 'buy', 'Canteiro novo!');
             sfx('buy');
+            break;
+          case 'deliver':
+            fly(from, coinsRef.current, 6);
+            sfx('coin');
+            setTimeout(() => sfx('level'), 200);
+            say(`Pedido entregue: +${after.coins - before.coins} tostões e +${after.xp - before.xp} XP.`);
+            break;
+          case 'gift':
+            fly(from, coinsRef.current, 6);
+            sfx('level');
+            say(`Presente do ${after.streak}º dia: +${after.coins - before.coins} tostões${after.drops > before.drops ? ', 1 gota de chuva e 1 adubo' : ''}.`);
+            break;
+          case 'buyItem':
+            sfx('buy');
+            say(`Comprou ${ITEMS[action.item].name.toLowerCase()}. ${action.item === 'adubo' ? 'Use com a ferramenta Adubo.' : 'Toque em Chamar quando quiser.'}`);
+            break;
+          case 'useItem':
+            if (action.item === 'adubo' && plot !== null) {
+              effect(plot, 'water', 'Adubo: −50%');
+              sfx('plant');
+            } else {
+              sfx('help');
+              say('O ajudante chegou: cuida do mato, da lagarta e da terra seca por 24 horas.');
+            }
             break;
           case 'buyHouse': {
             const h = HOUSES[after.house]!;
@@ -540,6 +567,12 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
               )}
               <div className="hud-right">
                 <span className="hud-coins" ref={coinsRef} title="Tostões"><CoinIcon size={22} /> <b data-testid="coins">{coins.toLocaleString('pt-BR')}</b></span>
+                {!visit && view.drops > 0 && <span className="hud-coins" title="Gotas de chuva"><DropIcon size={20} /> <b>{view.drops}</b></span>}
+                {!visit && (view.giftReady || view.orders.some((o) => !o.done && o.items.every((x) => (view.barn[x.crop] ?? 0) >= x.amount))) && (
+                  <button type="button" className="hud-day" title="Presente e pedidos do dia" onClick={() => document.getElementById('dia')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' })}>
+                    {view.giftReady ? 'Presente!' : 'Pedido pronto'}
+                  </button>
+                )}
                 <button type="button" className="hud-barn" ref={barnRef} title="Celeiro" onClick={() => document.getElementById('celeiro')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' })}>
                   <BarnIcon /> <b>{barnCount}</b>
                 </button>
@@ -572,6 +605,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
                   <button key={t.id} type="button" aria-pressed={tool === t.id} title={t.hint}
                     onClick={() => { sfx('tool'); setTool(t.id); setSelected(null); setSeedFor(null); }}>
                     {t.id === 'semente' && seed ? <CropIcon crop={seed} size={34} /> : <img src={toolImage(t.id)} alt="" width="34" height="34" />}
+                    {t.id === 'adubo' && <em className="tool-count">{view.items.adubo ?? 0}</em>}
                     <span>{t.id === 'semente' && seed ? CROP[seed].name : t.name}</span>
                   </button>
                 ))}
@@ -580,6 +614,13 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
                   if (!v) return;
                   v.plots.forEach((p, i) => { if (ripeNow(p, Date.now() + offset)) run({ type: 'harvest', plot: i }, i); });
                 }}>Colher tudo</button>
+                {view.plots.some((p) => p.crop && !ripeNow(p, now) && p.problems.length > 0) && (
+                  <button type="button" className="care-all" onClick={() => {
+                    const v = viewRef.current;
+                    if (!v) return;
+                    v.plots.forEach((p, i) => { if (p.crop && !ripeNow(p, Date.now() + offset)) p.problems.forEach((problem) => run({ type: 'tend', plot: i, problem }, i)); });
+                  }}>Cuidar de tudo</button>
+                )}
                 {view.orchardReady && (
                   <button type="button" className="orchard" onClick={(e) => orchard(e.currentTarget)}>
                     <CropIcon crop={PERKS.pomarCrop} size={26} /> Colher o pomar
@@ -589,14 +630,24 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
               <p className="tool-hint">{seedFor !== null ? 'Escolha a semente para este canteiro.' : TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
 
               {(view.house > 0 || view.improvements.length > 0) && (
+                <details className="perks" open={!narrow}>
+                <summary>Ajudas da sua fazenda ({(view.house > 0 ? 1 : 0) + view.improvements.length})</summary>
                 <ul className="perk-chips" aria-label="Ajudas da sua fazenda">
                   {view.house > 0 && <li title={housePerk(view.house)}>{HOUSES[view.house]!.name}: +{Math.round(HOUSES[view.house]!.xpBonus * 100)}% XP, +{HOUSES[view.house]!.extraHelps} ajudas</li>}
                   {IMPROVEMENTS.filter((x) => view.improvements.includes(x.id)).map((x) => <li key={x.id} title={x.perk}><ImprovementIcon id={x.id} size={20} /> {x.perk}</li>)}
                 </ul>
+                </details>
               )}
 
               {showSeeds && (
                 <section className="seeds" aria-label="Sementes">
+                  {seed && seedFor === null && view.plots.some((p) => !p.crop) && (
+                    <button type="button" className="primary plant-all" onClick={() => {
+                      const v = viewRef.current;
+                      if (!v) return;
+                      v.plots.forEach((p, i) => { if (!p.crop) run({ type: 'plant', plot: i, crop: seed }, i); });
+                    }}>Plantar {CROP[seed].name.toLowerCase()} em todos os vazios ({view.plots.filter((p) => !p.crop).length})</button>
+                  )}
                   <div className="seed-list" role="radiogroup" aria-label="Semente para plantar">
                     {CROPS.map((c) => {
                       const locked = view.level < c.level;
@@ -629,6 +680,8 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
                   )}
                 </section>
               )}
+
+              <Daily view={view} now={now} onAct={(action, el) => run(action, null, el.getBoundingClientRect())} />
 
               <section className="barn" id="celeiro" aria-label="Celeiro">
                 <h2>Celeiro</h2>
@@ -695,6 +748,8 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
           </div>
         </div>
       )}
+
+      {tour && !visit && tab === 'roca' && <Tour onDone={() => setTour(false)} />}
 
       {levelUp !== null && (
         <div className="level-up" role="status" onClick={() => setLevelUp(null)}>

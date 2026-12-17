@@ -410,6 +410,12 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
           return (
             <g key={i} transform={`translate(${x} ${y})`}>
               {!ripe && <Pill text={timeLeft(plot.readyAt - now)} y={TILE_H / 2 + 2} k={k} />}
+              {!ripe && !compact && (
+                <g transform={`translate(0 ${TILE_H / 2 + 17})`} className="grow-bar">
+                  <rect x="-26" y="0" width="52" height="7" rx="3.5" fill="#fff6e0" stroke={OUT} strokeWidth="1.5" />
+                  <rect x="-24.5" y="1.5" width={Math.max(0, Math.min(1, (now - plot.plantedAt) / (plot.readyAt - plot.plantedAt))) * 49} height="4" rx="2" fill="#5c9e40" />
+                </g>
+              )}
               {visiting && ripe && plot.canPinch && <Pill text="Beliscar" y={-96} tone="green" k={k} />}
               {visiting && !ripe && plot.problems.length > 0 && <Pill text="Ajudar" y={-96} tone="yellow" k={k} />}
               {!visiting && ripe && <Pill text="Colher" y={-96} tone="green" k={k} />}

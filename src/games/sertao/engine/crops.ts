@@ -157,3 +157,38 @@ export const PERKS = {
 };
 
 export const isImprovement = (id: unknown): id is ImprovementId => typeof id === 'string' && IMPROVEMENTS.some((x) => x.id === id);
+
+/**
+ * Pedidos do dia, presente diário e itens que aceleram. Tudo se consegue com tostões (e tempo);
+ * as gotas de chuva só encurtam o caminho. Para ajustar a economia, mude só aqui.
+ */
+export const DAILY = {
+  /** Pedidos por dia, e quanto pagam a mais que o celeiro (em tostões e em XP). */
+  orders: 3,
+  orderCoins: 1.4,
+  orderXp: 1.5,
+  /** Presente do dia: tostões = giftCoins × nível × dias seguidos (até giftMaxStreak). */
+  giftCoins: 8,
+  giftMaxStreak: 7,
+  /** A cada 7 dias seguidos, o presente traz 1 gota de chuva e 1 adubo. */
+  giftDropsEvery: 7,
+};
+
+export type ItemId = 'adubo' | 'ajudante';
+
+/**
+ * Itens. `coins` é o preço em tostões (cresce com o nível) e `perDay` o limite por dia pagando com tostões.
+ * Com gotas não há limite por dia. Nenhum item se vende: só se usa.
+ */
+export const ITEMS: Readonly<Record<ItemId, { name: string; about: string; coins: (level: number) => number; perDay: number; drops: number }>> = {
+  adubo: { name: 'Adubo', about: 'Corta pela metade o tempo que falta para um canteiro.', coins: (level) => 20 + 10 * level, perDay: 5, drops: 1 },
+  ajudante: { name: 'Ajudante por um dia', about: 'Cuida sozinho do mato, da lagarta e da terra seca por 24 horas.', coins: (level) => 150 * level, perDay: 1, drops: 3 },
+};
+
+export const isItem = (id: unknown): id is ItemId => typeof id === 'string' && Object.hasOwn(ITEMS, id);
+
+/**
+ * Gotas de chuva: a moeda que, no futuro, poderá ser comprada com dinheiro (a venda ainda não existe).
+ * Só valem na roça: não viram tostões nem fichas, não entram no câmbio, não passam para outra conta.
+ */
+export const DROPS = { name: 'gotas de chuva', short: 'gotas' };

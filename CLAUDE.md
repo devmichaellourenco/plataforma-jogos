@@ -14,6 +14,7 @@ Responda e escreva a interface em **português do Brasil**. Nomes no código em 
 
 ## Regras de ouro
 1. **Fichas são virtuais.** Não se compram, não se vendem, não viram dinheiro nem prêmio. Não traga de volta loja, saque, CPF ou moeda valendo. Sem caça-níquel, sorteio dos bichos ou crash.
+   - Fichas e tostões continuam sem compra. A única moeda que poderá ser comprada com dinheiro é a **gota de chuva** do Sertão Fértil, e só vale na roça: não vira ficha nem tostão, não entra no câmbio, não passa para outra conta, e nada comprado com ela se vende. Tudo o que ela dá também se consegue sem ela, com mais tempo. A venda só liga quando o Michael decidir (advogado e meio de pagamento); até lá, nenhuma tela de compra nem preço em reais.
 2. **O servidor é a verdade.** Baralho, regras, relógio e saldo ficam nele. Cada jogador recebe só a própria `view`.
 3. **Motor puro.** `src/games/*/engine` não usa React, `Math.random`, `Date.now` nem rede. Sorteio só por `games/common/rng.ts`. O ESLint barra.
 4. **Plataforma não conhece jogo.** `src/platform` nunca importa `src/games`. O que dois jogos dividem (rostos, cartas, sorteio) fica em `src/games/common`.
