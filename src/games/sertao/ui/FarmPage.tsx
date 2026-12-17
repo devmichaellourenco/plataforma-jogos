@@ -153,6 +153,9 @@ function Intro({ onLogin }: { onLogin: () => void }) {
 
 type Toast = { text: string; bad?: boolean; id: number };
 type Flyer = { id: number; x: number; y: number; dx: number; dy: number; crop?: CropId; delay: number };
+/** Um "+N" que sobe do contador de tostões ou do celeiro quando algo chega lá. */
+type Pop = { id: number; x: number; y: number; text: string };
+const stock = (v: FarmView) => Object.values(v.barn).reduce((a, n) => a + (n ?? 0), 0) + Object.values(v.products).reduce((a, n) => a + (n ?? 0), 0);
 
 let ids = 0;
 const nextId = () => ++ids;
@@ -184,6 +187,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const [toast, setToast] = useState<Toast | null>(null);
   const [effects, setEffects] = useState<Effect[]>([]);
   const [flyers, setFlyers] = useState<Flyer[]>([]);
+  const [pops, setPops] = useState<Pop[]>([]);
   const [levelUp, setLevelUp] = useState<number | null>(null);
   const [tour, setTour] = useState(() => !tourSeen());
   const [gemShop, setGemShop] = useState(false);
@@ -242,11 +246,37 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     return () => setMusic(false);
   }, [music, muted]);
 
+  /** Mostra "+N" saindo de um botão, depois que as moedas ou a colheita chegam voando até ele. */
+  // Ganhos seguidos (Colher tudo) somam num "+N" só.
+  const popSum = useRef(new Map<HTMLElement, { sum: number; timer: ReturnType<typeof setTimeout> }>());
+  const pop = useCallback((el: HTMLElement | null, n: number) => {
+    if (!el) return;
+    const pending = popSum.current.get(el);
+    if (pending) clearTimeout(pending.timer);
+    const sum = (pending?.sum ?? 0) + n;
+    const timer = setTimeout(() => {
+      popSum.current.delete(el);
+      const r = el.getBoundingClientRect();
+      if (r.width === 0) return;
+      const item = { id: nextId(), x: r.left + r.width / 2, y: r.top + r.height, text: `+${sum.toLocaleString('pt-BR')}` };
+      setPops((list) => [...list, item]);
+      setTimeout(() => setPops((list) => list.filter((x) => x !== item)), 1400);
+    }, reducedMotion() ? 200 : 650);
+    popSum.current.set(el, { sum, timer });
+  }, []);
+
   const show = useCallback((v: FarmView) => {
     setOffset(v.now - Date.now());
+    const old = viewRef.current;
+    if (old) {
+      const coins = v.coins - old.coins;
+      if (coins > 0) pop(coinsRef.current, coins);
+      const got = stock(v) - stock(old);
+      if (got > 0) pop(barnRef.current, got);
+    }
     viewRef.current = v;
     setView(v);
-  }, []);
+  }, [pop]);
   const refresh = useCallback(() => farmApi.mine().then(show, (err: Error) => say(err.message, true)), [say, show]);
 
   useEffect(() => {
@@ -991,6 +1021,9 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
         </div>
       )}
 
+      <div className="pops" aria-hidden="true">
+        {pops.map((x) => <span key={x.id} className="pop" style={{ left: x.x, top: x.y }}>{x.text}</span>)}
+      </div>
       <div className="flyers" aria-hidden="true">
         {flyers.map((f) => (
           <span key={f.id} className="flyer" style={{ left: f.x, top: f.y, '--dx': `${f.dx}px`, '--dy': `${f.dy}px`, animationDelay: `${f.delay}ms` } as CSSProperties}>

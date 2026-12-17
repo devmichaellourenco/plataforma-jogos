@@ -410,3 +410,10 @@
 .lamp-glow { animation: sertao-lamp 3s ease-in-out infinite; }
 @keyframes sertao-lamp { 50% { opacity: .75; } }
 @media (prefers-reduced-motion: reduce) { .lamp-glow { animation: none; } }
+
+/* "+N" que sobe do contador de tostões e do celeiro. */
+.pops { position: fixed; inset: 0; pointer-events: none; z-index: 41; }
+.pop { position: fixed; translate: -50% 0; font: 400 20px/1 var(--display); color: #fff; background: var(--leaf); border: 3px solid var(--line); border-radius: 999px; padding: 3px 10px; box-shadow: 0 3px 0 var(--line); white-space: nowrap; animation: sertao-pop 1.4s ease-out both; }
+@keyframes sertao-pop { 0% { opacity: 0; transform: translateY(-6px) scale(.6); } 15% { opacity: 1; transform: translateY(4px) scale(1.1); } 30% { transform: translateY(6px) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(26px); } }
+@media (prefers-reduced-motion: reduce) { .pop { animation: sertao-pop-still 1.4s step-end both; } }
+@keyframes sertao-pop-still { 100% { opacity: 0; } }
