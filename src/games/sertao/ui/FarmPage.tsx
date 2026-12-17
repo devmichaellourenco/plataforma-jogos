@@ -24,7 +24,7 @@ import { Tour, tourSeen } from './Tour';
 import { FarmNotice } from './Notice';
 import { House, lushOf } from './Homestead';
 import { Slider } from './Slider';
-import { clampCamera, COMPACT_BOX, homeCamera, MAX_ZOOM, unitsPerPixel, viewBoxOf, WIDE_BOX, zoomAt, type Camera } from './camera';
+import { clampCamera, COMPACT_BOX, COMPACT_CONTENT, fitBox, homeCamera, MAX_ZOOM, unitsPerPixel, viewBoxOf, WIDE_BOX, zoomAt, type Box, type Camera } from './camera';
 import { Scene, type Effect, type EffectKind } from './Scene';
 import type { Station, StationId } from './Stations';
 import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
@@ -204,6 +204,28 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const coinsRef = useRef<HTMLButtonElement>(null);
   const [fullscreen, toggleFullscreen] = useFullscreen();
   const [cam, setCam] = useState<Camera>(() => homeCamera(matchMedia(NARROW).matches ? COMPACT_BOX : WIDE_BOX));
+  // Celular: a base da câmera segue o formato da cena, para a roça ocupar a faixa entre os botões
+  // de painel e a barra de ferramentas (com folga para Colher e Cuidar).
+  const [fit, setFit] = useState<Box | null>(null);
+  const hasView = view !== null;
+  const camBoxRef = useRef<Box>(WIDE_BOX);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const measure = () => {
+      if (!matchMedia(NARROW).matches) return;
+      const r = svg.getBoundingClientRect();
+      const rail = document.querySelector('.farm-rail')?.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      const top = Math.max(0, (rail ? rail.bottom - r.top : 0) + 6);
+      const next = fitBox(COMPACT_CONTENT, r.width, r.height, top, 62);
+      setFit((old) => (old && old.every((v, i) => Math.abs(v - next[i]!) < 0.5) ? old : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(svg);
+    return () => ro.disconnect();
+  }, [narrow, hasView]);
   // Computador: Ctrl + roda do mouse aproxima no ponto do mouse (sem Ctrl, a roda não mexe na cena).
   useEffect(() => {
     const svg = svgRef.current;
@@ -211,7 +233,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      const box = matchMedia(NARROW).matches ? COMPACT_BOX : WIDE_BOX;
+      const box = camBoxRef.current;
       const rect = svg.getBoundingClientRect();
       setCam((c) => zoomAt(clampCamera(c, box), box, rect, e.clientX, e.clientY, c.zoom * Math.exp(-e.deltaY / 300)));
     };
@@ -569,7 +591,8 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   };
 
   // Câmera: dois dedos aproximam; um dedo (ou o mouse) fora dos canteiros arrasta a cena quando ela está de perto.
-  const camBox = narrow ? COMPACT_BOX : WIDE_BOX;
+  const camBox: Box = narrow ? (fit ?? COMPACT_BOX) : WIDE_BOX;
+  useEffect(() => { camBoxRef.current = camBox; });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ kind: 'pan'; x: number; y: number; cam: Camera } | { kind: 'pinch'; dist: number; cam: Camera } | null>(null);
   const svgRect = () => svgRef.current?.getBoundingClientRect() ?? null;

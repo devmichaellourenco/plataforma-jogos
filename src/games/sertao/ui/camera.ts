@@ -16,6 +16,26 @@ export const WIDE_BOX: Box = [0, 30, 1000, 570];
 export const COMPACT_BOX: Box = [80, 110, 800, 490];
 export const MAX_ZOOM = 2.5;
 
+/**
+ * Celular: o que precisa caber inteiro ao abrir (casa, canteiros, galinheiro, curral e casa de farinha,
+ * já nos lugares do celular), em unidades da cena.
+ */
+export const COMPACT_CONTENT: Box = [88, 70, 728, 680];
+
+/**
+ * Retângulo de base do celular, no formato da tela: o conteúdo fica o maior possível na faixa livre
+ * entre `top` e `bottom` pixels (da borda de cima e de baixo da cena), centrado nela.
+ */
+export function fitBox(content: Box, width: number, height: number, top: number, bottom: number): Box {
+  const free = Math.max(1, height - top - bottom);
+  const scale = Math.min(width / content[2], free / content[3]);
+  const w = width / scale;
+  const h = height / scale;
+  const cx = content[0] + content[2] / 2;
+  const cy = content[1] + content[3] / 2;
+  return [cx - w / 2, cy - (top + free / 2) / scale, w, h];
+}
+
 export const homeCamera = (box: Box): Camera => ({ zoom: 1, x: box[0] + box[2] / 2, y: box[1] + box[3] / 2 });
 
 /** Mantém o zoom entre 1 e o máximo e a vista dentro da cena. */
