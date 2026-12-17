@@ -5,7 +5,7 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  CROP, EXCHANGE, HOUSES, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  CROP, EXCHANGE, HOUSES, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
   type CropId, type ImprovementId, type ProblemKind,
 } from './crops';
 
@@ -26,6 +26,8 @@ export interface Planting {
   pinchedBy: string[];
   /** Unidades que os vizinhos já levaram. */
   pinched: number;
+  /** Unidades a mais na colheita, das melhorias que a roça tinha ao plantar (curral). Plantios antigos não têm. */
+  extra?: number;
 }
 
 export interface FarmState {
@@ -50,6 +52,8 @@ export interface FarmState {
   house?: number;
   /** Melhorias da terra já compradas. */
   improvements?: ImprovementId[];
+  /** Dia (Brasília) em que o pomar foi colhido por último. */
+  orchardDay?: number;
 }
 
 export type FarmAction =
@@ -62,7 +66,8 @@ export type FarmAction =
   | { type: 'sellAll' }
   | { type: 'buyPlot' }
   | { type: 'buyHouse' }
-  | { type: 'buyImprovement'; id: ImprovementId };
+  | { type: 'buyImprovement'; id: ImprovementId }
+  | { type: 'orchard' };
 
 /** Pedido recusado, com o motivo para mostrar na tela. */
 export class FarmError extends Error {
@@ -103,8 +108,33 @@ export const openProblems = (p: Planting, now: number) => p.problems.filter((x) 
 /** O que o canteiro dá antes das beliscadas: a colheita cheia, menos os problemas que ficaram sem cuidado até amadurecer. */
 function grownAmount(p: Planting): number {
   const lost = openProblems(p, p.readyAt).length * PROBLEM_LOSS;
-  return Math.max(1, Math.round(CROP[p.crop].yield * (1 - lost)));
+  return Math.max(1, Math.round((CROP[p.crop].yield + (p.extra ?? 0)) * (1 - lost)));
 }
+
+// Ajudas das casas e melhorias. Funções puras: a tela usa as mesmas para mostrar os números.
+
+const owns = (improvements: readonly ImprovementId[] | undefined, id: ImprovementId) => (improvements ?? []).includes(id);
+
+/** Tempo de crescimento com o cata-vento. */
+export const growTime = (improvements: readonly ImprovementId[] | undefined, crop: CropId) =>
+  Math.round(CROP[crop].growMs * (owns(improvements, 'catavento') ? 1 - PERKS.cataventoGrowth : 1));
+
+/** Unidades a mais por canteiro, com o curral. */
+export const extraYield = (improvements: readonly ImprovementId[] | undefined, crop: CropId) =>
+  owns(improvements, 'curral') ? Math.ceil(CROP[crop].yield * PERKS.curralYield) : 0;
+
+/** Preço de venda de uma unidade, com a casa de farinha. */
+export const salePrice = (improvements: readonly ImprovementId[] | undefined, crop: CropId) =>
+  crop === 'mandioca' && owns(improvements, 'farinha') ? Math.round(CROP[crop].price * (1 + PERKS.farinhaMandioca)) : CROP[crop].price;
+
+/** XP de um cuidado, com o jardim. */
+export const tendXp = (improvements: readonly ImprovementId[] | undefined) => 1 + (owns(improvements, 'jardim') ? PERKS.jardimTendXp : 0);
+
+/** XP da colheita, com o bônus da casa. */
+export const harvestXp = (house: number | undefined, crop: CropId) => Math.round(CROP[crop].xp * (1 + (HOUSES[house ?? 0]?.xpBonus ?? 0)));
+
+/** Ajudas que rendem por dia, com a casa. */
+export const helpLimit = (house: number | undefined) => NEIGHBORS.helpsPerDay + (HOUSES[house ?? 0]?.extraHelps ?? 0);
 
 /** Tudo o que os vizinhos podem levar deste canteiro: o dono fica com pelo menos 70%. */
 export const pinchCap = (p: Planting) => Math.floor(grownAmount(p) * NEIGHBORS.pinchShare);
@@ -113,7 +143,7 @@ export const pinchCap = (p: Planting) => Math.floor(grownAmount(p) * NEIGHBORS.p
 export const harvestAmount = (p: Planting) => grownAmount(p) - p.pinched;
 
 /** Sorteia os problemas de uma planta: nenhum (metade das vezes), um ou dois, sempre diferentes, entre 15% e 85% do crescimento. */
-function rollProblems(rng: number, plantedAt: number, growMs: number): [Problem[], number] {
+function rollProblems(rng: number, plantedAt: number, growMs: number, improvements?: readonly ImprovementId[]): [Problem[], number] {
   let r: number;
   [r, rng] = nextRandom(rng);
   const count = r < 0.5 ? 0 : r < 0.85 ? 1 : 2;
@@ -126,7 +156,17 @@ function rollProblems(rng: number, plantedAt: number, growMs: number): [Problem[
     problems.push({ kind, at: plantedAt + Math.round(growMs * (0.15 + 0.7 * r)), fixed: false });
   }
   problems.sort((a, b) => a.at - b.at);
-  return [problems, rng];
+  // Açude acaba com a terra seca; a cisterna tira metade das vezes (um sorteio a mais só para quem tem).
+  const kept: Problem[] = [];
+  for (const x of problems) {
+    if (x.kind === 'seca' && owns(improvements, 'acude')) continue;
+    if (x.kind === 'seca' && owns(improvements, 'cisterna')) {
+      [r, rng] = nextRandom(rng);
+      if (r < PERKS.cisternaSkipDry) continue;
+    }
+    kept.push(x);
+  }
+  return [kept, rng];
 }
 
 /** Próxima casa à venda, ou null se já é a sede da fazenda. */
@@ -146,7 +186,7 @@ function sellCrop(farm: FarmState, crop: CropId, amount: number): FarmState {
   const barn = { ...farm.barn };
   if (have === amount) delete barn[crop];
   else barn[crop] = have - amount;
-  return { ...farm, barn, coins: farm.coins + amount * CROP[crop].price };
+  return { ...farm, barn, coins: farm.coins + amount * salePrice(farm.improvements, crop) };
 }
 
 function harvestPlot(farm: FarmState, plot: number, now: number): FarmState {
@@ -154,7 +194,7 @@ function harvestPlot(farm: FarmState, plot: number, now: number): FarmState {
   if (!isReady(p, now)) throw new FarmError('Ainda não está no ponto.');
   const amount = harvestAmount(p);
   const next = withPlot(farm, plot, null);
-  return { ...next, xp: farm.xp + CROP[p.crop].xp, barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount } };
+  return { ...next, xp: farm.xp + harvestXp(farm.house, p.crop), barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount } };
 }
 
 /** O dono mexe na própria roça. */
@@ -168,13 +208,15 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       if (farm.plots[action.plot]) throw new FarmError('O canteiro já está plantado.');
       if (levelOf(farm.xp) < crop.level) throw new FarmError(`${crop.name} só a partir do nível ${crop.level}.`);
       if (farm.coins < crop.seed) throw new FarmError('Faltam tostões para a semente.');
-      const [problems, rng] = rollProblems(farm.rng, now, crop.growMs);
-      const p: Planting = { crop: crop.id, plantedAt: now, readyAt: now + crop.growMs, problems, pinchedBy: [], pinched: 0 };
+      const growMs = growTime(farm.improvements, crop.id);
+      const [problems, rng] = rollProblems(farm.rng, now, growMs, farm.improvements);
+      const extra = extraYield(farm.improvements, crop.id);
+      const p: Planting = { crop: crop.id, plantedAt: now, readyAt: now + growMs, problems, pinchedBy: [], pinched: 0, ...(extra && { extra }) };
       return { ...withPlot(farm, action.plot, p), coins: farm.coins - crop.seed, rng };
     }
     case 'tend': {
       const p = tendable(farm, action.plot, action.problem, now);
-      return { ...withPlot(farm, action.plot, fix(p, action.problem)), xp: farm.xp + 1 };
+      return { ...withPlot(farm, action.plot, fix(p, action.problem)), xp: farm.xp + tendXp(farm.improvements) };
     }
     case 'harvest':
       return harvestPlot(farm, action.plot, now);
@@ -210,6 +252,12 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       if (farm.coins < offer.price) throw new FarmError(`Faltam tostões: ${offer.name.toLowerCase()} custa ${offer.price}.`);
       return { ...farm, coins: farm.coins - offer.price, house: (farm.house ?? 0) + 1 };
     }
+    case 'orchard': {
+      if (!owns(farm.improvements, 'pomar')) throw new FarmError('Você ainda não tem pomar.');
+      if (farm.orchardDay === farm.day) throw new FarmError('O pomar já foi colhido hoje. Volte amanhã.');
+      const c = PERKS.pomarCrop;
+      return { ...farm, orchardDay: farm.day, barn: { ...farm.barn, [c]: (farm.barn[c] ?? 0) + PERKS.pomarAmount } };
+    }
     case 'buyImprovement': {
       const item = IMPROVEMENTS.find((x) => x.id === action.id);
       if (!item) throw new FarmError('Melhoria desconhecida.');
@@ -240,7 +288,7 @@ const fix = (p: Planting, kind: ProblemKind): Planting => ({ ...p, problems: p.p
 export function helpNeighbor(owner: FarmState, helper: FarmState, plot: number, kind: ProblemKind, now: number): { owner: FarmState; helper: FarmState; rewarded: boolean } {
   const p = tendable(owner, plot, kind, now);
   const h = today(helper, now);
-  const rewarded = h.helpsToday < NEIGHBORS.helpsPerDay;
+  const rewarded = h.helpsToday < helpLimit(h.house);
   return {
     owner: withPlot(owner, plot, fix(p, kind)),
     helper: rewarded ? { ...h, helpsToday: h.helpsToday + 1, xp: h.xp + NEIGHBORS.helpXp, coins: h.coins + NEIGHBORS.helpCoins } : h,
@@ -335,6 +383,8 @@ export interface FarmView {
   /** Casa atual (índice em HOUSES) e melhorias compradas. */
   house: number;
   improvements: ImprovementId[];
+  /** Tem pomar e ainda não colheu hoje. */
+  orchardReady: boolean;
   helpsLeft: number;
   pinchesLeft: number;
   /** Câmbio: quanto ainda sai hoje, em tostões e em fichas. */
@@ -367,7 +417,7 @@ export function farmView(state: FarmState, now: number): FarmView {
     now, coins: farm.coins, xp: farm.xp, level, levelFrom: xpForLevel(level), levelTo: xpForLevel(level + 1),
     plots: farm.plots.map((p) => plotView(p, now)), barn: farm.barn, nextPlot: nextPlot(farm),
     house: farm.house ?? 0, improvements: farm.improvements ?? [],
-    helpsLeft: Math.max(0, NEIGHBORS.helpsPerDay - farm.helpsToday), pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
+    helpsLeft: Math.max(0, helpLimit(farm.house) - farm.helpsToday), orchardReady: owns(farm.improvements, 'pomar') && farm.orchardDay !== farm.day, pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
     exchangeLeft: exchangeLeft(farm, now),
   };
 }

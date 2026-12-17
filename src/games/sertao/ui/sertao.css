@@ -150,6 +150,10 @@
 .improvements li > span { display: grid; } .improvements small { font-size: 13px; }
 .improvements li button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 10px; white-space: nowrap; }
 .improvements li.owned { background: #e3f0cf; } .owned-tag { font: 800 13px Figtree; background: var(--leaf); color: #fff; border-radius: 8px; padding: 2px 8px; }
+.house-row .perk, .improvements .perk { color: #2f6b22; font-weight: 700; } .house-row .perk.next { color: var(--ink); font-weight: 600; font-size: 14px; }
+.perk-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.perk-chips li { display: inline-flex; align-items: center; gap: 4px; background: #e3f0cf; color: #24521a; border: 2px solid var(--line); border-radius: 999px; padding: 2px 10px 2px 6px; font: 700 13px Figtree; }
+.toolbar .orchard { display: inline-flex; align-items: center; gap: 6px; background: var(--leaf); color: #fff; }
 .windmill { transform-box: fill-box; transform-origin: center; animation: sertao-spin 6s linear infinite; }
 .duck { transform-box: fill-box; transform-origin: center; animation: sertao-bob 2.4s ease-in-out infinite; }
 @keyframes sertao-bob { 50% { transform: translate(6px, 2px) rotate(-4deg); } }
@@ -182,6 +186,7 @@
   .hud-me, .hud-right { box-shadow: none; border-width: 2px; }
   .hud-me { flex: 1 1 auto; } .hud-right { flex: none; }
   .toolbar button { min-width: 66px; padding: 4px 6px; }
+  .perk-chips li { font-size: 12px; padding: 1px 8px 1px 4px; }
   .hud-me b { font-size: 16px; }
   .neighbors li button { grid-template-columns: auto 1fr auto; } .neighbors .tags { grid-column: 2 / -1; grid-row: 2; }
 }

@@ -86,6 +86,7 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
     case 'sellAll':
     case 'buyPlot':
     case 'buyHouse':
+    case 'orchard':
       return { type: body.type };
   }
   throw new FarmError('Ação desconhecida.');
