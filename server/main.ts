@@ -131,7 +131,10 @@ const privacy = new PrivacyService({
 /** Sertão Fértil: a roça de cada conta, com moeda própria (tostões), separada das fichas. */
 const farms = new FarmService({
   store, now, chips: ledger, randomSeed: () => randomBytes(12).toString('base64url'),
-  nickname: (accountId) => store.findAccount(accountId)?.nickname ?? null,
+  profile: (accountId) => {
+    const account = store.findAccount(accountId);
+    return account && { nickname: account.nickname, avatar: account.avatar };
+  },
 });
 
 const api = createApi({

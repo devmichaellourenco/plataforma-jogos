@@ -1,0 +1,440 @@
+/**
+ * A roça desenhada como cena: canteiros em perspectiva isométrica sobre um tabuleiro de terra,
+ * céu que muda com a hora de Brasília, casa de taipa, cerca, mandacaru, umbuzeiro e os bichos do terreiro.
+ * Só desenha: quem diz o que tem em cada canteiro é a visão que veio do servidor.
+ */
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
+import { CROP, MAX_PLOTS, PROBLEMS, stageAt, type PlotView } from '../engine';
+import { CoinIcon, Growing, ProblemArt, Ripe } from './art';
+
+const OUT = '#3a120d';
+export const TILE_W = 136;
+export const TILE_H = 68;
+const COLS = 6;
+const OX = 398;
+const OY = 282;
+
+/** Centro de um canteiro na cena. */
+export function plotCenter(i: number): { x: number; y: number } {
+  const col = i % COLS;
+  const row = Math.floor(i / COLS);
+  return { x: OX + ((col - row) * TILE_W) / 2, y: OY + ((col + row) * TILE_H) / 2 };
+}
+
+const diamond = (w: number, h: number, dy = 0) => `0,${-h / 2 + dy} ${w / 2},${dy} 0,${h / 2 + dy} ${-w / 2},${dy}`;
+
+/** Hora de Brasília (0 a 24, com fração). */
+export const hourOf = (now: number) => (((now / 3_600_000 - 3) % 24) + 24) % 24;
+
+type Phase = 'noite' | 'manha' | 'dia' | 'tarde';
+export function phaseOf(hour: number): Phase {
+  if (hour < 5 || hour >= 19) return 'noite';
+  if (hour < 8) return 'manha';
+  if (hour < 16) return 'dia';
+  return 'tarde';
+}
+
+const SKY: Record<Phase, [string, string]> = {
+  noite: ['#0c1a3c', '#2c3f74'],
+  manha: ['#7da4df', '#ffc79a'],
+  dia: ['#4eaeed', '#c9ecfb'],
+  tarde: ['#e2734a', '#ffd88a'],
+};
+
+export type EffectKind = 'plant' | 'water' | 'hoe' | 'pick' | 'harvest' | 'pinch' | 'help' | 'nope' | 'buy';
+export interface Effect {
+  id: number;
+  plot: number;
+  kind: EffectKind;
+  /** Texto que sobe do canteiro ("+4 coentro"). */
+  text?: string;
+}
+
+export interface SceneProps {
+  plots: PlotView[];
+  now: number;
+  /** Canteiro à venda (só na sua roça). */
+  forSale?: { price: number; level: number; can: boolean } | null;
+  selected?: number | null;
+  /** Visita: os canteiros mostram o que dá para ajudar e beliscar. */
+  visiting?: boolean;
+  /** Placa na cerca ("Roça de Ana"). */
+  sign?: string;
+  effects: Effect[];
+  /** Tela estreita (celular): a câmera chega perto da roça e as etiquetas crescem. */
+  compact?: boolean;
+  /** Teclado: Enter ou espaço num canteiro. */
+  onActivate?: (plot: number) => void;
+  svgRef?: Ref<SVGSVGElement>;
+  cursor?: string;
+  /** Arrastar o dedo age nos canteiros (none) ou rola a página (pan-y). */
+  touchAction?: CSSProperties['touchAction'];
+  onPointerDown?: (e: ReactPointerEvent<SVGSVGElement>) => void;
+  onPointerMove?: (e: ReactPointerEvent<SVGSVGElement>) => void;
+  onPointerUp?: (e: ReactPointerEvent<SVGSVGElement>) => void;
+  onPointerLeave?: (e: ReactPointerEvent<SVGSVGElement>) => void;
+}
+
+/** Postes de cerca de um ponto a outro. */
+function Fence({ from, to, posts }: { from: [number, number]; to: [number, number]; posts: number }) {
+  const pts = Array.from({ length: posts + 1 }, (_, i) => [from[0] + ((to[0] - from[0]) * i) / posts, from[1] + ((to[1] - from[1]) * i) / posts] as const);
+  return (
+    <g className="fence" stroke={OUT} strokeWidth="2.5" strokeLinecap="round">
+      <path d={`M${from[0]} ${from[1] - 22} L${to[0]} ${to[1] - 22} M${from[0]} ${from[1] - 10} L${to[0]} ${to[1] - 10}`} stroke="#8a5a2e" strokeWidth="5" />
+      <path d={`M${from[0]} ${from[1] - 22} L${to[0]} ${to[1] - 22} M${from[0]} ${from[1] - 10} L${to[0]} ${to[1] - 10}`} fill="none" strokeWidth="1" />
+      {pts.map(([x, y]) => <rect key={`${x}`} x={x - 3.5} y={y - 32} width="7" height="34" rx="2" fill="#a06a36" />)}
+    </g>
+  );
+}
+
+function Mandacaru({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <g className="cactus" stroke={OUT} strokeWidth="3" strokeLinejoin="round" fill="#4f8f3a">
+        <path d="M-10 0 V-86 a10 10 0 0 1 20 0 V0 Z" />
+        <path d="M-10 -40 H-24 a7 7 0 0 1 -7 -7 V-66 a7 7 0 0 1 14 0 V-54 H-10" />
+        <path d="M10 -52 H20 V-74 a7 7 0 0 1 14 0 V-52 a7 7 0 0 1 -7 7 H10" />
+        <path d="M0 -80 V-6 M-24 -62 V-50 M27 -70 V-56" stroke="#3d7a2c" strokeWidth="2" fill="none" />
+        <circle cx="0" cy="-97" r="5" fill="#ff5f8a" />
+      </g>
+    </g>
+  );
+}
+
+function House({ night }: { night: boolean }) {
+  return (
+    <g transform="translate(120 290)" stroke={OUT} strokeWidth="3" strokeLinejoin="round">
+      <path d="M0 0 V-70 H140 V0 Z" fill="#d9a56b" />
+      <path d="M140 0 V-70 L190 -92 V-26 Z" fill="#b8814c" />
+      <path d="M-14 -66 L64 -118 L154 -68 Z" fill="#c4512b" />
+      <path d="M64 -118 L120 -140 L204 -96 L154 -68 Z" fill="#a8401f" />
+      <path d="M8 -74 L64 -110 M30 -70 L76 -106 M100 -70 L70 -104 M126 -70 L86 -100" stroke="#8a3218" strokeWidth="2" fill="none" />
+      <rect x="18" y="-48" width="30" height="48" fill="#6b3a1c" />
+      <rect x="78" y="-52" width="36" height="28" fill={night ? '#ffd56a' : '#3b2414'} className={night ? 'window-lit' : undefined} />
+      <path d="M96 -52 V-24 M78 -38 H114" strokeWidth="2" />
+      <path d="M2 -30 C20 -34 40 -28 60 -32 M80 -12 C100 -16 120 -10 138 -14" stroke="#b98a55" strokeWidth="2" fill="none" />
+    </g>
+  );
+}
+
+function Umbuzeiro() {
+  return (
+    <g transform="translate(820 250)" stroke={OUT} strokeWidth="3" strokeLinejoin="round">
+      <path d="M-8 0 L-4 -40 L-26 -62 M-4 -40 L18 -66 M-2 -30 L4 -70" fill="none" stroke="#6e4426" strokeWidth="7" strokeLinecap="round" />
+      <g className="canopy">
+        <ellipse cx="-30" cy="-74" rx="40" ry="24" fill="#6f9a3a" />
+        <ellipse cx="22" cy="-80" rx="44" ry="26" fill="#7ead44" />
+        <ellipse cx="-4" cy="-98" rx="40" ry="22" fill="#8bbb4c" />
+      </g>
+    </g>
+  );
+}
+
+function Chicken() {
+  return (
+    <g transform="translate(250 312)">
+      <g className="chicken-walk">
+        <g className="chicken" stroke={OUT} strokeWidth="2" strokeLinejoin="round">
+          <path d="M-14 -14 C-14 -26 4 -28 10 -20 L14 -30 C22 -32 24 -22 18 -18 C20 -6 10 0 -2 0 C-12 0 -16 -6 -14 -14 Z" fill="#fff6e8" />
+          <path d="M14 -30 L16 -36 L19 -31 L22 -35 L22 -29" fill="#e23b2a" strokeWidth="1.5" />
+          <path d="M22 -25 L28 -23 L22 -21 Z" fill="#f2a524" strokeWidth="1.5" />
+          <circle cx="18" cy="-26" r="1.3" fill={OUT} stroke="none" />
+          <path d="M-14 -16 L-22 -22 L-18 -12 Z" fill="#e8dcc8" />
+          <path d="M0 0 V6 M6 0 V6" stroke="#f2a524" />
+        </g>
+      </g>
+    </g>
+  );
+}
+
+function Lizard() {
+  return (
+    <g className="lizard-run">
+      <g transform="translate(-60 580)" stroke={OUT} strokeWidth="2" strokeLinejoin="round">
+        <path d="M-34 0 C-20 -2 -10 -6 0 -5 C10 -6 18 -4 22 -2 C18 0 10 2 0 2 C-10 4 -20 2 -34 0 Z" fill="#8f7a4a" />
+        <path d="M-8 -4 L-12 -10 M-8 2 L-12 8 M10 -4 L14 -10 M10 2 L14 8" strokeWidth="2.5" />
+        <circle cx="17" cy="-3" r="1" fill={OUT} />
+      </g>
+    </g>
+  );
+}
+
+function Bird() {
+  return (
+    <g className="bird-glide">
+      <g transform="translate(-80 90)" stroke={OUT} strokeWidth="2" strokeLinejoin="round">
+        <g className="bird-flap">
+          <path d="M-26 -2 C-14 -12 -6 -8 0 0 C6 -8 14 -12 26 -2 C14 -4 6 -2 0 4 C-6 -2 -14 -4 -26 -2 Z" fill="#5a3b28" />
+        </g>
+      </g>
+    </g>
+  );
+}
+
+function Cloud({ x, y, s, cls }: { x: number; y: number; s: number; cls: string }) {
+  return (
+    <g className={cls}>
+      <g transform={`translate(${x} ${y}) scale(${s})`} fill="#fff" opacity=".9">
+        <ellipse cx="0" cy="0" rx="40" ry="16" /><ellipse cx="-20" cy="-10" rx="22" ry="16" /><ellipse cx="16" cy="-14" rx="26" ry="18" />
+      </g>
+    </g>
+  );
+}
+
+function Sky({ hour }: { hour: number }) {
+  const phase = phaseOf(hour);
+  const [top, bottom] = SKY[phase];
+  const night = phase === 'noite';
+  // Sol das 5h às 19h, lua das 19h às 5h, num arco.
+  const p = night ? ((hour - 19 + 24) % 24) / 10 : (hour - 5) / 14;
+  const cx = 90 + p * 820;
+  const cy = 190 - Math.sin(p * Math.PI) * 150;
+  return (
+    <>
+      <defs>
+        <linearGradient id="sertao-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={top} /><stop offset="1" stopColor={bottom} />
+        </linearGradient>
+        <linearGradient id="sertao-plain" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#e9b46a" /><stop offset="1" stopColor="#d68f4c" />
+        </linearGradient>
+      </defs>
+      <rect width="1000" height="240" fill="url(#sertao-sky)" />
+      {night && (
+        <g className="stars" fill="#fff">
+          {[[60, 40], [140, 90], [230, 30], [320, 70], [420, 24], [520, 60], [610, 34], [700, 84], [790, 30], [880, 64], [950, 26], [180, 140], [660, 130]].map(([x, y], i) => (
+            <circle key={i} cx={x} cy={y} r={i % 3 ? 1.6 : 2.4} style={{ animationDelay: `${(i % 5) * 0.6}s` }} />
+          ))}
+        </g>
+      )}
+      {night
+        ? <g stroke={OUT} strokeWidth="3"><circle cx={cx} cy={cy} r="22" fill="#f4f1d0" /><circle cx={cx - 7} cy={cy - 5} r="4" fill="#d9d5ae" strokeWidth="0" /></g>
+        : (
+          <g transform={`translate(${cx} ${cy})`}>
+            <g className="sun-rays" stroke="#ffcf3a" strokeWidth="4" strokeLinecap="round">
+              {Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 -38 V-48" transform={`rotate(${i * 36})`} />)}
+            </g>
+            <circle r="28" fill={phase === 'dia' ? '#ffd84a' : '#ffb347'} stroke={OUT} strokeWidth="3" />
+          </g>
+        )}
+      <Cloud x={160} y={70} s={1} cls="cloud c1" />
+      <Cloud x={520} y={46} s={0.8} cls="cloud c2" />
+      <Cloud x={820} y={100} s={1.1} cls="cloud c3" />
+      {!night && <Bird />}
+      <path d="M0 216 L70 176 L150 200 L250 152 L350 196 L460 164 L560 204 L680 142 L790 190 L880 162 L1000 200 V240 H0 Z" fill="#b5694a" stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
+      <path d="M0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 V250 H0 Z" fill="#c98256" />
+      <rect y="232" width="1000" height="368" fill="url(#sertao-plain)" />
+    </>
+  );
+}
+
+// Cantos do tabuleiro de terra (um pouco maior que os canteiros).
+const GRID_TOP: [number, number] = [OX, OY - TILE_H / 2];
+const GRID_RIGHT: [number, number] = [OX + (5 * TILE_W) / 2 + TILE_W / 2, OY + (5 * TILE_H) / 2];
+const GRID_BOTTOM: [number, number] = [OX + (3 * TILE_W) / 2, OY + (7 * TILE_H) / 2 + TILE_H / 2];
+const GRID_LEFT: [number, number] = [OX - (2 * TILE_W) / 2 - TILE_W / 2, OY + (2 * TILE_H) / 2];
+const CENTER: [number, number] = [(GRID_TOP[0] + GRID_BOTTOM[0] + GRID_LEFT[0] + GRID_RIGHT[0]) / 4, (GRID_TOP[1] + GRID_BOTTOM[1] + GRID_LEFT[1] + GRID_RIGHT[1]) / 4];
+const grow = ([x, y]: [number, number], k = 1.13): [number, number] => [CENTER[0] + (x - CENTER[0]) * k, CENTER[1] + (y - CENTER[1]) * k];
+const [PT, PR, PB, PL] = [grow(GRID_TOP), grow(GRID_RIGHT), grow(GRID_BOTTOM), grow(GRID_LEFT)];
+const SIDE = 18;
+
+function Plateau() {
+  const pts = (list: [number, number][]) => list.map(([x, y]) => `${x},${y}`).join(' ');
+  return (
+    <g stroke={OUT} strokeWidth="3" strokeLinejoin="round">
+      <polygon points={pts([PL, PB, [PB[0], PB[1] + SIDE], [PL[0], PL[1] + SIDE]])} fill="#8a4320" />
+      <polygon points={pts([PB, PR, [PR[0], PR[1] + SIDE], [PB[0], PB[1] + SIDE]])} fill="#733618" />
+      <polygon points={pts([PT, PR, PB, PL])} fill="#c96d36" />
+      <polygon points={pts([PT, PR, PB, PL])} fill="url(#sertao-dots)" stroke="none" />
+    </g>
+  );
+}
+
+function Sparkles() {
+  return (
+    <g className="sparkles" fill="#fff6b0" stroke={OUT} strokeWidth="1.2">
+      {([[-34, -50], [30, -64], [36, -24]] as const).map(([x, y], i) => (
+        <path key={i} d={`M${x} ${y - 7} L${x + 2} ${y - 2} L${x + 7} ${y} L${x + 2} ${y + 2} L${x} ${y + 7} L${x - 2} ${y + 2} L${x - 7} ${y} L${x - 2} ${y - 2} Z`} style={{ animationDelay: `${i * 0.4}s` }} />
+      ))}
+    </g>
+  );
+}
+
+const timeLeft = (ms: number) => {
+  const s = Math.max(1, Math.ceil(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const min = Math.ceil(s / 60);
+  if (min < 60) return `${min}min`;
+  const h = Math.floor(min / 60);
+  return min % 60 ? `${h}h${String(min % 60).padStart(2, '0')}` : `${h}h`;
+};
+
+function Pill({ text, y, tone = 'cream', k = 1 }: { text: string; y: number; tone?: 'cream' | 'green' | 'yellow'; k?: number }) {
+  const w = Math.max(40, text.length * 8 + 14);
+  const fill = tone === 'green' ? '#4f8f3a' : tone === 'yellow' ? '#ffc233' : '#fff6e0';
+  return (
+    <g transform={`translate(0 ${y}) scale(${k})`} className="pill">
+      <rect x={-w / 2} y="-10" width={w} height="20" rx="10" fill={fill} stroke={OUT} strokeWidth="2" />
+      <text y="5" textAnchor="middle" fill={tone === 'green' ? '#fff' : OUT}>{text}</text>
+    </g>
+  );
+}
+
+/** Os efeitos de uma ação, no lugar do canteiro. */
+function EffectArt({ kind }: { kind: EffectKind }) {
+  switch (kind) {
+    case 'plant':
+      return <g className="fx-fall" fill="#f4d7a1" stroke={OUT} strokeWidth="1.5">{[-10, 0, 10].map((x, i) => <ellipse key={x} cx={x} cy={-4} rx="3" ry="4" style={{ animationDelay: `${i * 0.08}s` }} />)}</g>;
+    case 'water':
+      return (
+        <g>
+          <g transform="translate(-46 -86)"><g className="fx-can"><image href={WATER_CAN} width="44" height="44" /></g></g>
+          <g className="fx-drops" fill="#8fd4f5" stroke="#2f7fa8" strokeWidth="1">{[-14, -4, 6, 16].map((x, i) => <path key={x} d={`M${x} -40 c-3 5 -4 7 -4 9 a4 4 0 0 0 8 0 c0 -2 -1 -4 -4 -9 Z`} style={{ animationDelay: `${i * 0.1}s` }} />)}</g>
+        </g>
+      );
+    case 'hoe':
+      return <g className="fx-scatter" fill="#9a9a2a" stroke={OUT} strokeWidth="1.5">{[-1, 1, -0.5, 0.6].map((d, i) => <path key={i} d="M-3 0 L0 -14 L3 0 Z" style={{ '--dx': `${d * 50}px`, animationDelay: `${i * 0.05}s` } as CSSProperties} />)}</g>;
+    case 'pick':
+      return <g className="fx-up" stroke={OUT} strokeWidth="1.5">{[0, 1, 2].map((i) => <circle key={i} cx={-6 + i * 6} cy={-30 - (i % 2) * 2} r="4" fill="#8bd24a" />)}</g>;
+    case 'harvest':
+    case 'pinch':
+    case 'buy':
+    case 'help':
+      return (
+        <g className="fx-burst" fill={kind === 'help' ? '#ff8aa0' : '#ffe15a'} stroke={OUT} strokeWidth="1.5">
+          {Array.from({ length: 8 }, (_, i) => <circle key={i} r="4" style={{ '--a': `${i * 45}deg` } as CSSProperties} />)}
+        </g>
+      );
+    default:
+      return null;
+  }
+}
+
+const WATER_CAN = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#3a120d" stroke-width="2" stroke-linejoin="round"><path fill="#4fa3c7" d="M7 13 H21 L20 27 H8 Z"/><path fill="none" d="M10 13 C10 7 18 7 18 13"/><path fill="#4fa3c7" d="M21 16 L29 9 L30 11 L22 21 Z"/></g></svg>')}`;
+
+/** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
+export function Scene({ plots, now, forSale, selected, visiting, sign, effects, compact, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
+  const hour = hourOf(now);
+  const night = phaseOf(hour) === 'noite';
+  const k = compact ? 1.5 : 1;
+  const shaking = new Set(effects.filter((e) => e.kind === 'nope').map((e) => e.plot));
+  const keys = (i: number) => ({
+    tabIndex: 0, role: 'button',
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      onActivate?.(i);
+    },
+  });
+  return (
+    <svg ref={svgRef} viewBox={compact ? "150 170 720 430" : "0 30 1000 570"} className={`scene-svg ${night ? 'is-night' : ''}`} role="group" aria-label={sign ?? 'Sua roça'}
+      style={{ cursor, touchAction }} {...handlers}>
+      <defs>
+        <pattern id="sertao-dots" width="22" height="22" patternUnits="userSpaceOnUse">
+          <circle cx="4" cy="4" r="1.6" fill="#e39a5f" /><circle cx="15" cy="13" r="1.2" fill="#a9552a" />
+        </pattern>
+      </defs>
+      <Sky hour={hour} />
+      <House night={night} />
+      <Umbuzeiro />
+      <Chicken />
+      <Fence from={[PL[0] - 6, PL[1]]} to={[PT[0], PT[1] - 6]} posts={7} />
+      <Fence from={[PT[0], PT[1] - 6]} to={[PR[0] + 6, PR[1]]} posts={8} />
+      <Plateau />
+      {sign && (
+        <g transform={`translate(${PT[0] + 70} ${PT[1] - 8})`} stroke={OUT} strokeWidth="2.5">
+          <rect x="-4" y="-6" width="8" height="40" fill="#8a5a2e" />
+          <rect x="-80" y="-44" width="160" height="38" rx="6" fill="#e0b27a" />
+          <text y="-19" textAnchor="middle" className="sign-text" fill={OUT} stroke="none">{sign}</text>
+        </g>
+      )}
+      <Mandacaru x={920} y={470} s={1.1} />
+      <Mandacaru x={70} y={520} s={0.8} />
+      <g fill="#a9a29a" stroke={OUT} strokeWidth="2">
+        <ellipse cx="860" cy="545" rx="16" ry="9" /><ellipse cx="180" cy="430" rx="11" ry="7" /><ellipse cx="960" cy="330" rx="12" ry="7" />
+      </g>
+      {night && <rect width="1000" height="600" fill="#0a1638" opacity=".38" pointerEvents="none" />}
+
+      {/* Etiquetas por cima de todos os canteiros (o da frente não cobre a do de trás). */}
+      {Array.from({ length: MAX_PLOTS }, (_, i) => {
+        const { x, y } = plotCenter(i);
+        const plot = plots[i];
+        if (!plot) {
+          const sale = !visiting && forSale && i === plots.length;
+          return (
+            <g key={i} transform={`translate(${x} ${y})`} data-plot={sale ? i : undefined} className={sale ? 'iso-plot for-sale' : 'iso-plot locked'}
+              {...(sale ? { ...keys(i), 'aria-label': `Canteiro à venda: ${forSale.price} tostões, a partir do nível ${forSale.level}` } : { 'aria-hidden': true })}>
+              <polygon points={diamond(TILE_W - 10, TILE_H - 5)} fill={sale ? '#d98a4f' : 'none'} stroke={sale ? OUT : '#a9552a'} strokeWidth={sale ? 2 : 1.5} strokeDasharray={sale ? '6 5' : '3 6'} />
+              {sale && (
+                <g>
+                  <g transform="translate(0 -6)" stroke={OUT} strokeWidth="2">
+                    <rect x="-3" y="-30" width="6" height="30" fill="#8a5a2e" />
+                    <rect x="-30" y="-50" width="60" height="24" rx="4" fill={forSale.can ? '#ffe9a8' : '#e0c9a0'} />
+                  </g>
+                  <foreignObject x="-30" y="-56" width="60" height="24" pointerEvents="none">
+                    <div className="sale-price"><CoinIcon size={13} />{forSale.price}</div>
+                  </foreignObject>
+                </g>
+              )}
+            </g>
+          );
+        }
+        const stage = plot.crop ? stageAt(plot.plantedAt, plot.readyAt, now) : 0;
+        const ripe = !!plot.crop && stage === 3;
+        const dry = plot.problems.includes('seca');
+        const pinch = visiting && ripe && plot.canPinch;
+        return (
+          <g key={i} transform={`translate(${x} ${y})`}>
+            <g data-plot={i} className={`iso-plot ${selected === i ? 'selected' : ''} ${ripe ? 'ripe' : ''} ${shaking.has(i) ? 'shake' : ''}`} {...keys(i)}
+              aria-label={!plot.crop ? `Canteiro ${i + 1}, vazio` : `${CROP[plot.crop].name}, ${ripe ? (visiting ? (pinch ? 'madura, dá para beliscar' : 'madura') : 'madura, pronta para colher') : `pronta em ${timeLeft(plot.readyAt - now)}`}${!ripe && plot.problems.length ? `, com ${plot.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}` : ''}`}>
+              <polygon points={diamond(TILE_W - 8, TILE_H - 4, 6)} fill="#6e3416" stroke={OUT} strokeWidth="2.5" />
+              <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill={dry ? '#b8783f' : '#8d4720'} stroke={OUT} strokeWidth="2.5" className="soil" />
+              <g stroke={dry ? '#8e5426' : '#6a3214'} strokeWidth="2" strokeLinecap="round">
+                {[-0.5, 0, 0.5].map((k) => <path key={k} d={`M${-TILE_W / 4 + k * 30} ${-TILE_H / 4 + k * 15 + 4} l${TILE_W / 4} ${TILE_H / 4}`} transform="translate(-6 -4)" />)}
+              </g>
+              {selected === i && <polygon points={diamond(TILE_W - 2, TILE_H + 2)} fill="none" stroke="#ffe15a" strokeWidth="4" className="select-ring" />}
+              {plot.crop && (
+                <g transform="translate(-48 -76) scale(0.96)">
+                  <g className="sway" style={{ animationDelay: `${(i % 5) * 0.35}s` }}>
+                    {stage === 3 ? <Ripe crop={plot.crop} /> : <Growing crop={plot.crop} stage={stage} />}
+                  </g>
+                  {!ripe && plot.problems.map((p) => <ProblemArt key={p} kind={p} />)}
+                </g>
+              )}
+              {ripe && (!visiting || pinch) && <Sparkles />}
+            </g>
+          </g>
+        );
+      })}
+
+      <g pointerEvents="none">
+        {plots.map((plot, i) => {
+          if (!plot.crop) return null;
+          const { x, y } = plotCenter(i);
+          const ripe = stageAt(plot.plantedAt, plot.readyAt, now) === 3;
+          return (
+            <g key={i} transform={`translate(${x} ${y})`}>
+              {!ripe && <Pill text={timeLeft(plot.readyAt - now)} y={TILE_H / 2 + 2} k={k} />}
+              {visiting && ripe && plot.canPinch && <Pill text="Beliscar" y={-96} tone="green" k={k} />}
+              {visiting && !ripe && plot.problems.length > 0 && <Pill text="Ajudar" y={-96} tone="yellow" k={k} />}
+              {!visiting && ripe && <Pill text="Colher" y={-96} tone="green" k={k} />}
+            </g>
+          );
+        })}
+      </g>
+
+      <Lizard />
+      <g pointerEvents="none">
+        {effects.map((fx) => {
+          const { x, y } = plotCenter(fx.plot);
+          return (
+            <g key={fx.id} transform={`translate(${x} ${y})`}>
+              <EffectArt kind={fx.kind} />
+              {fx.text && <g className="fx-float"><text y="-84" textAnchor="middle" className="fx-text">{fx.text}</text></g>}
+            </g>
+          );
+        })}
+      </g>
+    </svg>
+  );
+}

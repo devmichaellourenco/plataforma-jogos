@@ -11,6 +11,7 @@ import {
 export interface FarmRow {
   accountId: string;
   nickname: string;
+  avatar: string;
   data: string;
 }
 
@@ -35,12 +36,14 @@ export interface FarmDeps {
   now: () => number;
   /** Semente do sorteio de uma roça nova. */
   randomSeed: () => string;
-  nickname: (accountId: string) => string | null;
+  /** Apelido e avatar de uma conta (null se não existe). */
+  profile: (accountId: string) => { nickname: string; avatar: string } | null;
 }
 
 export interface Neighbor {
   accountId: string;
   nickname: string;
+  avatar: string;
   level: number;
   /** Canteiros com problema que dá para cuidar agora. */
   chores: number;
@@ -51,6 +54,7 @@ export interface Neighbor {
 export interface Visit {
   accountId: string;
   nickname: string;
+  avatar: string;
   farm: NeighborFarmView;
   me: FarmView;
 }
@@ -145,12 +149,12 @@ export class FarmService {
   neighbors(accountId: string): Neighbor[] {
     const now = this.deps.now();
     const me = this.load(accountId);
-    return this.deps.store.recentFarms(accountId, NEIGHBOR_LIMIT).flatMap(({ accountId: id, nickname, data }) => {
+    return this.deps.store.recentFarms(accountId, NEIGHBOR_LIMIT).flatMap(({ accountId: id, nickname, avatar, data }) => {
       const farm = parseFarm(data);
       if (!farm) return [];
       const planted = farm.plots.filter((p) => p !== null);
       return [{
-        accountId: id, nickname, level: levelOf(farm.xp),
+        accountId: id, nickname, avatar, level: levelOf(farm.xp),
         chores: planted.filter((p) => !isReady(p, now) && openProblems(p, now).length > 0).length,
         ripe: planted.filter((p) => pinchRefusal(p, accountId, me, now) === null).length,
       }];
@@ -158,7 +162,8 @@ export class FarmService {
   }
 
   private visitResult(accountId: string, neighborId: string, owner: FarmState, me: FarmState, now: number): Visit {
-    return { accountId: neighborId, nickname: this.deps.nickname(neighborId) ?? 'Vizinho', farm: neighborView(owner, accountId, me, now), me: farmView(me, now) };
+    const profile = this.deps.profile(neighborId);
+    return { accountId: neighborId, nickname: profile?.nickname ?? 'Vizinho', avatar: profile?.avatar ?? '', farm: neighborView(owner, accountId, me, now), me: farmView(me, now) };
   }
 
   visit(accountId: string, neighborId: string): Visit {

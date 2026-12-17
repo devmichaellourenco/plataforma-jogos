@@ -15,7 +15,7 @@ let ledger: Ledger;
 let seeds = 0;
 
 function account(id: string, nickname: string) {
-  store.createAccount({ id, email: `${id}@exemplo.com`, nickname, avatar: '', createdAt: new Date(T0).toISOString() });
+  store.createAccount({ id, email: `${id}@exemplo.com`, nickname, avatar: `rosto-${id}`, createdAt: new Date(T0).toISOString() });
   ledger.grantStarter(id);
 }
 
@@ -25,7 +25,7 @@ beforeEach(() => {
   now = T0;
   store = new SqliteStore(':memory:');
   ledger = new Ledger(store, () => now);
-  farms = new FarmService({ store, chips: ledger, now: () => now, randomSeed: () => `s${seeds++}`, nickname: (id) => store.findAccount(id)?.nickname ?? null });
+  farms = new FarmService({ store, chips: ledger, now: () => now, randomSeed: () => `s${seeds++}`, profile: (id) => { const a = store.findAccount(id); return a && { nickname: a.nickname, avatar: a.avatar }; } });
   account('ana', 'Ana');
   account('bia', 'Bia');
 });
@@ -61,11 +61,12 @@ describe('Sertão Fértil no servidor', () => {
   it('vizinhos: lista, visita sem ver tostões, ajuda e belisca', () => {
     farms.mine('bia');
     const p = plantWith('ana', 1);
-    expect(farms.neighbors('bia')).toEqual([{ accountId: 'ana', nickname: 'Ana', level: 1, chores: 0, ripe: 0 }]);
+    expect(farms.neighbors('bia')).toEqual([{ accountId: 'ana', nickname: 'Ana', avatar: 'rosto-ana', level: 1, chores: 0, ripe: 0 }]);
     now = p.problems[0]!.at;
     expect(farms.neighbors('bia')[0]!.chores).toBe(1);
     const visit = farms.visit('bia', 'ana');
     expect(visit.nickname).toBe('Ana');
+    expect(visit.avatar).toBe('rosto-ana');
     expect(visit.farm).not.toHaveProperty('coins');
     expect(visit.farm.plots[0]!.problems).toEqual([p.problems[0]!.kind]);
     const helped = farms.help('bia', 'ana', 0, p.problems[0]!.kind);
