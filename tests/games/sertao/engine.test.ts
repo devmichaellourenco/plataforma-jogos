@@ -234,3 +234,72 @@ describe('Sertão Fértil: casas e melhorias', () => {
     }
   });
 });
+
+describe('Sertão Fértil: ajudas das casas e melhorias', () => {
+  const rich = (improvements: FarmState['improvements'], house = 0): FarmState => ({ ...createFarm('ajuda'), xp: 1_000_000, coins: 1_000_000, improvements, house });
+  /** Planta muitas vezes e conta os problemas de cada tipo. */
+  function problemCount(farm: FarmState) {
+    const n = { mato: 0, praga: 0, seca: 0 };
+    let f = farm;
+    for (let i = 0; i < 600; i++) {
+      f = applyFarm(f, { type: 'plant', plot: 0, crop: 'coentro' }, T0);
+      for (const x of f.plots[0]!.problems) n[x.kind]++;
+      f = applyFarm(f, { type: 'uproot', plot: 0 }, T0);
+    }
+    return n;
+  }
+
+  it('cisterna corta a terra seca pela metade e o açude acaba com ela', () => {
+    const none = problemCount(rich([]));
+    const cist = problemCount(rich(['cisterna']));
+    const acude = problemCount(rich(['acude']));
+    expect(cist.seca / none.seca).toBeGreaterThan(0.35);
+    expect(cist.seca / none.seca).toBeLessThan(0.65);
+    expect(acude.seca).toBe(0);
+    expect(acude.mato).toBeGreaterThan(0);
+  });
+
+  it('jardim dá XP a mais ao cuidar', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const farm = applyFarm({ ...createFarm(seed), improvements: ['jardim'] }, { type: 'plant', plot: 0, crop: 'coentro' }, T0);
+      const x = farm.plots[0]!.problems[0];
+      if (!x) continue;
+      expect(applyFarm(farm, { type: 'tend', plot: 0, problem: x.kind }, x.at).xp).toBe(2);
+      return;
+    }
+    throw new Error('nenhuma semente serve');
+  });
+
+  it('curral aumenta a colheita e cata-vento encurta o crescimento', () => {
+    const base = applyFarm(rich([]), { type: 'plant', plot: 0, crop: 'umbu' }, T0).plots[0]!;
+    const both = applyFarm(rich(['curral', 'catavento']), { type: 'plant', plot: 0, crop: 'umbu' }, T0).plots[0]!;
+    expect(both.extra).toBe(1);
+    expect(both.readyAt - T0).toBe(Math.round(CROP.umbu.growMs * 0.9));
+    expect(harvestAmount({ ...both, problems: [] })).toBe(harvestAmount({ ...base, problems: [] }) + 1);
+  });
+
+  it('casa de farinha vende a mandioca mais caro, e só ela', () => {
+    const farm: FarmState = { ...rich(['farinha']), coins: 0, barn: { mandioca: 2, milho: 1 } };
+    const sold = applyFarm(farm, { type: 'sellAll' }, T0);
+    expect(sold.coins).toBe(2 * 27 + CROP.milho.price);
+  });
+
+  it('pomar dá cajus uma vez por dia', () => {
+    expect(() => applyFarm(rich([]), { type: 'orchard' }, T0)).toThrow('pomar');
+    const farm = rich(['pomar']);
+    expect(farmView(farm, T0).orchardReady).toBe(true);
+    const got = applyFarm(farm, { type: 'orchard' }, T0);
+    expect(got.barn.caju).toBe(2);
+    expect(farmView(got, T0).orchardReady).toBe(false);
+    expect(() => applyFarm(got, { type: 'orchard' }, T0 + 60_000)).toThrow('amanhã');
+    expect(applyFarm(got, { type: 'orchard' }, T0 + 24 * 3_600_000).barn.caju).toBe(4);
+  });
+
+  it('a casa dá XP a mais na colheita e mais ajudas que rendem', () => {
+    let farm = applyFarm(rich([], 4), { type: 'plant', plot: 0, crop: 'umbu' }, T0);
+    farm = { ...farm, plots: [{ ...farm.plots[0]!, problems: [] }, ...farm.plots.slice(1)] };
+    const done = applyFarm(farm, { type: 'harvest', plot: 0 }, farm.plots[0]!.readyAt);
+    expect(done.xp - farm.xp).toBe(Math.round(CROP.umbu.xp * (1 + HOUSES[4]!.xpBonus)));
+    expect(farmView(rich([], 4), T0).helpsLeft).toBe(NEIGHBORS.helpsPerDay + HOUSES[4]!.extraHelps);
+  });
+});

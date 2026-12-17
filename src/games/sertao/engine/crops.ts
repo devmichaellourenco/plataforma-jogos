@@ -109,27 +109,51 @@ export const EXCHANGE = {
 
 /**
  * Casas, uma depois da outra: a roça começa na casa de taipa e pode chegar à sede da fazenda.
- * Só enfeitam e mostram o progresso; não mudam colheita nem preço. Servem para gastar os tostões que sobram.
+ * Cada casa dá experiência a mais na colheita (`xpBonus`) e mais ajudas que rendem por dia (`extraHelps`).
+ * Vale só a casa atual (os bônus não somam entre casas).
  */
-export const HOUSES: readonly { name: string; price: number; level: number }[] = [
-  { name: 'Casa de taipa', price: 0, level: 1 },
-  { name: 'Casa de tijolo', price: 600, level: 3 },
-  { name: 'Casa com alpendre', price: 2500, level: 6 },
-  { name: 'Casarão', price: 7000, level: 9 },
-  { name: 'Sede da fazenda', price: 15000, level: 12 },
+export const HOUSES: readonly { name: string; price: number; level: number; xpBonus: number; extraHelps: number }[] = [
+  { name: 'Casa de taipa', price: 0, level: 1, xpBonus: 0, extraHelps: 0 },
+  { name: 'Casa de tijolo', price: 600, level: 3, xpBonus: 0.05, extraHelps: 2 },
+  { name: 'Casa com alpendre', price: 2500, level: 6, xpBonus: 0.1, extraHelps: 4 },
+  { name: 'Casarão', price: 7000, level: 9, xpBonus: 0.15, extraHelps: 6 },
+  { name: 'Sede da fazenda', price: 15000, level: 12, xpBonus: 0.2, extraHelps: 10 },
 ];
 
 export type ImprovementId = 'cisterna' | 'jardim' | 'curral' | 'pomar' | 'catavento' | 'acude' | 'farinha';
 
-/** Melhorias da terra: cada uma se compra uma vez e aparece no cenário. Também só enfeitam. */
-export const IMPROVEMENTS: readonly { id: ImprovementId; name: string; about: string; price: number; level: number }[] = [
-  { id: 'cisterna', name: 'Cisterna', about: 'Guarda a água da chuva ao lado da casa.', price: 250, level: 2 },
-  { id: 'jardim', name: 'Jardim de flores', about: 'Flores de cores fortes na frente da casa.', price: 400, level: 3 },
-  { id: 'curral', name: 'Curral de bodes', about: 'Bodes e cabras soltos no cercado.', price: 1200, level: 4 },
-  { id: 'pomar', name: 'Pomar', about: 'Cajueiros e mangueiras dando sombra.', price: 2000, level: 6 },
-  { id: 'catavento', name: 'Cata-vento', about: 'Puxa água do poço com o vento.', price: 3500, level: 7 },
-  { id: 'acude', name: 'Açude', about: 'Água o ano todo, com patos e garças.', price: 6000, level: 9 },
-  { id: 'farinha', name: 'Casa de farinha', about: 'Onde a mandioca vira farinha.', price: 10000, level: 11 },
+/**
+ * Melhorias da terra: cada uma se compra uma vez, aparece no cenário e ajuda a roça (`perk`, o texto da loja).
+ * Os números das ajudas ficam em PERKS, logo abaixo.
+ */
+export const IMPROVEMENTS: readonly { id: ImprovementId; name: string; about: string; perk: string; price: number; level: number }[] = [
+  { id: 'cisterna', name: 'Cisterna', about: 'Guarda a água da chuva ao lado da casa.', perk: 'Terra seca aparece metade das vezes.', price: 250, level: 2 },
+  { id: 'jardim', name: 'Jardim de flores', about: 'Flores de cores fortes na frente da casa.', perk: 'Cuidar de um canteiro dá +1 XP a mais.', price: 400, level: 3 },
+  { id: 'curral', name: 'Curral de bodes', about: 'Bodes e cabras soltos no cercado.', perk: 'O esterco aumenta a colheita em 10%.', price: 1200, level: 4 },
+  { id: 'pomar', name: 'Pomar', about: 'Cajueiros e mangueiras dando sombra.', perk: 'Dá 2 cajus por dia para colher.', price: 2000, level: 6 },
+  { id: 'catavento', name: 'Cata-vento', about: 'Puxa água do poço com o vento.', perk: 'As plantas crescem 10% mais rápido.', price: 3500, level: 7 },
+  { id: 'acude', name: 'Açude', about: 'Água o ano todo, com patos e garças.', perk: 'Acaba com a terra seca.', price: 6000, level: 9 },
+  { id: 'farinha', name: 'Casa de farinha', about: 'Onde a mandioca vira farinha.', perk: 'A mandioca vende 50% mais caro.', price: 10000, level: 11 },
 ];
+
+/**
+ * Números das ajudas das melhorias. Somadas, rendem uns 25% a mais de tostões no fim do jogo;
+ * o câmbio e os limites dele não mudam. Para ajustar a economia, mude só aqui e em HOUSES.
+ */
+export const PERKS = {
+  /** Cisterna: chance de a terra seca sorteada não aparecer. */
+  cisternaSkipDry: 0.5,
+  /** Jardim: XP a mais por cuidado. */
+  jardimTendXp: 1,
+  /** Curral: colheita a mais (arredonda para cima). */
+  curralYield: 0.1,
+  /** Pomar: o que dá por dia. */
+  pomarCrop: 'caju' as CropId,
+  pomarAmount: 2,
+  /** Cata-vento: quanto encurta o crescimento. */
+  cataventoGrowth: 0.1,
+  /** Casa de farinha: quanto a mandioca vende a mais. */
+  farinhaMandioca: 0.5,
+};
 
 export const isImprovement = (id: unknown): id is ImprovementId => typeof id === 'string' && IMPROVEMENTS.some((x) => x.id === id);

@@ -101,6 +101,7 @@ describe('Sertão Fértil no servidor', () => {
     expect(() => parseAction({ type: 'roubar' })).toThrow('desconhecida');
     expect(parseAction({ type: 'harvest', plot: '1' })).toEqual({ type: 'harvest', plot: -1 });
     expect(parseAction({ type: 'buyHouse' })).toEqual({ type: 'buyHouse' });
+    expect(parseAction({ type: 'orchard' })).toEqual({ type: 'orchard' });
     expect(parseAction({ type: 'buyImprovement', id: 'acude' })).toEqual({ type: 'buyImprovement', id: 'acude' });
     expect(() => parseAction({ type: 'buyImprovement', id: 'piscina' })).toThrow('desconhecida');
   });
