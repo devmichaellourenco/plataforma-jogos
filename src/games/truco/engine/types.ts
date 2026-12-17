@@ -95,6 +95,10 @@ export interface PlayerView {
   raise: Raise | null;
   /** Quanto passa a valer se eu pedir agora; null quando não posso. */
   canRaiseTo: number | null;
+  /** Minha dupla precisa responder (pedido ou mão de onze) e eu posso falar por ela. */
+  answering: boolean;
+  /** Mão de onze em duplas: as cartas do parceiro, para decidir juntos; null fora dela. */
+  partnerHand: Card[] | null;
   blind: boolean;
   lastTrick: Trick | null;
   lastHand: HandResult | null;

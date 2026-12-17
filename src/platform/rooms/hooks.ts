@@ -31,8 +31,9 @@ export function tableHooks({ ledger, records, ratings, limits, seasons, waiting,
     finished: (record) => {
       records.saveMatch(record);
       if (record.mode !== 'ranked') return;
-      // Assento abandonado que vence tem resultado 'abandoned': ninguém recebe.
-      ledger.settleTable(record.id, record.seats.find((s) => s.result === 'won')?.accountId ?? null);
+      // Assento abandonado que vence tem resultado 'abandoned': a parte dele não é paga.
+      const paid = record.seats.filter((s) => s.result === 'won' && s.accountId).map((s) => s.accountId!);
+      ledger.settleTable(record.id, paid, record.winners?.length ?? paid.length);
       seasons?.rollover();
       ratings?.applyTable(record.seats.filter((s) => s.accountId).map((s) => ({ accountId: s.accountId!, place: s.place })));
     },

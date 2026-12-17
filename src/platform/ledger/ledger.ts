@@ -92,20 +92,27 @@ export class Ledger {
   }
 
   /**
-   * Fim da mesa paga: o vencedor recebe o prêmio e a mesa fecha.
-   * `winner` null: ninguém recebe (assento abandonado venceu, E16).
+   * Fim da mesa paga: quem venceu recebe o prêmio e a mesa fecha.
+   * Em duplas, o prêmio (a entrada de todos) se divide em `shares` partes iguais, uma por
+   * vencedor. A parte de um vencedor que abandonou não é paga a ninguém (E16), por isso ele
+   * não vem em `winners` mas conta em `shares`. Sobra da divisão fica com o primeiro da lista.
+   * Repetir não paga de novo.
    */
-  settleTable(matchId: string, winner: string | null): void {
+  settleTable(matchId: string, winners: string[], shares = winners.length): void {
     this.store.transaction(() => {
       const table = this.store.openTables().find((t) => t.matchId === matchId);
       if (!table) return;
       const room = findRoom(table.roomId)!;
-      if (winner && table.accountIds.includes(winner)) {
-        this.store.insertEntry({
-          accountId: winner, key: `prize:${matchId}`, kind: 'prize',
-          amount: prizeFor(room.entryFee, table.accountIds.length), reference: matchId, createdAt: this.stamp(),
-        });
-      }
+      const paid = [...new Set(winners)].filter((id) => table.accountIds.includes(id));
+      const parts = Math.max(shares, paid.length, 1);
+      const pot = prizeFor(room.entryFee, table.accountIds.length);
+      const share = Math.floor(pot / parts);
+      const createdAt = this.stamp();
+      paid.forEach((accountId, i) => {
+        // A sobra só existe se a divisão não for exata, e só o primeiro a recebe.
+        const extra = i === 0 && paid.length === parts ? pot - share * parts : 0;
+        this.store.insertEntry({ accountId, key: `prize:${matchId}`, kind: 'prize', amount: share + extra, reference: matchId, createdAt });
+      });
       this.store.closeTable(matchId);
     });
   }

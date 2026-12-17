@@ -53,7 +53,11 @@ export const houseBot: GameBot<PlayerView, Action> = {
   act(view, playerId) {
     const p = confidence(view);
     const r = dice(view);
-    if (view.phase === 'eleven') return { type: p > 0.5 || r < 0.15 ? 'accept' : 'run', playerId };
+    if (view.phase === 'eleven') {
+      // Em duplas, decide olhando também a mão do parceiro.
+      const q = view.partnerHand ? Math.max(p, confidence({ ...view, hand: view.partnerHand })) : p;
+      return { type: q > 0.5 || r < 0.15 ? 'accept' : 'run', playerId };
+    }
     if (view.phase === 'raise') {
       if (view.canRaiseTo && p > 0.86 && r < 0.7) return { type: 'raise', playerId };
       return { type: p > 0.56 || r < 0.1 ? 'accept' : 'run', playerId };

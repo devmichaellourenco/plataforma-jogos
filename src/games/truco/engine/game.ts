@@ -68,10 +68,26 @@ export function handWinner(tricks: (Team | null)[]): Team | null | undefined {
 
 const say = (s: GameState, playerId: PlayerId, text: string): GameState => ({ ...s, speech: { id: (s.speech?.id ?? 0) + 1, playerId, text } });
 
+/**
+ * O lugar pode agir agora? Na vez de jogar, só quem está na vez. Pedido de aumento e mão de onze
+ * são respondidos pela dupla: qualquer um dos dois fala por ela.
+ */
+export function canAct(s: GameState, seat: number): boolean {
+  if (s.phase === 'gameover' || seat < 0) return false;
+  if (s.phase === 'raise' || s.phase === 'eleven') return teamOf(seat) === teamOf(s.turn);
+  return seat === s.turn;
+}
+
+/** Quem pode responder pela dupla agora: quem está na vez e, em duplas, o parceiro. */
+export function answerers(s: GameState): number[] {
+  if (s.phase !== 'raise' && s.phase !== 'eleven') return [s.turn];
+  return s.players.map((_, i) => (s.turn + i) % s.players.length).filter((seat) => teamOf(seat) === teamOf(s.turn));
+}
+
 /** Valor que o time do lugar pode pedir agora; null quando não pode. */
 export function raiseFor(s: GameState, seat: number): number | null {
   const team = teamOf(seat);
-  if (s.turn !== seat || s.locked) return null;
+  if (!canAct(s, seat) || s.locked) return null;
   if (s.phase === 'raise') return s.raise!.to < TARGET ? nextStep(s.raise!.to) : null;
   return s.phase === 'play' && s.raisedBy !== team && s.value < TARGET ? nextStep(s.value) : null;
 }
@@ -82,7 +98,7 @@ const no = (error: string): Result => ({ ok: false, error });
 export function applyAction(state: GameState, action: Action): Result {
   if (state.phase === 'gameover') return no('A partida acabou.');
   const seat = seatOf(state, action.playerId);
-  if (seat < 0 || seat !== state.turn) return no('Não é a sua vez.');
+  if (!canAct(state, seat)) return no('Não é a sua vez.');
   const s: GameState = { ...state, step: state.step + 1 };
   const me = action.playerId;
   const team = teamOf(seat);
@@ -156,7 +172,11 @@ export function viewFor(s: GameState, playerId: PlayerId): PlayerView {
     score: s.score, handNumber: s.handNumber, dealer: s.players[s.dealer]!.id,
     turn: s.phase === 'gameover' ? null : s.players[s.turn]!.id,
     phase: s.phase, vira: s.vira, table: s.table, tricks: s.tricks, value: s.value, raise: s.raise,
-    canRaiseTo: raiseFor(s, seat), blind: s.blind, lastTrick: s.lastTrick, lastHand: s.lastHand,
+    canRaiseTo: raiseFor(s, seat),
+    answering: s.phase !== 'play' && s.phase !== 'gameover' && canAct(s, seat),
+    // Mão de onze em duplas: a dupla com 11 vê as cartas do parceiro para decidir.
+    partnerHand: s.phase === 'eleven' && s.players.length === 4 && teamOf(seat) === teamOf(s.turn) ? s.players[(seat + 2) % 4]!.hand : null,
+    blind: s.blind, lastTrick: s.lastTrick, lastHand: s.lastHand,
     speech: s.speech, winner: s.winner, step: s.step,
   };
 }

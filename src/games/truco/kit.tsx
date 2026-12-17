@@ -12,6 +12,7 @@ const RULES = [
   'A mão começa valendo 1. Os pedidos sobem para 3, 6, 9 e 12. Quem corre entrega o que já estava em jogo.',
   'Com 11 pontos, você vê as cartas e decide: joga valendo 3 ou entrega 1. Se os dois têm 11, joga-se no escuro.',
   'Empatou a primeira vaza, quem vence a segunda leva. A partir da segunda dá para jogar uma carta virada.',
+  'Em duplas, o parceiro senta à sua frente e os pontos são da dupla. Qualquer um dos dois responde ao truco, e a resposta vale pelos dois. Na mão de onze, a dupla vê as cartas uma da outra antes de decidir.',
 ];
 
 function HowToPlay() {

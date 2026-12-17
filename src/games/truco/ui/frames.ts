@@ -21,7 +21,7 @@ export function framesBetween(before: PlayerView, next: PlayerView, playedIndex:
   const frames: Frame[] = [];
   const trick = next.lastTrick && next.lastTrick.id === (before.lastTrick?.id ?? 0) + 1 ? next.lastTrick : null;
   const result = next.lastHand && next.lastHand.id === (before.lastHand?.id ?? 0) + 1 ? next.lastHand : null;
-  let old: PlayerView = { ...before, turn: null, raise: null, phase: 'play', canRaiseTo: null, speech: next.speech };
+  let old: PlayerView = { ...before, turn: null, raise: null, phase: 'play', canRaiseTo: null, answering: false, partnerHand: null, speech: next.speech };
   if (trick) {
     const onTable = new Set(before.table.map((p) => p.playerId));
     const mine = trick.plays.find((p) => p.playerId === next.me);

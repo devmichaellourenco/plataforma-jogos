@@ -6,7 +6,8 @@
  * pronto (`RoomServerOptions`) e avisa cobrança e fim de partida por `RoomHooks`. Assim é testado
  * sem rede, sem relógio real e sem banco.
  */
-import { runBots, type GameAction, type GameBot, type GameModule, type PlayerId } from '../core/game';
+import { botToAct, formatFor, formatsOf, playersText, runBots, winnersOf, type GameAction, type GameBot, type GameModule, type PlayerId } from '../core/game';
+import { BOT_NAMES } from '../match/match';
 import type { MatchRecord, SeatResult } from '../records/records';
 import { findRoom } from '../wallet/economy';
 import {
@@ -51,7 +52,10 @@ interface Seat<V> {
   /** Perfil público lido ao sentar. */
   profile: SeatProfile | null;
   conn: Connection<V> | null;
+  /** Um robô joga neste lugar: quem abandonou ou cadeira vazia no começo. */
   bot: boolean;
+  /** Robô desde o começo, numa cadeira que ficou vazia (mesa com amigos). */
+  filler: boolean;
   /** Quando reagiu pela última vez (limite de frequência). */
   reactedAt: number;
 }
@@ -62,6 +66,8 @@ interface Room<S, A, V> {
   /** Sala da mesa paga. */
   roomId: string | null;
   hostId: string;
+  /** Tamanho da mesa com amigos, escolhido por quem abriu. */
+  size: number;
   seats: Seat<V>[];
   nextSeat: number;
   state: S | null;
@@ -149,7 +155,9 @@ export class RoomServer<S, A extends GameAction, V> {
       switch (message.t) {
         case 'create': {
           if (busy()) return fail('Você já está numa mesa.');
-          const room = this.createRoom('friends', null);
+          const size = message.players ?? formatsOf(this.game)[0]!.players;
+          if (!formatFor(this.game, size)) return fail(`${this.game.title} é para ${playersText(this.game)} jogadores.`);
+          const room = this.createRoom('friends', null, size);
           this.sit(client, room, this.addSeat(room, message.name, identity?.accountId ?? null));
           return;
         }
@@ -158,7 +166,7 @@ export class RoomServer<S, A extends GameAction, V> {
           const room = this.rooms.get(normalizeCode(message.code));
           if (!room || room.mode !== 'friends') return fail('Mesa não encontrada. Confira o código.');
           if (room.state) return fail('Essa partida já começou.');
-          if (room.seats.length >= this.game.maxPlayers) return fail('A mesa está cheia.');
+          if (room.seats.length >= room.size) return fail('A mesa está cheia.');
           this.sit(client, room, this.addSeat(room, message.name, identity?.accountId ?? null));
           return;
         }
@@ -174,9 +182,8 @@ export class RoomServer<S, A extends GameAction, V> {
         case 'queue':
           return this.enqueue(client, message.roomId, message.players);
         case 'flex': {
-          // Jogo com mesa paga de tamanho fixo não tem mesa menor.
-          if (!client.queue || this.game.rankedPlayers) return;
-          client.queue.min = this.game.minPlayers;
+          if (!client.queue) return;
+          client.queue.min = formatsOf(this.game)[0]!.players;
           this.form(client.queue.roomId);
           return;
         }
@@ -190,7 +197,8 @@ export class RoomServer<S, A extends GameAction, V> {
           if (room.mode !== 'friends') return fail('A mesa paga começa sozinha.');
           if (seat.id !== room.hostId) return fail('Só quem criou a mesa pode começar.');
           if (room.state) return fail('A partida já começou.');
-          if (room.seats.length < this.game.minPlayers) return fail(`É preciso pelo menos ${this.game.minPlayers} pessoas à mesa.`);
+          // Cadeira vazia vira robô da casa.
+          this.fillWithBots(room);
           this.startGame(room, this.options.randomId());
           return;
         }
@@ -278,12 +286,12 @@ export class RoomServer<S, A extends GameAction, V> {
     if (announce) this.broadcast(room);
   }
 
-  private createRoom(mode: TableMode, roomId: string | null): Room<S, A, V> {
+  private createRoom(mode: TableMode, roomId: string | null, size: number): Room<S, A, V> {
     let code: string;
     do code = this.options.code?.() ?? this.randomCode();
     while (this.rooms.has(code));
     const room: Room<S, A, V> = {
-      code, mode, roomId, hostId: '', seats: [], nextSeat: 1, state: null, matchId: '', seed: '', startedAt: '', actions: [],
+      code, mode, roomId, hostId: '', size, seats: [], nextSeat: 1, state: null, matchId: '', seed: '', startedAt: '', actions: [],
       recorded: false, clockKey: null, deadline: null, timer: null, idleTimer: null,
     };
     this.rooms.set(code, room);
@@ -292,10 +300,21 @@ export class RoomServer<S, A extends GameAction, V> {
 
   private addSeat(room: Room<S, A, V>, name: string, accountId: string | null): Seat<V> {
     const seat: Seat<V> = { id: `p${room.nextSeat++}`, name: cleanName(name), token: this.options.randomId(), accountId,
-      profile: (accountId && this.options.hooks?.profile?.(accountId)) || null, conn: null, bot: false, reactedAt: 0 };
+      profile: (accountId && this.options.hooks?.profile?.(accountId)) || null, conn: null, bot: false, filler: false, reactedAt: 0 };
     room.seats.push(seat);
     if (!room.hostId) room.hostId = seat.id;
     return seat;
+  }
+
+  /** Completa a mesa com robôs da casa, com nomes da turma que ninguém está usando. */
+  private fillWithBots(room: Room<S, A, V>): void {
+    const taken = new Set(room.seats.map((s) => s.name));
+    const names = BOT_NAMES.filter((n) => !taken.has(n));
+    while (room.seats.length < room.size) {
+      const seat = this.addSeat(room, names.shift() ?? 'Robô', null);
+      seat.bot = true;
+      seat.filler = true;
+    }
   }
 
   private startGame(room: Room<S, A, V>, matchId: string): void {
@@ -329,11 +348,9 @@ export class RoomServer<S, A extends GameAction, V> {
     if (client.where || client.queue) return fail('Você já está numa mesa.');
     const room = findRoom(roomId);
     if (!room) return fail('Sala desconhecida.');
-    if (!Number.isInteger(players) || players < this.game.minPlayers || players > this.game.maxPlayers) {
-      return fail(`${this.game.title} é para ${this.game.minPlayers} a ${this.game.maxPlayers} jogadores.`);
+    if (!Number.isInteger(players) || !formatFor(this.game, players)) {
+      return fail(`${this.game.title} é para ${playersText(this.game)} jogadores.`);
     }
-    const fixed = this.game.rankedPlayers;
-    if (fixed && players !== fixed) return fail(`A mesa paga é sempre de ${fixed} jogadores.`);
     // Uma conta em uma fila ou mesa por vez (INTEGRITY 4.2).
     for (const q of this.queues.values()) {
       if (q.some((c) => c.identity!.accountId === identity.accountId)) return fail('Você já está procurando mesa em outra aba.');
@@ -376,7 +393,7 @@ export class RoomServer<S, A extends GameAction, V> {
    */
   private nextGroup(roomId: string): Client<S, A, V>[] {
     const queue = this.queues.get(roomId) ?? [];
-    for (let size = this.game.maxPlayers; size >= this.game.minPlayers; size--) {
+    for (const { players: size } of formatsOf(this.game).reverse()) {
       const group: Client<S, A, V>[] = [];
       const ips = new Set<string>();
       for (const c of queue) {
@@ -411,7 +428,7 @@ export class RoomServer<S, A extends GameAction, V> {
       }
       this.queues.set(key, queue.filter((c) => !group.includes(c)));
       if (!this.queues.get(key)!.length) this.queues.delete(key);
-      const room = this.createRoom('ranked', roomId);
+      const room = this.createRoom('ranked', roomId, group.length);
       for (const c of group) {
         c.queue = null;
         this.sit(c, room, this.addSeat(room, c.identity!.nickname, c.identity!.accountId), false);
@@ -459,7 +476,7 @@ export class RoomServer<S, A extends GameAction, V> {
       room.clockKey = key;
       this.clearTimer(room);
       room.deadline = null;
-      const bot = pace && turn?.playerIds.find((id) => room.seats.some((s) => s.id === id && s.bot));
+      const bot = pace && botToAct(turn, (id) => room.seats.some((s) => s.id === id && s.bot));
       if (pace && bot) {
         room.timer = setTimeout(() => this.botMove(room, bot), pace + this.game.pauseAfter(before, state));
       } else if (turn && turn.limitMs !== null) {
@@ -494,14 +511,18 @@ export class RoomServer<S, A extends GameAction, V> {
     if (!finished) return;
     // Mesa com amigos só entra no histórico se alguém estava com a conta aberta.
     if (room.mode === 'friends' && !room.seats.some((s) => s.accountId)) return;
-    const { winner, places } = this.game.outcome(room.state!);
-    const result = (s: Seat<V>): SeatResult => (s.bot ? 'abandoned' : s.id === winner ? 'won' : 'lost');
+    const outcome = this.game.outcome(room.state!);
+    const { winner, places } = outcome;
+    const winners = winnersOf(outcome);
+    // Robô de cadeira vazia não abandonou: ganha ou perde como qualquer um.
+    const result = (s: Seat<V>): SeatResult => (s.bot && !s.filler ? 'abandoned' : winners.includes(s.id) ? 'won' : 'lost');
     // Abandono conta como último lugar, mesmo que o bot no lugar tenha vencido: quem ficou é
     // ordenado entre si pela colocação do jogo (sem ela, vencedor à frente dos outros).
-    const gamePlace = (s: Seat<V>): number => places?.[s.id] ?? (s.id === winner ? 1 : 2);
-    const present = room.seats.filter((s) => !s.bot);
+    const gamePlace = (s: Seat<V>): number => places?.[s.id] ?? (winners.includes(s.id) ? 1 : 2);
+    const quit = (s: Seat<V>) => s.bot && !s.filler;
+    const present = room.seats.filter((s) => !quit(s));
     const place = (s: Seat<V>): number =>
-      s.bot ? present.length + 1 : 1 + present.filter((o) => gamePlace(o) < gamePlace(s)).length;
+      quit(s) ? present.length + 1 : 1 + present.filter((o) => gamePlace(o) < gamePlace(s)).length;
     finished({
       id: room.matchId,
       gameId: this.game.id,
@@ -511,6 +532,7 @@ export class RoomServer<S, A extends GameAction, V> {
       startedAt: room.startedAt,
       endedAt: new Date().toISOString(),
       seats: room.seats.map((s) => ({ seatId: s.id, accountId: s.accountId, name: s.name, result: result(s), place: place(s) })),
+      winners: winners.length ? winners : winner ? [winner] : [],
       actions: room.actions,
     });
   }
@@ -521,12 +543,15 @@ export class RoomServer<S, A extends GameAction, V> {
     if (!room.state) return;
     const before = room.state;
     let state: S = before;
-    for (const id of this.game.turn(state)?.playerIds ?? []) {
+    const turn = this.game.turn(state);
+    for (const id of turn?.playerIds ?? []) {
       const action = this.game.timeout(id);
       const result = this.game.apply(state, action);
       if (result.ok) {
         room.actions.push(action);
         state = result.state;
+        // A dupla responde uma vez só.
+        if (turn!.anyOf) break;
       }
     }
     room.state = state;
@@ -539,10 +564,10 @@ export class RoomServer<S, A extends GameAction, V> {
       code: room.code,
       hostId: room.hostId,
       started: room.state !== null,
-      maxSeats: room.mode === 'ranked' ? room.seats.length : this.game.maxPlayers,
+      maxSeats: room.mode === 'ranked' ? room.seats.length : room.size,
       mode: room.mode,
       roomId: room.roomId,
-      seats: room.seats.map((s) => ({ id: s.id, name: s.name, connected: s.conn !== null, replacedByBot: s.bot, ...(s.profile ? { profile: s.profile } : {}) })),
+      seats: room.seats.map((s) => ({ id: s.id, name: s.name, connected: s.conn !== null, replacedByBot: s.bot && !s.filler, ...(s.filler ? { bot: true } : {}), ...(s.profile ? { profile: s.profile } : {}) })),
     };
   }
 

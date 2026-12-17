@@ -119,3 +119,85 @@ describe('mesa com amigos', () => {
     expect(server.size).toBe(0);
   });
 });
+
+describe('mesa com amigos em duplas', () => {
+  function duplas(seed = 'duplas-teste') {
+    const finished: { seats: { seatId: string; result: string; place: number }[]; winners?: string[] }[] = [];
+    const server = new RoomServer(game, { randomBytes: (n) => randomBytes(n), randomId: () => randomUUID(), seed: () => seed, hooks: { finished: (r) => finished.push(r) } });
+    const ana = new Client(server);
+    ana.say({ t: 'create', name: 'Ana', players: 4 });
+    const { code } = ana.last('seated')!;
+    const join = (name: string) => {
+      const c = new Client(server);
+      c.say({ t: 'join', code, name });
+      return c;
+    };
+    return { server, ana, code, join, finished };
+  }
+
+  it('quatro cadeiras; o quinto não senta; mesa de 3 não abre', () => {
+    const { server, ana, join } = duplas();
+    expect(ana.last('room')!.room.maxSeats).toBe(4);
+    const others = ['Bia', 'Caio', 'Duda'].map(join);
+    expect(others.every((c) => c.error === undefined)).toBe(true);
+    expect(join('Edu').error).toBe('A mesa está cheia.');
+    const odd = new Client(server);
+    odd.say({ t: 'create', name: 'Edu', players: 3 });
+    expect(odd.error).toMatch(/2 ou 4/);
+    // Sem dizer o tamanho, a mesa é mano a mano, como antes.
+    const plain = new Client(server);
+    plain.say({ t: 'create', name: 'Fê' });
+    expect(plain.last('room')!.room.maxSeats).toBe(2);
+    server.shutdown();
+  });
+
+  it('cadeira vazia vira robô quando o anfitrião começa; robô de cadeira vazia não conta como abandono', () => {
+    const { server, ana, join, finished } = duplas();
+    const bia = join('Bia');
+    ana.say({ t: 'start' });
+    const seats = ana.last('room')!.room.seats;
+    expect(seats).toHaveLength(4);
+    expect(seats.map((s) => !!s.bot)).toEqual([false, false, true, true]);
+    expect(seats.every((s) => !s.replacedByBot)).toBe(true);
+    expect(new Set(seats.map((s) => s.name)).size).toBe(4);
+    expect(ana.view.players).toHaveLength(4);
+    // Ana (lugar 1) joga com o robô do lugar 3; Bia (lugar 2) com o do lugar 4.
+    expect(ana.view.players.map((p) => p.team)).toEqual([0, 1, 0, 1]);
+    for (let i = 0; i < 20000 && !ana.last('game')!.over; i++) vi.advanceTimersToNextTimer();
+    expect(ana.last('game')!.over).toBe(true);
+    expect(bia.last('game')!.over).toBe(true);
+    // Mesa com amigos sem conta não vai para o histórico; com o gancho, confere o resultado.
+    expect(finished).toHaveLength(0);
+    // Revanche: os robôs saem e voltam a completar a mesa no próximo começo.
+    ana.say({ t: 'rematch' });
+    expect(ana.last('room')!.room.seats.map((s) => s.name)).toEqual(['Ana', 'Bia']);
+    ana.say({ t: 'start' });
+    expect(ana.last('room')!.room.seats).toHaveLength(4);
+    server.shutdown();
+  });
+
+  it('pedido contra a dupla de gente e robô: o robô espera a pessoa responder', () => {
+    const { server, ana, join } = duplas();
+    const bia = join('Bia');
+    ana.say({ t: 'start' });
+    // Joga até a vez da Bia (lugar 2) com truco liberado. A dupla que responde é Ana (lugar 1) e robô (lugar 3).
+    for (let i = 0; i < 5000; i++) {
+      const v = bia.view;
+      if (v.turn === v.me && v.phase === 'play' && v.canRaiseTo === 3) break;
+      const a = ana.view;
+      if (a.turn === a.me || a.answering) ana.say({ t: 'act', action: a.phase === 'play' ? { type: 'play', playerId: a.me, index: 0 } : { type: 'accept', playerId: a.me } });
+      else if (v.turn === v.me || v.answering) bia.say({ t: 'act', action: v.phase === 'play' ? { type: 'play', playerId: v.me, index: 0 } : { type: 'accept', playerId: v.me } });
+      else vi.advanceTimersToNextTimer();
+    }
+    bia.say({ t: 'act', action: { type: 'raise', playerId: bia.view.me } });
+    expect(bia.view.phase).toBe('raise');
+    // Quem fala pela dupla, pela ordem, é o robô do lugar 3; mas a Ana está lá e tem a vez.
+    expect(bia.view.turn).toBe(ana.last('room')!.room.seats[2]!.id);
+    expect(ana.view.answering).toBe(true);
+    vi.advanceTimersByTime(game.botPaceMs! + TRICK_MS + HAND_MS);
+    expect(ana.view.phase).toBe('raise');
+    ana.say({ t: 'act', action: { type: 'accept', playerId: ana.view.me } });
+    expect(ana.view).toMatchObject({ phase: 'play', value: 3 });
+    server.shutdown();
+  });
+});

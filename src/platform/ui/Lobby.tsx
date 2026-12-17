@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { GameAction } from '../core/game';
+import { formatsOf, type GameAction } from '../core/game';
 import { CODE_LENGTH, normalizeCode } from '../online/protocol';
 import { disablePush, enablePush, pushState, type PushState } from '../pwa/push';
 import { DEFAULT_ROOM_ID, ROOMS, findRoom, prizeFor } from '../wallet';
@@ -39,7 +39,14 @@ export function Lobby<S, A extends GameAction, V>({ kit, onLocal, onOnline, onLo
   const [waiting, setWaiting] = useState<Record<string, number>>({});
   const [notice, setNotice] = useState<PushState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const players = game.rankedPlayers ?? game.maxPlayers;
+  const formats = formatsOf(game);
+  /** Tamanho da mesa: o do convite para a sala (`&jogadores=4`) ou o menor. */
+  const [players, setPlayers] = useState(() => {
+    const asked = Number(new URLSearchParams(location.search).get('jogadores'));
+    return formats.some((f) => f.players === asked) ? asked : formats[0]!.players;
+  });
+  const format = formats.find((f) => f.players === players) ?? formats[0]!;
+  const team = format.winners > 1;
   const room = findRoom(roomId)!;
   const who = name.trim() || 'Visitante';
   const setName = (value: string) => {
@@ -98,16 +105,26 @@ export function Lobby<S, A extends GameAction, V>({ kit, onLocal, onOnline, onLo
             ))}
           </div>
 
+          {formats.length > 1 && !invited && (
+            <div className="segmented formats" role="radiogroup" aria-label="Tamanho da mesa">
+              {formats.map((f) => (
+                <button key={f.players} type="button" role="radio" aria-checked={f.players === players} onClick={() => { play('tap'); setPlayers(f.players); }}>
+                  {f.title} <small>{f.players} jogadores</small>
+                </button>
+              ))}
+            </div>
+          )}
+
           {mode === 'bots' && <>
-            <p>Partida de treino mano a mano. Não precisa de conta e não vale fichas.</p>
+            <p>Partida de treino {format.title.toLowerCase()}{team ? ', com um robô de parceiro' : ''}. Não precisa de conta e não vale fichas.</p>
             {nameField}
             <button type="button" className="primary big" onClick={() => { play('tap'); onLocal(who, players - 1); }}>Jogar agora</button>
           </>}
 
           {mode === 'friends' && <>
-            <p>{invited ? 'Você foi convidado para uma mesa. Coloque seu nome e entre.' : 'Abra a mesa e mande o convite. Ninguém precisa de conta e não vale fichas.'}</p>
+            <p>{invited ? 'Você foi convidado para uma mesa. Coloque seu nome e entre.' : `Abra a mesa e mande o convite. Cadeira que ficar vazia vira robô quando você começar. Ninguém precisa de conta e não vale fichas.`}</p>
             {nameField}
-            {!invited && <button type="button" className="primary big" onClick={() => { play('tap'); onOnline({ kind: 'create' }, who); }}>Abrir mesa</button>}
+            {!invited && <button type="button" className="primary big" onClick={() => { play('tap'); onOnline({ kind: 'create', players }, who); }}>Abrir mesa</button>}
             <form className="join-code" onSubmit={(e) => { e.preventDefault(); if (code.length === CODE_LENGTH) onOnline({ kind: 'join', code }, who); }}>
               <label>{invited ? 'Código do convite' : 'Ou entre com um código'}
                 <input value={code} placeholder="ABCDE" maxLength={CODE_LENGTH} autoCapitalize="characters" autoComplete="off" spellCheck={false}
@@ -118,13 +135,15 @@ export function Lobby<S, A extends GameAction, V>({ kit, onLocal, onOnline, onLo
           </>}
 
           {mode === 'chips' && <>
-            <p>O servidor sorteia o adversário. Quem vence leva a entrada dos dois.</p>
+            <p>{team
+              ? `O servidor sorteia parceiro e adversários. A dupla que vence divide a entrada dos ${players}.`
+              : players === 2 ? 'O servidor sorteia o adversário. Quem vence leva a entrada dos dois.' : `O servidor sorteia os adversários. Quem vence leva a entrada dos ${players}.`}</p>
             <div className="rooms" role="radiogroup" aria-label="Mesa, pela entrada">
               {ROOMS.map((r) => (
                 <button key={r.id} type="button" role="radio" aria-checked={r.id === roomId} onClick={() => { play('chip'); setRoomId(r.id); }}>
                   <b>{r.title}</b>
                   <small>Entrada {r.entryFee.toLocaleString('pt-BR')}</small>
-                  <small>Prêmio {prizeFor(r.entryFee, players).toLocaleString('pt-BR')}</small>
+                  <small>Prêmio {Math.floor(prizeFor(r.entryFee, players) / format.winners).toLocaleString('pt-BR')}{team ? ' cada' : ''}</small>
                   {(waiting[r.id] ?? 0) > 0 && <em>{waiting[r.id]} na fila</em>}
                 </button>
               ))}
@@ -134,7 +153,7 @@ export function Lobby<S, A extends GameAction, V>({ kit, onLocal, onOnline, onLo
             ) : balance !== null && balance < room.entryFee ? (
               <p className="message" role="status">Faltam {chips(room.entryFee - balance)} para essa mesa. Escolha uma entrada menor.</p>
             ) : (
-              <button type="button" className="primary big" disabled={balance === null} onClick={() => { play('tap'); onOnline({ kind: 'queue', roomId, players }, who); }}>Procurar adversário</button>
+              <button type="button" className="primary big" disabled={balance === null} onClick={() => { play('tap'); onOnline({ kind: 'queue', roomId, players }, who); }}>{players === 2 ? 'Procurar adversário' : 'Procurar mesa'}</button>
             )}
             {notice && notice !== 'unsupported' && notice !== 'denied' && (
               <button type="button" aria-pressed={notice === 'on'} onClick={toggleNotice}>{notice === 'on' ? 'Desligar aviso de fila' : 'Avisar quando houver gente'}</button>

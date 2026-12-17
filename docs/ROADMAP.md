@@ -1,6 +1,6 @@
 # Próximos passos
 
-1. **Duplas no truco.** O motor já joga com 4 (testado). Faltam o prêmio para os dois vencedores (`Outcome.winner` é um só), robôs nas cadeiras vazias da mesa com amigos e a tela com 4 lugares.
+1. ~~**Duplas no truco.**~~ Feito na branch `truco-duplas`. Falta: deixar o anfitrião escolher quem é parceiro de quem (hoje a dupla sai da ordem de chegada: 1º e 3º contra 2º e 4º).
 2. **Vários jogos no mesmo servidor.** Escolher o jogo ao criar a mesa e ao entrar na fila, e o salão com a lista de jogos.
 3. **Trazer os outros jogos** de `prototipo/`: Truco Mineiro, Dominó, Poker. E o MIL, se o Michael quiser.
 4. **Fichas para quem zerou.** Hoje só os desafios da semana repõem. O protótipo tinha bônus diário.

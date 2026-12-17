@@ -27,6 +27,11 @@ export interface MatchRecord {
   startedAt: string;
   endedAt: string;
   seats: SeatRecord[];
+  /**
+   * Lugares que venceram a partida (a dupla inteira), inclusive quem abandonou.
+   * O prêmio da mesa paga se divide entre eles; a parte de quem abandonou não é paga.
+   */
+  winners?: string[];
   /** Ações aceitas, na ordem (inclui as automáticas por tempo). */
   actions: unknown[];
 }

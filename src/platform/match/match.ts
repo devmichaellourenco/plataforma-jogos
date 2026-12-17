@@ -1,4 +1,4 @@
-import { runBots, type GameAction, type GameBot, type GameModule, type PlayerId, type SeatSetup } from '../core/game';
+import { botToAct, formatFor, playersText, runBots, type GameAction, type GameBot, type GameModule, type PlayerId, type SeatSetup } from '../core/game';
 import { findRoom, prizeFor, type Coins } from '../wallet';
 
 /**
@@ -16,13 +16,14 @@ export interface Stake {
   roomId: string;
   title: string;
   entryFee: Coins;
-  /** O que o vencedor recebe: a entrada de todos. */
+  /** O que cada vencedor recebe: a entrada de todos, dividida pela dupla quando é em duplas. */
   prize: Coins;
 }
 
-export function stakeFor(roomId: string, players: number): Stake | null {
+/** `winners`: quantos vencem juntos (dupla: 2). */
+export function stakeFor(roomId: string, players: number, winners = 1): Stake | null {
   const room = findRoom(roomId);
-  return room ? { roomId: room.id, title: room.title, entryFee: room.entryFee, prize: prizeFor(room.entryFee, players) } : null;
+  return room ? { roomId: room.id, title: room.title, entryFee: room.entryFee, prize: Math.floor(prizeFor(room.entryFee, players) / winners) } : null;
 }
 
 export interface MatchSetup {
@@ -51,8 +52,8 @@ function settle<S, A extends GameAction, V>(game: GameModule<S, A, V>, state: S,
 
 export function startFriendlyMatch<S, A extends GameAction, V>(game: GameModule<S, A, V>, setup: MatchSetup): Match<S> {
   const players = setup.botCount + 1;
-  if (!Number.isInteger(setup.botCount) || players < game.minPlayers || players > game.maxPlayers) {
-    throw new Error(`${game.title} é para ${game.minPlayers} a ${game.maxPlayers} jogadores.`);
+  if (!Number.isInteger(setup.botCount) || !formatFor(game, players)) {
+    throw new Error(`${game.title} é para ${playersText(game)} jogadores.`);
   }
   // A semente escolhe quem está no bar hoje.
   const first = Array.from(setup.seed).reduce((n, ch) => n + ch.charCodeAt(0), 0);
@@ -71,9 +72,9 @@ export function playHuman<S, A extends GameAction, V>(game: GameModule<S, A, V>,
   return { match: { ...match, previous: match.state, state: settle(game, result.state, match.bots) } };
 }
 
-/** Robô que precisa agir agora; null na vez do humano ou no fim. */
+/** Robô que precisa agir agora; null na vez do humano (inclusive quando a dupla dele responde) ou no fim. */
 export function nextBot<S, A extends GameAction, V>(game: GameModule<S, A, V>, match: Match<S>): PlayerId | null {
-  return game.turn(match.state)?.playerIds.find((id) => match.bots[id]) ?? null;
+  return botToAct(game.turn(match.state), (id) => !!match.bots[id]) ?? null;
 }
 
 /** Uma jogada de um robô, para jogos com ritmo (`botPaceMs`). */

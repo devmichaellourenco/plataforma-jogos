@@ -35,12 +35,20 @@ export interface TurnInfo {
   limitMs: number | null;
   /** Muda sempre que o relógio deve recomeçar (nova vez, nova fase). */
   key: string;
+  /**
+   * Basta um dos listados agir, e ele fala por todos (a dupla responde ao truco).
+   * A plataforma espera a pessoa antes de deixar um robô responder.
+   * Sem ele, cada um dos listados precisa agir (escolha simultânea).
+   */
+  anyOf?: boolean;
 }
 
 export interface Outcome {
   over: boolean;
-  /** Vencedor, quando acabou; null em empate ou enquanto a partida corre. */
+  /** Vencedor, quando acabou; null em empate ou enquanto a partida corre. Em duplas, um da dupla vencedora. */
   winner: PlayerId | null;
+  /** Todos que venceram juntos (a dupla), quando acabou. Sem ele, só `winner`. */
+  winners?: PlayerId[];
   /**
    * Colocação final de cada jogador (1 = primeiro; empatados dividem a colocação), quando acabou.
    * Sem ela, a plataforma usa só o vencedor: 1 para ele, 2 para os outros (ranking, E21).
@@ -55,14 +63,26 @@ export interface GameBot<V, A extends GameAction> {
   act(view: V, playerId: PlayerId): A;
 }
 
+/** Um jeito de montar a mesa: quantos jogam e quantos vencem juntos. */
+export interface TableFormat {
+  players: number;
+  /** Nome no salão: "Mano a mano", "Em duplas". */
+  title: string;
+  /** Quantos dividem o prêmio quando vencem (dupla: 2). */
+  winners: number;
+}
+
 export interface GameModule<S, A extends GameAction, V> {
   /** Identificador curto e estável (vai para o banco e para o endereço): `truco-paulista`. */
   readonly id: string;
   readonly title: string;
   readonly minPlayers: number;
   readonly maxPlayers: number;
-  /** Mesas de fichas têm sempre este número de jogadores; sem ele, cada um escolhe o tamanho. */
-  readonly rankedPlayers?: number;
+  /**
+   * Tamanhos de mesa aceitos, em todos os modos. Sem eles, qualquer número de `minPlayers`
+   * a `maxPlayers`, cada um vencendo sozinho.
+   */
+  readonly formats?: readonly TableFormat[];
 
   create(players: SeatSetup[], seed: string): S;
   /** Único ponto de mudança. Ação inválida devolve erro e não muda nada. */
@@ -91,6 +111,42 @@ export interface GameModule<S, A extends GameAction, V> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyGameModule = GameModule<any, any, any>;
 
+/** Tamanhos de mesa do jogo, do menor para o maior. */
+export function formatsOf(game: AnyGameModule): TableFormat[] {
+  if (game.formats) return [...game.formats].sort((a, b) => a.players - b.players);
+  return Array.from({ length: game.maxPlayers - game.minPlayers + 1 }, (_, i) => {
+    const players = game.minPlayers + i;
+    return { players, title: `${players} jogadores`, winners: 1 };
+  });
+}
+
+/** "2 a 5" ou "2 ou 4": quantos jogadores o jogo aceita, para mensagens. */
+export function playersText(game: AnyGameModule): string {
+  const n = formatsOf(game).map((f) => f.players);
+  const contiguous = n.every((x, i) => i === 0 || x === n[i - 1]! + 1);
+  if (n.length === 1) return String(n[0]);
+  return contiguous ? `${n[0]} a ${n.at(-1)}` : `${n.slice(0, -1).join(', ')} ou ${n.at(-1)}`;
+}
+
+export function formatFor(game: AnyGameModule, players: number): TableFormat | undefined {
+  return formatsOf(game).find((f) => f.players === players);
+}
+
+/** Todos os vencedores do resultado. */
+export function winnersOf(outcome: Outcome): PlayerId[] {
+  return outcome.winners ?? (outcome.winner === null ? [] : [outcome.winner]);
+}
+
+/**
+ * O robô que deve agir agora, ou undefined. Na vez de uma dupla (`anyOf`), a pessoa responde
+ * antes: o robô só age se não houver gente entre os listados.
+ */
+export function botToAct(turn: TurnInfo | null, isBot: (id: PlayerId) => boolean): PlayerId | undefined {
+  if (!turn) return undefined;
+  if (turn.anyOf && turn.playerIds.some((id) => !isBot(id))) return undefined;
+  return turn.playerIds.find(isBot);
+}
+
 /** Ações que bots precisam fazer agora, até um humano precisar agir ou a partida acabar. */
 export function runBots<S, A extends GameAction, V>(
   game: GameModule<S, A, V>,
@@ -101,8 +157,7 @@ export function runBots<S, A extends GameAction, V>(
 ): S {
   let s = state;
   for (let guard = 0; guard < 10_000; guard++) {
-    const turn = game.turn(s);
-    const playerId = turn?.playerIds.find((id) => bots[id]);
+    const playerId = botToAct(game.turn(s), (id) => !!bots[id]);
     if (!playerId) return s;
     const action = bots[playerId]!.act(game.view(s, playerId), playerId);
     const result = game.apply(s, { ...action, playerId });
