@@ -183,6 +183,9 @@ export function buzz(pattern: number | number[]): void {
   navigator.vibrate(pattern);
 }
 
+/** Está no mudo? (para sons de um jogo, feitos fora daqui). */
+export const isMuted = () => muted;
+
 export function setMuted(value: boolean): void {
   muted = value;
   localStorage.setItem(MUTE_KEY, value ? '1' : '0');

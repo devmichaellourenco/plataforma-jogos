@@ -12,8 +12,14 @@ const LEAF: Record<CropId, string> = {
   mandioca: '#5e8f2e', algodao: '#6c8f3a', pimenta: '#3f7f2a', caju: '#58852e', umbu: '#6b8a33',
 };
 
+/** Cor do botão ou flor que aparece na terceira fase, antes de madurar. */
+const BUD: Record<CropId, string> = {
+  coentro: '#f4f1e0', feijao: '#c9a2e8', milho: '#f3d36b', jerimum: '#ffb52e', melancia: '#ffe15a',
+  mandioca: '#d6e86a', algodao: '#ffe58a', pimenta: '#ffffff', caju: '#ff8aa0', umbu: '#fff3c4',
+};
+
 /** Cada planta madura, desenhada em volta do centro (50, 52). */
-function Ripe({ crop }: { crop: CropId }) {
+export function Ripe({ crop }: { crop: CropId }) {
   switch (crop) {
     case 'coentro':
       return (
@@ -114,7 +120,7 @@ function Ripe({ crop }: { crop: CropId }) {
 }
 
 /** Planta em crescimento: 0 covinha com semente, 1 broto, 2 pé com folhas. */
-function Growing({ crop, stage }: { crop: CropId; stage: 0 | 1 | 2 }) {
+export function Growing({ crop, stage }: { crop: CropId; stage: 0 | 1 | 2 }) {
   const leaf = LEAF[crop];
   if (stage === 0) {
     return (
@@ -140,29 +146,30 @@ function Growing({ crop, stage }: { crop: CropId; stage: 0 | 1 | 2 }) {
         <path key={i} d={`M50 ${y} C${50 + side! * 12} ${y! - 2} ${50 + side! * 20} ${y! - 10} ${50 + side! * 22} ${y! - 16} C${50 + side! * 10} ${y! - 16} ${50 + side! * 4} ${y! - 8} 50 ${y} Z`} fill={leaf} />
       ))}
       <ellipse cx="50" cy="30" rx="7" ry="10" fill={leaf} />
+      {[[50, 22], [36, 30], [64, 30]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="4.5" fill={BUD[crop]} />)}
     </g>
   );
 }
 
 /** O que aparece por cima do canteiro com problema. */
-function ProblemArt({ kind }: { kind: ProblemKind }) {
+export function ProblemArt({ kind }: { kind: ProblemKind }) {
   if (kind === 'mato') {
     return (
-      <g stroke={OUT} strokeWidth="2" strokeLinejoin="round" fill="#9a9a2a">
+      <g className="weed" stroke={OUT} strokeWidth="2" strokeLinejoin="round" fill="#9a9a2a">
         <path d="M14 84 L18 66 L22 80 L26 62 L30 84 Z" /><path d="M72 86 L76 68 L80 82 L84 64 L88 86 Z" />
       </g>
     );
   }
   if (kind === 'praga') {
     return (
-      <g stroke={OUT} strokeWidth="2">
+      <g className="pest" stroke={OUT} strokeWidth="2">
         {[0, 1, 2, 3].map((i) => <circle key={i} cx={66 + i * 6} cy={44 - (i % 2) * 3} r="4.5" fill="#8bd24a" />)}
         <circle cx="90" cy="42" r="5" fill="#5aa02c" /><circle cx="91" cy="41" r="1.2" fill={OUT} />
       </g>
     );
   }
   return (
-    <g stroke={OUT} strokeWidth="2" fill="none">
+    <g className="dry" stroke={OUT} strokeWidth="2" fill="none">
       <path d="M20 86 L28 80 L26 74 M72 88 L80 82 L88 84 M44 92 L52 86 L60 90" stroke="#5a2c12" />
       <path d="M80 18 c-6 8 -8 12 -8 16 a8 8 0 0 0 16 0 c0 -4 -2 -8 -8 -16 Z" fill="#9fd6f5" />
     </g>

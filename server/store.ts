@@ -558,9 +558,9 @@ export class SqliteStore implements AccountStore, LedgerStore, RecordStore, Rati
   }
 
   recentFarms(exceptId: string, limit: number): FarmRow[] {
-    return this.all<Row>(`SELECT f.account_id, a.nickname, f.data FROM farms f JOIN accounts a ON a.id = f.account_id
+    return this.all<Row>(`SELECT f.account_id, a.nickname, a.avatar, f.data FROM farms f JOIN accounts a ON a.id = f.account_id
       WHERE f.account_id <> ? ORDER BY f.updated_at DESC LIMIT ?`, exceptId, limit)
-      .map((r) => ({ accountId: String(r.account_id), nickname: String(r.nickname), data: String(r.data) }));
+      .map((r) => ({ accountId: String(r.account_id), nickname: String(r.nickname), avatar: String(r.avatar ?? ''), data: String(r.data) }));
   }
 
   eraseAccount(accountId: string, at: number): void {
