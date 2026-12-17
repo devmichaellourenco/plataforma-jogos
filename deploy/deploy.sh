@@ -55,7 +55,8 @@ publish() {
   echo "== Envio"
   local pack remote_dir
   pack="$(mktemp -d)"
-  trap 'rm -rf "$pack"' EXIT
+  # O caminho entra já expandido: quando o script termina, a variável local não existe mais.
+  trap "rm -rf '$pack'" EXIT
   mkdir "$pack/new"
   cp -R dist "$pack/new/site"
   cp dist-server/server.mjs deploy/backup.sh deploy/remoto.sh "$pack/new/"
