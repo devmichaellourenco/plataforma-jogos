@@ -8,6 +8,7 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import { CROP, MAX_PLOTS, PROBLEMS, stageAt, type ImprovementId, type PlotView } from '../engine';
 import { CoinIcon, Growing, ProblemArt, Ripe } from './art';
 import { BackImprovements, FrontImprovements, Greenery, House, mix } from './Homestead';
+import { Stations, type Station, type StationId } from './Stations';
 
 const OUT = '#3a120d';
 export const TILE_W = 136;
@@ -69,6 +70,9 @@ export interface SceneProps {
   effects: Effect[];
   /** Tela estreita (celular): a câmera chega perto da roça e as etiquetas crescem. */
   compact?: boolean;
+  /** Lugares da produção (galinheiro, curral, casa de farinha) e o toque neles (sem toque na visita). */
+  stations?: readonly Station[];
+  onStation?: (id: StationId, el: Element) => void;
   /** Teclado: Enter ou espaço num canteiro. */
   onActivate?: (plot: number) => void;
   svgRef?: Ref<SVGSVGElement>;
@@ -316,7 +320,7 @@ function EffectArt({ kind }: { kind: EffectKind }) {
 const WATER_CAN = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#3a120d" stroke-width="2" stroke-linejoin="round"><path fill="#4fa3c7" d="M7 13 H21 L20 27 H8 Z"/><path fill="none" d="M10 13 C10 7 18 7 18 13"/><path fill="#4fa3c7" d="M21 16 L29 9 L30 11 L22 21 Z"/></g></svg>')}`;
 
 /** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
-export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
+export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, stations = [], onStation, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
   const hour = hourOf(now);
   const night = phaseOf(hour) === 'noite';
   const k = compact ? 1.5 : 1;
@@ -338,7 +342,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         </pattern>
       </defs>
       <Sky hour={hour} lush={lush} />
-      <BackImprovements has={improvements} />
+      <BackImprovements has={improvements} millBusy={stations.some((x) => x.id === 'farinha' && x.busy)} compact={compact} />
       <House tier={house} night={night} />
       <Umbuzeiro />
       <Chicken />
@@ -353,14 +357,15 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         </g>
       )}
       <Greenery lush={lush} />
-      <FrontImprovements has={improvements} />
-      <Mandacaru x={improvements.includes('curral') ? 990 : 920} y={improvements.includes('curral') ? 492 : 470} s={1.1} />
+      <FrontImprovements has={improvements} compact={compact} />
+      <Mandacaru x={improvements.includes('curral') && !compact ? 990 : 920} y={improvements.includes('curral') && !compact ? 492 : 470} s={1.1} />
       <Mandacaru x={70} y={520} s={0.8} />
       <g fill="#a9a29a" stroke={OUT} strokeWidth="2">
         {!improvements.includes('acude') && <ellipse cx="860" cy="545" rx="16" ry="9" />}
         <ellipse cx="180" cy="430" rx="11" ry="7" />
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
+      <Stations stations={stations} onStation={onStation} compact={compact} />
       {night && <rect x="-3000" y="-3000" width="7000" height="7000" fill="#0a1638" opacity=".38" pointerEvents="none" />}
 
       {/* Etiquetas por cima de todos os canteiros (o da frente não cobre a do de trás). */}

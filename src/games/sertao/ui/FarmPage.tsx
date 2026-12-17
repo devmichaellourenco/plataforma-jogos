@@ -23,6 +23,7 @@ import { Exchange } from './Exchange';
 import { Tour, tourSeen } from './Tour';
 import { House, lushOf } from './Homestead';
 import { Scene, type Effect, type EffectKind } from './Scene';
+import type { Station, StationId } from './Stations';
 import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
 import { TOOLS, toolAction, toolCursor, toolImage, type Tool } from './tools';
 
@@ -590,6 +591,22 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const madeReady = view.animals.some((a) => a.open && a.ready > 0) || view.mill.queue.some((t) => t <= now);
   const medalReady = view.goals.some((g) => g.claimable);
   const act = (action: FarmAction, el: HTMLElement) => run(action, null, el.getBoundingClientRect());
+  // Lugares da produção na cena. Na visita, só o desenho do que o vizinho tem.
+  const myStations: Station[] = [
+    { id: 'ovo', owned: true, ready: view.animals.find((a) => a.product === 'ovo')?.ready ?? 0 },
+    { id: 'leite', owned: view.improvements.includes('curral'), ready: view.animals.find((a) => a.product === 'leite' && a.open)?.ready ?? 0 },
+    { id: 'farinha', owned: view.mill.open, ready: view.mill.queue.filter((t) => t <= now).length, busy: view.mill.queue.some((t) => t > now) },
+  ];
+  const stations: Station[] = visit
+    ? [{ id: 'ovo', owned: true, ready: 0 }, ...(['leite', 'farinha'] as const).map((id) => ({ id, owned: visit.farm.improvements.includes(id === 'leite' ? 'curral' : 'farinha'), ready: 0 }))]
+    : myStations;
+  /** Toque num lugar da produção: recolhe o que está pronto; senão abre o painel com o tempo que falta. */
+  const onStation = (id: StationId, el: Element) => {
+    const st = myStations.find((x) => x.id === id);
+    if (st?.owned && st.ready > 0) { run({ type: 'collect', product: id }, null, el.getBoundingClientRect()); return; }
+    play('tap');
+    setPanel('producao');
+  };
   const shop = () => setGemShop(true);
 
   /** Botões da borda: cada um abre um painel. `alert` acende o aviso de que tem coisa para fazer lá. */
@@ -627,6 +644,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
           plots={visit ? visit.farm.plots : view.plots} now={now} visiting={!!visit} compact={narrow}
           house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
           lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
+          stations={stations} onStation={visit ? undefined : onStation}
           forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
           selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
           cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction={visit || tool === 'mao' ? 'pan-y' : 'none'}
