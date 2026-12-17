@@ -428,3 +428,9 @@
 .order-items { gap: 16px; padding: 4px 8px 4px 2px; }
 .order-items .stock-icon.got .qty { background: #cfe8b5; }
 .order-need { font-weight: 700; font-size: 14px; color: #8a3b1e; } .order-need.ok { color: #2f6b22; }
+
+/* Barra lateral no computador: letra maior para ler sem esforço. */
+@media (min-width: 641px) {
+  .farm-rail button { width: 76px; font-size: 13px; padding: 7px 2px 5px; }
+  .farm-rail button svg { width: 28px; height: 28px; }
+}

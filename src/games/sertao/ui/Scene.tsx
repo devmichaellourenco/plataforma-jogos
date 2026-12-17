@@ -401,7 +401,8 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       )}
       <Greenery lush={lush} />
       <FrontImprovements has={improvements} compact={compact} />
-      <Mandacaru x={improvements.includes('curral') && !compact ? 990 : 920} y={improvements.includes('curral') && !compact ? 492 : 470} s={1.1} />
+      {/* No computador o mandacaru fica abaixo do curral, longe da placa e da cerca. */}
+      <Mandacaru x={compact ? 920 : 985} y={compact ? 470 : 578} s={1.1} />
       <Mandacaru x={70} y={520} s={0.8} />
       <g fill="#a9a29a" stroke={OUT} strokeWidth="2">
         {!improvements.includes('acude') && <ellipse cx="860" cy="545" rx="16" ry="9" />}
