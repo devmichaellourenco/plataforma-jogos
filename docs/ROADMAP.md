@@ -4,5 +4,5 @@
 2. **Vários jogos no mesmo servidor.** Escolher o jogo ao criar a mesa e ao entrar na fila, e o salão com a lista de jogos.
 3. **Trazer os outros jogos** de `prototipo/`: Truco Mineiro, Dominó, Poker. E o MIL, se o Michael quiser.
 4. **Fichas para quem zerou.** Hoje só os desafios da semana repõem. O protótipo tinha bônus diário.
-5. **Publicar.** `deploy/deploy.sh` foi adaptado do MIL e ainda não foi usado. Ele troca o Caddyfile da máquina inteira: não rode na máquina do MIL sem juntar os dois sites. Para o código de entrada chegar a qualquer pessoa, é preciso domínio verificado no Resend.
+5. **Publicar** na mesma máquina do MIL: `deploy/deploy.sh ler` mostra a máquina sem mudar nada; `deploy/deploy.sh publicar` envia. Ver `docs/DEPLOY.md`. Para o código de entrada chegar a qualquer pessoa, falta um domínio verificado no Resend.
 6. **Antes de abrir ao público:** revisar a política de privacidade com um advogado.
