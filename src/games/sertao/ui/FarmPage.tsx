@@ -175,7 +175,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   /** Canteiro vazio tocado com a mão: a semente escolhida vai para ele. */
   const [seedFor, setSeedFor] = useState<number | null>(null);
   // A dica da ferramenta aparece ao trocar de ferramenta e some sozinha depois de alguns segundos.
-  const [hintGone, setHintGone] = useState<Tool | null>(null);
+  const [hintGone, setHintGone] = useState<Tool | null>('mao'); // ao abrir, sem dica: a visita guiada já explica a Mão
   const hintOn = hintGone !== tool;
   useEffect(() => {
     const t = setTimeout(() => setHintGone(tool), 4500);

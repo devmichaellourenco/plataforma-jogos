@@ -434,3 +434,8 @@
   .farm-rail button { width: 76px; font-size: 13px; padding: 7px 2px 5px; }
   .farm-rail button svg { width: 28px; height: 28px; }
 }
+@media (min-width: 641px) and (max-height: 740px) {
+  .farm-rail { gap: 5px; }
+  .farm-rail button { width: 70px; font-size: 12px; padding: 4px 2px 3px; }
+  .farm-rail button svg { width: 22px; height: 22px; }
+}
