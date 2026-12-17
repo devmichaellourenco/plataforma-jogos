@@ -23,6 +23,7 @@ import { Exchange } from './Exchange';
 import { Tour, tourSeen } from './Tour';
 import { House, lushOf } from './Homestead';
 import { Slider } from './Slider';
+import { clampCamera, COMPACT_BOX, homeCamera, MAX_ZOOM, unitsPerPixel, viewBoxOf, WIDE_BOX, zoomAt, type Camera } from './camera';
 import { Scene, type Effect, type EffectKind } from './Scene';
 import type { Station, StationId } from './Stations';
 import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
@@ -190,6 +191,21 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const svgRef = useRef<SVGSVGElement>(null);
   const coinsRef = useRef<HTMLButtonElement>(null);
   const [fullscreen, toggleFullscreen] = useFullscreen();
+  const [cam, setCam] = useState<Camera>(() => homeCamera(matchMedia(NARROW).matches ? COMPACT_BOX : WIDE_BOX));
+  // Computador: Ctrl + roda do mouse aproxima no ponto do mouse (sem Ctrl, a roda não mexe na cena).
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const box = matchMedia(NARROW).matches ? COMPACT_BOX : WIDE_BOX;
+      const rect = svg.getBoundingClientRect();
+      setCam((c) => zoomAt(clampCamera(c, box), box, rect, e.clientX, e.clientY, c.zoom * Math.exp(-e.deltaY / 300)));
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  });
   const barnRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<Set<number> | null>(null);
   const now = useClock(offset);
@@ -514,9 +530,31 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     return el ? Number(el.getAttribute('data-plot')) : null;
   };
 
+  // Câmera: dois dedos aproximam; um dedo (ou o mouse) fora dos canteiros arrasta a cena quando ela está de perto.
+  const camBox = narrow ? COMPACT_BOX : WIDE_BOX;
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ kind: 'pan'; x: number; y: number; cam: Camera } | { kind: 'pinch'; dist: number; cam: Camera } | null>(null);
+  const svgRect = () => svgRef.current?.getBoundingClientRect() ?? null;
+  const pinchDist = () => { const [a, b] = [...pointers.current.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+  const pinchMid = () => { const [a, b] = [...pointers.current.values()]; return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null; };
+
   function onDown(e: ReactPointerEvent<SVGSVGElement>) {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // Segundo dedo: vira zoom e cancela o arrasto de ferramenta.
+      endDrag();
+      gesture.current = { kind: 'pinch', dist: pinchDist(), cam };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const i = plotAt(e.clientX, e.clientY);
-    if (i === null) return;
+    if (i === null) {
+      if (cam.zoom > 1 && e.button === 0) {
+        gesture.current = { kind: 'pan', x: e.clientX, y: e.clientY, cam };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
     setHover(null);
     if (visit) { visitPlot(i); return; }
     touchPlot(i);
@@ -529,6 +567,19 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   }
 
   function onMove(e: ReactPointerEvent<SVGSVGElement>) {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    const rect = svgRect();
+    if (g && rect) {
+      if (g.kind === 'pinch' && pointers.current.size >= 2) {
+        const mid = pinchMid()!;
+        setCam(zoomAt(g.cam, camBox, rect, mid.x, mid.y, g.cam.zoom * (pinchDist() / Math.max(1, g.dist))));
+      } else if (g.kind === 'pan') {
+        const u = unitsPerPixel(g.cam, camBox, rect);
+        setCam(clampCamera({ ...g.cam, x: g.cam.x - (e.clientX - g.x) * u, y: g.cam.y - (e.clientY - g.y) * u }, camBox));
+      }
+      return;
+    }
     const i = plotAt(e.clientX, e.clientY);
     if (drag.current) {
       if (i !== null && !drag.current.has(i)) {
@@ -541,6 +592,12 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   }
 
   const endDrag = () => { drag.current = null; setDragging(false); };
+  const endPointer = (e: ReactPointerEvent<SVGSVGElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2 && gesture.current?.kind === 'pinch') gesture.current = null;
+    if (pointers.current.size === 0) gesture.current = null;
+    endDrag();
+  };
 
   async function openNeighbors() {
     setPanel('vizinhos');
@@ -632,6 +689,10 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     { id: 'vizinhos', name: 'Vizinhos', icon: <NeighborsIcon /> },
     { id: 'ajuda', name: 'Ajuda', icon: <HelpIcon /> },
   ].filter((r) => !narrow || r.id !== 'ajuda') as typeof rail;
+  const zoomBy = (k: number) => {
+    const rect = svgRect();
+    if (rect) setCam(zoomAt(cam, camBox, rect, rect.left + rect.width / 2, rect.top + rect.height / 2, cam.zoom * k));
+  };
   const openPanel = (id: Panel) => {
     play('tap');
     if (id === 'vizinhos') { void openNeighbors(); return; }
@@ -657,13 +718,18 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
           plots={visit ? visit.farm.plots : view.plots} now={now} visiting={!!visit} compact={narrow}
           house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
           lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
-          stations={stations} onStation={visit ? undefined : onStation}
+          stations={stations} onStation={visit ? undefined : onStation} viewBox={viewBoxOf(clampCamera(cam, camBox), camBox)}
           forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
           selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
-          cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction={visit || tool === 'mao' ? 'pan-y' : 'none'}
+          cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction="none"
           onActivate={(i) => (visit ? visitPlot(i) : touchPlot(i))}
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={endDrag} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={endPointer} onPointerCancel={endPointer} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
         />
+        <div className="zoom-ctl" role="group" aria-label="Aproximar a roça">
+          <button type="button" aria-label="Aproximar" disabled={cam.zoom >= MAX_ZOOM} onClick={() => zoomBy(1.35)}>+</button>
+          <button type="button" aria-label="Afastar" disabled={cam.zoom <= 1} onClick={() => zoomBy(1 / 1.35)}>−</button>
+          {cam.zoom > 1 && <button type="button" className="recenter" aria-label="Ver a roça inteira" title="Ver a roça inteira" onClick={() => setCam(homeCamera(camBox))}>⤢</button>}
+        </div>
       </div>
 
       <div className="farm-hud">

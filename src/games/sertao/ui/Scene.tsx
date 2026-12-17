@@ -70,6 +70,8 @@ export interface SceneProps {
   effects: Effect[];
   /** Tela estreita (celular): a câmera chega perto da roça e as etiquetas crescem. */
   compact?: boolean;
+  /** viewBox da câmera (zoom e deslocamento); sem ele, a cena inteira. */
+  viewBox?: string;
   /** Lugares da produção (galinheiro, curral, casa de farinha) e o toque neles (sem toque na visita). */
   stations?: readonly Station[];
   onStation?: (id: StationId, el: Element) => void;
@@ -83,6 +85,7 @@ export interface SceneProps {
   onPointerMove?: (e: ReactPointerEvent<SVGSVGElement>) => void;
   onPointerUp?: (e: ReactPointerEvent<SVGSVGElement>) => void;
   onPointerLeave?: (e: ReactPointerEvent<SVGSVGElement>) => void;
+  onPointerCancel?: (e: ReactPointerEvent<SVGSVGElement>) => void;
 }
 
 /** Postes de cerca de um ponto a outro. */
@@ -332,7 +335,7 @@ function EffectArt({ kind }: { kind: EffectKind }) {
 const WATER_CAN = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#3a120d" stroke-width="2" stroke-linejoin="round"><path fill="#4fa3c7" d="M7 13 H21 L20 27 H8 Z"/><path fill="none" d="M10 13 C10 7 18 7 18 13"/><path fill="#4fa3c7" d="M21 16 L29 9 L30 11 L22 21 Z"/></g></svg>')}`;
 
 /** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
-export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, stations = [], onStation, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
+export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
   const hour = hourOf(now);
   const night = phaseOf(hour) === 'noite';
   const k = compact ? 1.5 : 1;
@@ -346,7 +349,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
     },
   });
   return (
-    <svg ref={svgRef} viewBox={compact ? "80 110 800 490" : "0 30 1000 570"} className={`scene-svg ${night ? 'is-night' : ''}`} role="group" aria-label={sign ?? 'Sua roça'}
+    <svg ref={svgRef} viewBox={viewBox ?? (compact ? "80 110 800 490" : "0 30 1000 570")} className={`scene-svg ${night ? 'is-night' : ''}`} role="group" aria-label={sign ?? 'Sua roça'}
       style={{ cursor, touchAction }} {...handlers}>
       <defs>
         <pattern id="sertao-dots" width="22" height="22" patternUnits="userSpaceOnUse">
