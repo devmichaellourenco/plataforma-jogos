@@ -322,3 +322,11 @@
   .hud-me .hud-back { white-space: nowrap; }
 }
 @keyframes sertao-sheet { from { transform: translateY(60px); opacity: 0; } }
+
+/* Lugares da produção na cena */
+.station.tap { cursor: pointer; outline: none; }
+.station.tap:focus-visible ellipse[fill=transparent] { stroke: #ffe15a; stroke-width: 4; }
+.station-sign { font: 400 13px/1 'Lilita One', sans-serif; }
+.station-count { font: 400 20px/1 'Lilita One', sans-serif; fill: #fff; }
+.station-bubble { animation: sertao-ripe 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .station-bubble { animation: none; } }

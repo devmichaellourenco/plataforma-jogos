@@ -5,6 +5,8 @@
 import type { ImprovementId } from '../engine';
 import { IMPROVEMENTS } from '../engine';
 
+import { stationShift } from './Stations';
+
 const OUT = '#3a120d';
 
 /** Quanto a terra está verde, de 0 (seca) a 1: metade pelo nível (até o 13), metade pelas melhorias. */
@@ -181,8 +183,9 @@ function Duck({ x, y, delay }: { x: number; y: number; delay: number }) {
   );
 }
 
-/** Melhorias do fundo (atrás da cerca): casa de farinha, pomar e cata-vento. */
-export function BackImprovements({ has }: { has: readonly ImprovementId[] }) {
+/** Melhorias do fundo (atrás da cerca): casa de farinha (com fumaça enquanto tem fornada), pomar e cata-vento. */
+export function BackImprovements({ has, millBusy = false, compact = false }: { has: readonly ImprovementId[]; millBusy?: boolean; compact?: boolean }) {
+  const [mx, my] = stationShift('farinha', compact);
   const own = new Set(has);
   return (
     <g>
@@ -208,13 +211,13 @@ export function BackImprovements({ has }: { has: readonly ImprovementId[] }) {
         </g>
       )}
       {own.has('farinha') && (
-        <g transform="translate(-4 286)" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+        <g transform={`translate(${-4 + mx} ${286 + my})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
           <path d="M6 0 V-50 M108 0 V-50" stroke="#6e4426" strokeWidth="6" />
           <path d="M-8 -46 L56 -82 L122 -46 Z" fill="#c4512b" />
           <path d="M20 0 V-22 H90 V0 Z" fill="#b98a55" />
           <ellipse cx="55" cy="-24" rx="38" ry="6" fill="#8a8f96" />
           <path d="M30 -30 C40 -36 70 -36 80 -30" stroke="#f4e6c0" strokeWidth="4" fill="none" />
-          <g className="smoke" fill="#e8e2d6" stroke="none" opacity=".8"><circle cx="64" cy="-90" r="6" /><circle cx="70" cy="-104" r="8" /></g>
+          {millBusy && <g className="smoke" fill="#e8e2d6" stroke="none" opacity=".8"><circle cx="64" cy="-90" r="6" /><circle cx="70" cy="-104" r="8" /></g>}
         </g>
       )}
     </g>
@@ -222,7 +225,8 @@ export function BackImprovements({ has }: { has: readonly ImprovementId[] }) {
 }
 
 /** Melhorias da frente: cisterna, jardim, curral e açude. */
-export function FrontImprovements({ has }: { has: readonly ImprovementId[] }) {
+export function FrontImprovements({ has, compact = false }: { has: readonly ImprovementId[]; compact?: boolean }) {
+  const [cx, cy] = stationShift('leite', compact);
   const own = new Set(has);
   return (
     <g>
@@ -247,7 +251,7 @@ export function FrontImprovements({ has }: { has: readonly ImprovementId[] }) {
         </g>
       )}
       {own.has('curral') && (
-        <g>
+        <g transform={`translate(${cx} ${cy})`}>
           <g stroke={OUT} strokeWidth="2.5">
             <path d="M870 380 L930 350 L992 380 L932 410 Z" fill="#c99a5a" />
             <path d="M870 380 L930 350 L992 380 L932 410 Z" fill="none" stroke="#8a5a2e" strokeWidth="4" transform="translate(0 -14)" />
