@@ -24,3 +24,6 @@
 @media (max-width: 600px) { .truco .felt { border-width: 8px; border-radius: 24px; margin: 8px; width: calc(100% - 16px); } .seat-face .face { width: 48px; height: 48px; } .score-bar { gap: 10px; } }
 @media (max-width: 600px) { .truco.duo .seat.at-left, .truco.duo .seat.at-right { font-size: 13px; } .truco.duo .seat.at-left > b, .truco.duo .seat.at-right > b { max-width: 72px; padding: 2px 6px; } .truco.duo .seat.at-left { left: 4px; } .truco.duo .seat.at-right { right: 4px; } }
 @media (max-height: 640px) { .seat-face .face { width: 40px; height: 40px; } .rival-hand .pcard { --cw: 22px; } .rival-hand { min-height: 31px; } }
+/* Mineiro: as quatro manilhas fixas no canto, em vez da vira. */
+.truco .vira.fixed span { display: flex; gap: 3px; } .truco .vira.fixed .pcard { --cw: 30px; box-shadow: 0 0 0 2px #ffc233; } .truco .vira.fixed small { font-size: 12px; }
+@media (max-width: 600px) { .truco .vira.fixed .pcard { --cw: 22px; } .truco .vira.fixed small { display: none; } }

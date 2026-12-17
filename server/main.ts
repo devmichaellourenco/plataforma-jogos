@@ -18,7 +18,7 @@ import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AVATARS } from '../src/games/common/avatars';
 import { poker } from '../src/games/poker/module';
-import { trucoPaulista } from '../src/games/truco/module';
+import { trucoMineiro, trucoPaulista } from '../src/games/truco/module';
 import type { AnyGameModule } from '../src/platform/core/game';
 import { LimitsService } from '../src/platform/accounts/limits';
 import { PrivacyService } from '../src/platform/accounts/privacy';
@@ -46,7 +46,7 @@ const KINDS = new Set(['create', 'join', 'resume', 'start', 'act', 'rematch', 'r
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 const now = () => Date.now();
 /** Jogos das mesas online. O primeiro vale para quem não diz o jogo (site antigo aberto no navegador). */
-const games: AnyGameModule[] = [trucoPaulista, poker];
+const games: AnyGameModule[] = [trucoPaulista, trucoMineiro, poker];
 
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const store = new SqliteStore(DB_PATH);

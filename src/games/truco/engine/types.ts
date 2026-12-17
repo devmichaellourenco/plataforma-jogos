@@ -1,5 +1,7 @@
-/** Truco Paulista. Estado e ações em JSON puro: trafegam pela rede e vão para o banco. */
+/** Truco Paulista e Truco Mineiro. Estado e ações em JSON puro: trafegam pela rede e vão para o banco. */
 export type PlayerId = string;
+/** Paulista: manilha pela carta virada, mão vale 1. Mineiro: manilhas fixas, mão vale 2. */
+export type Variant = 'paulista' | 'mineiro';
 /** 0 ou 1. Lugares pares são do time 0, ímpares do time 1 (mano a mano: cada um é um time). */
 export type Team = 0 | 1;
 /** Carta = força × 4 + naipe. Força na ordem 4 5 6 7 Q J K A 2 3; naipe na ordem ouros, espadas, copas, paus. */
@@ -39,6 +41,7 @@ export interface Raise {
 export type Phase = 'play' | 'raise' | 'eleven' | 'gameover';
 
 export interface GameState {
+  variant: Variant;
   players: { id: PlayerId; name: string; hand: Card[] }[];
   score: [number, number];
   handNumber: number;
@@ -46,7 +49,8 @@ export interface GameState {
   /** Lugar de quem age agora. */
   turn: number;
   phase: Phase;
-  vira: Card;
+  /** Carta virada que define a manilha; null no mineiro (manilhas fixas). */
+  vira: Card | null;
   table: Play[];
   /** Times que venceram cada vaza da mão; null quando empatou. */
   tricks: (Team | null)[];
@@ -54,9 +58,9 @@ export interface GameState {
   /** Time do último pedido aceito: não pode pedir de novo em seguida. */
   raisedBy: Team | null;
   raise: Raise | null;
-  /** Alguém tem 11 pontos: ninguém pede truco nesta mão. */
+  /** Alguém está na mão de onze (de dez, no mineiro): ninguém pede truco nesta mão. */
   locked: boolean;
-  /** Mão de ferro (11 a 11): todo mundo joga sem ver as próprias cartas. */
+  /** Mão de ferro (11 a 11, só no paulista): todo mundo joga sem ver as próprias cartas. */
   blind: boolean;
   lastTrick: Trick | null;
   lastHand: HandResult | null;
@@ -78,6 +82,7 @@ export type Action =
 
 /** O que um jogador pode ver. É só isto que sai do servidor. */
 export interface PlayerView {
+  variant: Variant;
   me: PlayerId;
   myTeam: Team;
   /** Minhas cartas; null na mão de ferro. */
@@ -88,7 +93,7 @@ export interface PlayerView {
   dealer: PlayerId;
   turn: PlayerId | null;
   phase: Phase;
-  vira: Card;
+  vira: Card | null;
   table: Play[];
   tricks: (Team | null)[];
   value: number;

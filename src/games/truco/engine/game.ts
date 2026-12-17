@@ -1,15 +1,40 @@
 import { seedFrom, shuffle } from '../../common/rng';
 import { DECK, strength } from './cards';
-import type { Action, GameState, PlayerId, PlayerView, Team } from './types';
+import type { Action, GameState, PlayerId, PlayerView, Team, Variant } from './types';
 
 export const TARGET = 12;
+/** Quanto vale a mão em cada pedido, no paulista. */
 export const STEPS = [1, 3, 6, 9, 12] as const;
+
+/** O que muda entre os dois trucos. */
+export const RULES: Record<Variant, {
+  /** Valor da mão sem pedido e depois de cada pedido (truco, seis, nove, doze). */
+  steps: readonly number[];
+  /** Pontos da mão de onze (de dez, no mineiro). */
+  eleven: number;
+  /** Quanto vale a mão de onze aceita. */
+  elevenValue: number;
+  /** 11 a 11 vira mão de ferro (às cegas). */
+  ironHand: boolean;
+  /** Tem carta virada definindo a manilha. */
+  vira: boolean;
+}> = {
+  paulista: { steps: STEPS, eleven: 11, elevenValue: 3, ironHand: true, vira: true },
+  mineiro: { steps: [2, 4, 8, 10, 12], eleven: 10, elevenValue: 4, ironHand: false, vira: false },
+};
 const SHOUTS = ['', 'Truco!', 'Seis!', 'Nove!', 'Doze!'];
-const ELEVEN = 11;
+
+/** O grito de cada pedido pelo valor que a mão passa a valer. */
+export function shoutFor(variant: Variant, to: number): string {
+  return SHOUTS[RULES[variant].steps.indexOf(to)] ?? 'Truco!';
+}
 
 const teamOf = (seat: number): Team => (seat % 2) as Team;
 const other = (team: Team): Team => (team === 0 ? 1 : 0);
-const nextStep = (value: number): number => STEPS[STEPS.indexOf(value as (typeof STEPS)[number]) + 1]!;
+const nextStep = (s: GameState, value: number): number => {
+  const steps = RULES[s.variant].steps;
+  return steps[steps.indexOf(value) + 1]!;
+};
 const seatOf = (s: GameState, id: PlayerId): number => s.players.findIndex((p) => p.id === id);
 /** Quem responde por um time: o primeiro lugar dele depois de `from`. */
 const spokesman = (s: GameState, team: Team, from: number): number => {
@@ -20,11 +45,12 @@ const spokesman = (s: GameState, team: Team, from: number): number => {
   return from;
 };
 
-export function createGame(players: { id: PlayerId; name: string }[], seed: string): GameState {
+export function createGame(players: { id: PlayerId; name: string }[], seed: string, variant: Variant = 'paulista'): GameState {
   if (players.length !== 2 && players.length !== 4) throw new Error('Truco é para 2 ou 4 jogadores.');
   const start: GameState = {
+    variant,
     players: players.map((p) => ({ id: p.id, name: p.name, hand: [] })),
-    score: [0, 0], handNumber: 0, dealer: 0, turn: 0, phase: 'play', vira: 0, table: [], tricks: [], value: 1,
+    score: [0, 0], handNumber: 0, dealer: 0, turn: 0, phase: 'play', vira: null, table: [], tricks: [], value: RULES[variant].steps[0]!,
     raisedBy: null, raise: null, locked: false, blind: false, lastTrick: null, lastHand: null, speech: null,
     winner: null, step: 0, rng: seedFrom(seed),
   };
@@ -38,13 +64,15 @@ function deal(s: GameState): GameState {
   const n = s.players.length;
   const dealer = (s.dealer + 1) % n;
   const lead = (dealer + 1) % n;
-  const [a, b] = s.score.map((x) => x === ELEVEN) as [boolean, boolean];
+  const rules = RULES[s.variant];
+  const [a, b] = s.score.map((x) => x === rules.eleven) as [boolean, boolean];
   const next: GameState = {
     ...s, rng, dealer, handNumber: s.handNumber + 1, turn: lead, phase: 'play',
     players: s.players.map((p, i) => ({ ...p, hand: deck.slice(i * 3, i * 3 + 3).sort((x, y) => x - y) })),
-    vira: deck[n * 3]!, table: [], tricks: [], value: 1, raisedBy: null, raise: null, locked: a || b, blind: a && b,
+    vira: rules.vira ? deck[n * 3]! : null, table: [], tricks: [], value: rules.steps[0]!, raisedBy: null, raise: null,
+    locked: a || b, blind: a && b && rules.ironHand,
   };
-  // Só um lado com 11: ele vê as cartas e decide se joga valendo 3 ou corre e entrega 1.
+  // Só um lado na mão de onze: ele vê as cartas e decide se joga valendo mais ou corre e entrega o valor da mão.
   return a !== b ? { ...next, phase: 'eleven', turn: spokesman(next, a ? 0 : 1, dealer) } : next;
 }
 
@@ -88,8 +116,8 @@ export function answerers(s: GameState): number[] {
 export function raiseFor(s: GameState, seat: number): number | null {
   const team = teamOf(seat);
   if (!canAct(s, seat) || s.locked) return null;
-  if (s.phase === 'raise') return s.raise!.to < TARGET ? nextStep(s.raise!.to) : null;
-  return s.phase === 'play' && s.raisedBy !== team && s.value < TARGET ? nextStep(s.value) : null;
+  if (s.phase === 'raise') return s.raise!.to < TARGET ? nextStep(s, s.raise!.to) : null;
+  return s.phase === 'play' && s.raisedBy !== team && s.value < TARGET ? nextStep(s, s.value) : null;
 }
 
 type Result = { ok: true; state: GameState } | { ok: false; error: string };
@@ -118,15 +146,15 @@ export function applyAction(state: GameState, action: Action): Result {
       // Responder com aumento é aceitar o pedido anterior e subir.
       const base = s.raise ? { ...s, value: s.raise.to, raisedBy: s.raise.team } : s;
       const back = s.raise?.back ?? me;
-      return { ok: true, state: say({ ...base, phase: 'raise', raise: { team, by: me, to, back }, turn: spokesman(s, other(team), seat) }, me, SHOUTS[STEPS.indexOf(to as 3)]!) };
+      return { ok: true, state: say({ ...base, phase: 'raise', raise: { team, by: me, to, back }, turn: spokesman(s, other(team), seat) }, me, shoutFor(s.variant, to)) };
     }
     case 'accept': {
-      if (s.phase === 'eleven') return { ok: true, state: say({ ...s, phase: 'play', value: 3, turn: (s.dealer + 1) % s.players.length }, me, 'Vamos jogar!') };
+      if (s.phase === 'eleven') return { ok: true, state: say({ ...s, phase: 'play', value: RULES[s.variant].elevenValue, turn: (s.dealer + 1) % s.players.length }, me, 'Vamos jogar!') };
       if (s.phase !== 'raise' || !s.raise) return no('Não há pedido para aceitar.');
       return { ok: true, state: say({ ...s, phase: 'play', value: s.raise.to, raisedBy: s.raise.team, turn: seatOf(s, s.raise.back), raise: null }, me, 'Desce!') };
     }
     case 'run': {
-      if (s.phase === 'eleven') return { ok: true, state: endHand(say(s, me, 'Corri!'), other(team), 1, 'correu') };
+      if (s.phase === 'eleven') return { ok: true, state: endHand(say(s, me, 'Corri!'), other(team), s.value, 'correu') };
       if (s.phase !== 'raise' || !s.raise) return no('Não há pedido para correr.');
       return { ok: true, state: endHand(say(s, me, 'Corri!'), s.raise.team, s.value, 'correu') };
     }
@@ -165,6 +193,7 @@ export function viewFor(s: GameState, playerId: PlayerId): PlayerView {
   const seat = seatOf(s, playerId);
   if (seat < 0) throw new Error('Jogador desconhecido.');
   return {
+    variant: s.variant,
     me: playerId,
     myTeam: teamOf(seat),
     hand: s.players[seat]!.hand.map((c) => (s.blind ? null : c)),

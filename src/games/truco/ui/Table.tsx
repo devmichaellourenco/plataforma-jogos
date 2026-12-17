@@ -9,10 +9,9 @@ import { useCountdown } from '../../../platform/ui/use-countdown';
 import { seatFaces } from '../../common/faces';
 import { Face } from '../../common/Face';
 import { PlayingCard } from '../../common/PlayingCard';
-import { RANKS, rankOf, strength, suitOf, trumpRank, type Action, type Card, type PlayerView } from '../engine';
+import { FIXED_TRUMPS, FIXED_TRUMP_NAMES, RANKS, RULES, rankOf, shoutFor, strength, suitOf, trumpRank, type Action, type Card, type PlayerView } from '../engine';
 import { useFrames } from './frames';
 
-const SHOUT: Record<number, string> = { 3: 'Truco!', 6: 'Seis!', 9: 'Nove!', 12: 'Doze!' };
 const TURN_MS = 30_000;
 
 /** A mesa do truco. Só mostra a visão de quem joga aqui e envia ações; nenhuma regra mora nesta tela. */
@@ -71,7 +70,10 @@ export function TrucoTable({ view: latest, stake, prizeCredited, deadlineAt, off
   const ticking = online && deadlineAt !== null && !busy && !over;
   const msLeft = useCountdown(String(view.step), TURN_MS, ticking, () => undefined, deadlineAt ?? undefined);
 
-  const trump = trumpRank(view.vira);
+  const rules = RULES[view.variant];
+  const shout = (to: number) => shoutFor(view.variant, to);
+  /** Mão de onze no paulista, de dez no mineiro. */
+  const elevenName = `Mão de ${rules.eleven === 10 ? 'dez' : 'onze'}`;
   const isTrump = (c: Card | null) => c !== null && strength(c, view.vira) >= 100;
   const bubble = (id: string) => reactions.find((r) => r.playerId === id);
   const speech = view.speech;
@@ -107,8 +109,11 @@ export function TrucoTable({ view: latest, stake, prizeCredited, deadlineAt, off
     const mateAnswers = view.answering && sentAt === view.step;
     prompt = view.turn === me || mateAnswers ? 'Enviando sua jogada' : view.phase === 'raise' || view.phase === 'eleven' ? `${duo ? 'A outra dupla' : rival.name} está decidindo` : `Vez de ${nameOf(view.turn)}`;
   }
-  else if (myTurn && view.phase === 'raise') prompt = `${SHOUT[view.raise!.to]} A mão passa a valer ${view.raise!.to}.${duo ? ' Você responde pela dupla.' : ''}`;
-  else if (myTurn && view.phase === 'eleven') prompt = duo ? 'Mão de onze: vocês jogam valendo 3 ou entregam 1 ponto? Você fala pela dupla.' : 'Mão de onze: jogar valendo 3 ou entregar 1 ponto?';
+  else if (myTurn && view.phase === 'raise') prompt = `${shout(view.raise!.to)} A mão passa a valer ${view.raise!.to}.${duo ? ' Você responde pela dupla.' : ''}`;
+  else if (myTurn && view.phase === 'eleven') {
+    const stake = `valendo ${rules.elevenValue} ou ${duo ? 'entregam' : 'entregar'} ${view.value} ${view.value === 1 ? 'ponto' : 'pontos'}`;
+    prompt = duo ? `${elevenName}: vocês jogam ${stake}? Você fala pela dupla.` : `${elevenName}: jogar ${stake}?`;
+  }
   else if (myTurn) prompt = view.blind ? 'Mão de ferro: jogue no escuro' : 'Sua vez: escolha uma carta';
 
   return (
@@ -132,10 +137,17 @@ export function TrucoTable({ view: latest, stake, prizeCredited, deadlineAt, off
               className={`from-${spotOf(p.playerId)} ${isTrump(p.card) ? 'trump' : ''} ${trick && trick.winner !== p.playerId ? 'beaten' : ''}`} />
           ))}
         </div>
-        <div className="vira">
-          <PlayingCard rank={RANKS[rankOf(view.vira)]!} suit={suitOf(view.vira)} />
-          <small>Manilha: <b>{RANKS[trump]}</b></small>
-        </div>
+        {view.vira !== null ? (
+          <div className="vira">
+            <PlayingCard rank={RANKS[rankOf(view.vira)]!} suit={suitOf(view.vira)} />
+            <small>Manilha: <b>{RANKS[trumpRank(view.vira)]}</b></small>
+          </div>
+        ) : (
+          <div className="vira fixed" aria-label={`Manilhas, da mais forte: ${FIXED_TRUMP_NAMES.join(', ')}`}>
+            <span>{FIXED_TRUMPS.map((c) => <PlayingCard key={c} rank={RANKS[rankOf(c)]!} suit={suitOf(c)} />)}</span>
+            <small>Manilhas, da mais forte</small>
+          </div>
+        )}
         {seat(me)}
         {onReact && !over && <ReactionMenu onReact={onReact} />}
         {trick && !result && trick.winner === null && <p className="table-note" role="status">Empachou</p>}
@@ -172,11 +184,11 @@ export function TrucoTable({ view: latest, stake, prizeCredited, deadlineAt, off
         <div className="actions">
           {myTurn && (view.phase === 'raise' || view.phase === 'eleven') && <>
             <button type="button" className="yellow" onClick={() => act({ type: 'accept', playerId: me })}>{view.phase === 'raise' ? 'Aceitar' : 'Jogar'}</button>
-            {view.phase === 'raise' && view.canRaiseTo && <button type="button" className="primary" onClick={() => act({ type: 'raise', playerId: me })}>{SHOUT[view.canRaiseTo]}</button>}
+            {view.phase === 'raise' && view.canRaiseTo && <button type="button" className="primary" onClick={() => act({ type: 'raise', playerId: me })}>{shout(view.canRaiseTo)}</button>}
             <button type="button" onClick={() => act({ type: 'run', playerId: me })}>Correr</button>
           </>}
           {myTurn && view.phase === 'play' && <>
-            {view.canRaiseTo && <button type="button" className="primary" onClick={() => act({ type: 'raise', playerId: me })}>{SHOUT[view.canRaiseTo]}</button>}
+            {view.canRaiseTo && <button type="button" className="primary" onClick={() => act({ type: 'raise', playerId: me })}>{shout(view.canRaiseTo)}</button>}
             {view.tricks.length > 0 && <button type="button" aria-pressed={faceDown} onClick={() => setFaceDown(!faceDown)}>{faceDown ? 'Jogar aberta' : 'Jogar virada'}</button>}
           </>}
         </div>

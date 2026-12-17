@@ -10,6 +10,7 @@ src/platform/          serve a qualquer jogo; nunca importa src/games
   ui/                  casca React; game-ui.ts é o contrato das telas de um jogo
 src/games/common/      rostos, cartas, cena do bar, sorteio com semente e table.css (o que toda mesa de cartas divide)
 src/games/truco/       engine/ (regras), bots/, ui/, module.ts (GameModule), kit.tsx (regras + telas)
+                       Paulista e Mineiro são o mesmo motor com `variant`: `RULES` diz o que muda (vira ou manilhas fixas, valores, mão de onze ou de dez)
 src/games/poker/       o mesmo, para o Texas Hold'em em torneio
 src/main.tsx           liga o site: quais jogos e qual carteira
 server/main.ts         liga o servidor: quais jogos, banco SQLite, e-mail
