@@ -106,3 +106,30 @@ export const EXCHANGE = {
   /** Fichas que podem virar tostões por dia. */
   chipsPerDay: 1000,
 };
+
+/**
+ * Casas, uma depois da outra: a roça começa na casa de taipa e pode chegar à sede da fazenda.
+ * Só enfeitam e mostram o progresso; não mudam colheita nem preço. Servem para gastar os tostões que sobram.
+ */
+export const HOUSES: readonly { name: string; price: number; level: number }[] = [
+  { name: 'Casa de taipa', price: 0, level: 1 },
+  { name: 'Casa de tijolo', price: 600, level: 3 },
+  { name: 'Casa com alpendre', price: 2500, level: 6 },
+  { name: 'Casarão', price: 7000, level: 9 },
+  { name: 'Sede da fazenda', price: 15000, level: 12 },
+];
+
+export type ImprovementId = 'cisterna' | 'jardim' | 'curral' | 'pomar' | 'catavento' | 'acude' | 'farinha';
+
+/** Melhorias da terra: cada uma se compra uma vez e aparece no cenário. Também só enfeitam. */
+export const IMPROVEMENTS: readonly { id: ImprovementId; name: string; about: string; price: number; level: number }[] = [
+  { id: 'cisterna', name: 'Cisterna', about: 'Guarda a água da chuva ao lado da casa.', price: 250, level: 2 },
+  { id: 'jardim', name: 'Jardim de flores', about: 'Flores de cores fortes na frente da casa.', price: 400, level: 3 },
+  { id: 'curral', name: 'Curral de bodes', about: 'Bodes e cabras soltos no cercado.', price: 1200, level: 4 },
+  { id: 'pomar', name: 'Pomar', about: 'Cajueiros e mangueiras dando sombra.', price: 2000, level: 6 },
+  { id: 'catavento', name: 'Cata-vento', about: 'Puxa água do poço com o vento.', price: 3500, level: 7 },
+  { id: 'acude', name: 'Açude', about: 'Água o ano todo, com patos e garças.', price: 6000, level: 9 },
+  { id: 'farinha', name: 'Casa de farinha', about: 'Onde a mandioca vira farinha.', price: 10000, level: 11 },
+];
+
+export const isImprovement = (id: unknown): id is ImprovementId => typeof id === 'string' && IMPROVEMENTS.some((x) => x.id === id);

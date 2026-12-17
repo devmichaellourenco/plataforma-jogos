@@ -8,11 +8,12 @@ import { PlayerAvatar } from '../../../platform/ui/Avatar';
 import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
-import { CROP, CROPS, PROBLEMS, stageAt, type CropId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, HOUSES, IMPROVEMENTS, PROBLEMS, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
 import { Exchange } from './Exchange';
+import { House, lushOf } from './Homestead';
 import { Scene, type Effect, type EffectKind } from './Scene';
 import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
 import { TOOLS, toolAction, toolCursor, toolImage, type Tool } from './tools';
@@ -141,6 +142,8 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
   const [effects, setEffects] = useState<Effect[]>([]);
   const [flyers, setFlyers] = useState<Flyer[]>([]);
   const [levelUp, setLevelUp] = useState<number | null>(null);
+  /** Festa de compra: casa nova ou melhoria. */
+  const [bought, setBought] = useState<{ title: string; about: string; house?: number } | null>(null);
   const [hover, setHover] = useState<{ plot: number; x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [music, setMusicOn] = useState(musicSaved);
@@ -165,6 +168,11 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
     const id = setTimeout(() => setLevelUp(null), 4500);
     return () => clearTimeout(id);
   }, [levelUp]);
+  useEffect(() => {
+    if (!bought) return;
+    const id = setTimeout(() => setBought(null), 4500);
+    return () => clearTimeout(id);
+  }, [bought]);
 
   // Música de fundo: só com ela ligada e fora do mudo; para ao sair da página.
   useEffect(() => {
@@ -215,6 +223,9 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
 
   const plotRect = (plot: number) => svgRef.current?.querySelector(`[data-plot="${plot}"]`)?.getBoundingClientRect() ?? null;
 
+  /** Rola a página até a cena, para ver o que acabou de chegar na roça. */
+  const showScene = () => svgRef.current?.closest('.scene-wrap')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+
   /** Envia uma ação, uma de cada vez, e mostra o resultado com efeito e som. */
   function run(action: FarmAction, plot: number | null) {
     queue.current = queue.current.then(async () => {
@@ -247,6 +258,21 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
             effect(after.plots.length - 1, 'buy', 'Canteiro novo!');
             sfx('buy');
             break;
+          case 'buyHouse': {
+            const h = HOUSES[after.house]!;
+            sfx('level');
+            setBought({ title: `${h.name}!`, about: 'A casa nova já está na roça.', house: after.house });
+            showScene();
+            break;
+          }
+          case 'buyImprovement': {
+            const item = IMPROVEMENTS.find((x) => x.id === action.id)!;
+            sfx('buy');
+            setTimeout(() => sfx('level'), 200);
+            setBought({ title: `${item.name}!`, about: item.about });
+            showScene();
+            break;
+          }
           case 'uproot':
             if (plot !== null) effect(plot, 'hoe');
             sfx('hoe');
@@ -508,6 +534,8 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
             </div>
             <Scene
               plots={visit ? visit.farm.plots : view.plots} now={now} visiting={!!visit} compact={narrow}
+              house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
+              lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
               forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
               selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
               cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction={visit || tool === 'mao' ? 'pan-y' : 'none'}
@@ -593,6 +621,8 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
                 )}
               </section>
 
+              <Fazenda view={view} onBuy={(action) => run(action, null)} />
+
               <Exchange view={view} onDone={(farm, text) => { show(farm); say(text); sfx('coin'); }} onError={(text) => { sfx('nope'); say(text, true); }} />
             </>
           )}
@@ -649,6 +679,20 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
         </div>
       )}
 
+      {bought && (
+        <div className="level-up" role="status" onClick={() => setBought(null)}>
+          <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
+          <div className="level-card">
+            {bought.house !== undefined && (
+              <svg viewBox="96 80 320 224" width="200" height="140" aria-hidden="true"><House tier={bought.house} night={false} /></svg>
+            )}
+            <h2>{bought.title}</h2>
+            <p>{bought.about}</p>
+            <small>Toque para continuar</small>
+          </div>
+        </div>
+      )}
+
       {toast && <p key={toast.id} className={`sertao-toast ${toast.bad ? 'bad' : ''}`} role="status">{toast.text}</p>}
       <p className="sertao-note foot">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. No armazém dá para trocar por fichas, com limite por dia.</p>
     </div>
@@ -674,6 +718,68 @@ function MusicIcon({ off }: { off: boolean }) {
         <path d="M9 17 V5 L19 3 V15" /><circle cx="6.5" cy="17" r="2.5" fill="currentColor" /><circle cx="16.5" cy="15" r="2.5" fill="currentColor" />
         {off && <path d="M3 3 L21 21" />}
       </g>
+    </svg>
+  );
+}
+
+/** Loja da fazenda: a próxima casa e as melhorias da terra. Só mostra preço e nível; quem confere é o servidor. */
+function Fazenda({ view, onBuy }: { view: FarmView; onBuy: (action: FarmAction) => void }) {
+  const next = HOUSES[view.house + 1];
+  const why = (level: number, price: number) =>
+    view.level < level ? `Nível ${level}` : view.coins < price ? `Faltam ${(price - view.coins).toLocaleString('pt-BR')}` : null;
+  const houseWhy = next && why(next.level, next.price);
+  return (
+    <section className="fazenda" id="fazenda" aria-label="Fazenda">
+      <h2>Fazenda</h2>
+      <p className="sertao-note">Casas e melhorias enfeitam a roça e deixam a terra mais verde. Não mudam a colheita.</p>
+      <div className="house-row">
+        <svg viewBox="96 80 320 224" width="120" height="84" aria-hidden="true"><House tier={view.house} night={false} /></svg>
+        <div>
+          <small>Sua casa</small>
+          <b>{HOUSES[view.house]!.name}</b>
+          {next ? (
+            <button type="button" className="primary" disabled={!!houseWhy} onClick={() => onBuy({ type: 'buyHouse' })}>
+              {next.name}: <CoinIcon size={15} /> {next.price.toLocaleString('pt-BR')}{houseWhy && <small> · {houseWhy}</small>}
+            </button>
+          ) : <p className="sertao-note">Você já tem a casa mais bonita do sertão.</p>}
+        </div>
+      </div>
+      <ul className="improvements">
+        {IMPROVEMENTS.map((item) => {
+          const owned = view.improvements.includes(item.id);
+          const block = why(item.level, item.price);
+          return (
+            <li key={item.id} className={owned ? 'owned' : ''}>
+              <ImprovementIcon id={item.id} />
+              <span><b>{item.name}</b><small>{item.about}</small></span>
+              {owned ? <span className="owned-tag">Já tem</span> : (
+                <button type="button" disabled={!!block} onClick={() => onBuy({ type: 'buyImprovement', id: item.id })}>
+                  {block && view.level < item.level ? block : <><CoinIcon size={14} /> {item.price.toLocaleString('pt-BR')}</>}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const IMPROVEMENT_ICON: Record<ImprovementId, { color: string; d: string }> = {
+  cisterna: { color: '#8fd4f5', d: 'M6 12 V24 A10 4 0 0 0 26 24 V12 A10 4 0 0 0 6 12 Z' },
+  jardim: { color: '#ff5f8a', d: 'M16 8 a4 4 0 1 1 0.1 0 Z M16 12 V26 M10 20 C12 16 14 18 16 20 M22 18 C20 16 18 18 16 20' },
+  curral: { color: '#c99a5a', d: 'M4 14 H28 M4 22 H28 M7 10 V26 M16 10 V26 M25 10 V26' },
+  pomar: { color: '#5c9e40', d: 'M16 4 a10 9 0 1 1 -0.1 0 Z M16 22 V28' },
+  catavento: { color: '#e0703a', d: 'M16 14 L12 4 L20 4 Z M16 14 L26 10 L26 18 Z M16 14 L20 24 L12 24 Z M16 14 L6 18 L6 10 Z M16 14 V30' },
+  acude: { color: '#4fa3c7', d: 'M3 20 a13 6 0 1 0 26 0 a13 6 0 1 0 -26 0 Z' },
+  farinha: { color: '#c4512b', d: 'M3 14 L16 5 L29 14 Z M7 14 V26 M25 14 V26 M10 22 H22' },
+};
+
+function ImprovementIcon({ id }: { id: ImprovementId }) {
+  const { color, d } = IMPROVEMENT_ICON[id];
+  return (
+    <svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true">
+      <path d={d} fill={color} stroke="#3a120d" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }
