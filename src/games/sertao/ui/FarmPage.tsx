@@ -171,6 +171,13 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const [seed, setSeed] = useState<CropId | null>(null);
   /** Canteiro vazio tocado com a mão: a semente escolhida vai para ele. */
   const [seedFor, setSeedFor] = useState<number | null>(null);
+  // A dica da ferramenta aparece ao trocar de ferramenta e some sozinha depois de alguns segundos.
+  const [hintGone, setHintGone] = useState<Tool | null>(null);
+  const hintOn = hintGone !== tool;
+  useEffect(() => {
+    const t = setTimeout(() => setHintGone(tool), 4500);
+    return () => clearTimeout(t);
+  }, [tool]);
   const [selected, setSelected] = useState<number | null>(null);
   const [uproot, setUproot] = useState(false);
   const [buying, setBuying] = useState(false);
@@ -773,7 +780,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
       <nav className="farm-rail" aria-label="Painéis da roça">
         {rail.map((r) => (
           <button key={r.id} type="button" aria-pressed={panel === r.id} aria-label={r.alert ? `${r.name} (tem novidade)` : r.name} title={r.name}
-            ref={r.id === 'celeiro' ? barnRef : undefined} onClick={() => openPanel(r.id)}>
+            data-rail={r.id} ref={r.id === 'celeiro' ? barnRef : undefined} onClick={() => openPanel(r.id)}>
             {r.icon}
             <span>{r.name}</span>
             {r.count ? <em className="rail-count">{r.count}</em> : r.alert ? <em className="rail-dot" aria-hidden="true" /> : null}
@@ -816,6 +823,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
 
             {showSeeds && (
               <section className="seeds" aria-label="Sementes">
+                {seedFor !== null && <p className="seeds-for">Escolha a semente para o canteiro {seedFor + 1}.</p>}
                 {seed && seedFor === null && view.plots.some((p) => !p.crop) && (
                   <button type="button" className="primary plant-all" onClick={() => {
                     const v = viewRef.current;
@@ -852,7 +860,9 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                 {ripeCount > 0 && <button type="button" className="harvest-all" onClick={harvestAll}>Colher {ripeCount}</button>}
               </div>
             )}
-            <p className="tool-hint">{seedFor !== null ? 'Escolha a semente para este canteiro.' : TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
+            {!showSeeds && !sel?.crop && (
+              <p className={`tool-hint ${hintOn ? '' : 'off'}`} role="status">{TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
+            )}
             <Slider className="toolbar" role="toolbar" aria-label="Ferramentas">
               {TOOLS.map((t) => (
                 <button key={t.id} type="button" aria-pressed={tool === t.id} title={t.hint}

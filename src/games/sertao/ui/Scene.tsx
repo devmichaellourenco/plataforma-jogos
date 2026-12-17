@@ -413,7 +413,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         const pinch = visiting && ripe && plot.canPinch;
         return (
           <g key={i} transform={`translate(${x} ${y})`}>
-            <g data-plot={i} className={`iso-plot ${selected === i ? 'selected' : ''} ${ripe ? 'ripe' : ''} ${shaking.has(i) ? 'shake' : ''}`} {...keys(i)}
+            <g data-plot={i} data-empty={plot.crop ? undefined : ''} data-problem={!ripe && plot.problems.length ? '' : undefined} className={`iso-plot ${selected === i ? 'selected' : ''} ${ripe ? 'ripe' : ''} ${shaking.has(i) ? 'shake' : ''}`} {...keys(i)}
               aria-label={!plot.crop ? `Canteiro ${i + 1}, vazio` : `${CROP[plot.crop].name}, ${ripe ? (visiting ? (pinch ? 'madura, dá para beliscar' : 'madura') : 'madura, pronta para colher') : `pronta em ${timeLeft(plot.readyAt - now)}`}${!ripe && plot.problems.length ? `, com ${plot.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}` : ''}`}>
               <polygon points={diamond(TILE_W - 8, TILE_H - 4, 6)} fill="#6e3416" stroke={OUT} strokeWidth="2.5" />
               <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill={dry ? '#b8783f' : '#8d4720'} stroke={OUT} strokeWidth="2.5" className="soil" />
