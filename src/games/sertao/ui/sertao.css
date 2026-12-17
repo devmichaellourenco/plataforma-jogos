@@ -405,3 +405,8 @@
 @keyframes tour-pulse { 50% { outline: 6px solid rgba(255, 204, 51, .55); outline-offset: 6px; } }
 .tour.top { bottom: auto; top: 70px; }
 @media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; transition: none; } }
+
+/* Lampiões da noite. */
+.lamp-glow { animation: sertao-lamp 3s ease-in-out infinite; }
+@keyframes sertao-lamp { 50% { opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .lamp-glow { animation: none; } }

@@ -334,6 +334,34 @@ function EffectArt({ kind }: { kind: EffectKind }) {
 
 const WATER_CAN = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#3a120d" stroke-width="2" stroke-linejoin="round"><path fill="#4fa3c7" d="M7 13 H21 L20 27 H8 Z"/><path fill="none" d="M10 13 C10 7 18 7 18 13"/><path fill="#4fa3c7" d="M21 16 L29 9 L30 11 L22 21 Z"/></g></svg>')}`;
 
+/**
+ * A noite: um véu azul leve sobre o fundo e dois lampiões nos cantos da cerca, que deixam o
+ * terreiro numa luz quente. Os canteiros vêm depois, sem véu, para mato e lagarta ficarem claros.
+ */
+function NightLight() {
+  const mid: [number, number] = [(PT[0] + PB[0]) / 2, (PT[1] + PB[1]) / 2];
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <radialGradient id="sertao-lamp">
+          <stop offset="0" stopColor="#ffd56a" stopOpacity=".55" />
+          <stop offset="1" stopColor="#ffd56a" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect x="-3000" y="-3000" width="7000" height="7000" fill="#0a1638" opacity=".26" />
+      <ellipse cx={mid[0]} cy={mid[1]} rx="380" ry="190" fill="url(#sertao-lamp)" opacity=".6" />
+      {[[PL[0] - 14, PL[1] + 4], [PR[0] + 14, PR[1] + 4]].map(([x, y]) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <circle cy="-66" r="60" fill="url(#sertao-lamp)" className="lamp-glow" />
+          <rect x="-3" y="-56" width="6" height="56" fill="#5a3a1e" stroke={OUT} strokeWidth="2" />
+          <path d="M-9 -60 h18 l-3 -18 h-12 z" fill="#ffd56a" className="window-lit" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M-11 -78 h22 l-11 -8 z" fill="#3b2414" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
 /** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
 export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
   const hour = hourOf(now);
@@ -381,7 +409,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
       <Stations stations={stations} onStation={onStation} compact={compact} />
-      {night && <rect x="-3000" y="-3000" width="7000" height="7000" fill="#0a1638" opacity=".38" pointerEvents="none" />}
+      {night && <NightLight />}
 
       {/* Etiquetas por cima de todos os canteiros (o da frente não cobre a do de trás). */}
       {Array.from({ length: MAX_PLOTS }, (_, i) => {
