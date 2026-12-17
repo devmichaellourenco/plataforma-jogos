@@ -1,5 +1,5 @@
 /**
- * Página do Sertão Fértil: a roça em cena, as ferramentas, o celeiro, o câmbio e a vizinhança.
+ * Página do Sertão Fértil: a roça em cena, as ferramentas, o celeiro, o câmbio (quando aberto) e a vizinhança.
  * A tela só mostra a visão que o servidor manda e envia ações. Cada efeito (semente caindo,
  * água, frutos voando para o celeiro) só aparece depois que o servidor aceitou a ação.
  */
@@ -8,7 +8,7 @@ import { PlayerAvatar } from '../../../platform/ui/Avatar';
 import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
-import { CROP, CROPS, HOUSES, IMPROVEMENTS, ITEMS, PERKS, PROBLEMS, growTime, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, EXCHANGE, HOUSES, IMPROVEMENTS, ITEMS, PERKS, PROBLEMS, growTime, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
@@ -113,7 +113,7 @@ function Intro({ onLogin }: { onLogin: () => void }) {
         <h2>Uma roça só sua</h2>
         <p>Plante coentro, milho, jerimum, algodão e umbu. Cuide do mato, da lagarta e da terra seca, colha e venda no celeiro. Os tostões compram sementes e canteiros novos.</p>
         <p>Visite a vizinhança: ajude a cuidar da roça dos outros e belisque um pouquinho do que já está maduro.</p>
-        <p className="sertao-note">Os tostões são do jogo: não se compram e não viram dinheiro. No armazém, fichas viram tostões; a troca de tostões por fichas está fechada por enquanto.</p>
+        <p className="sertao-note">Os tostões são do jogo: não se compram e não viram dinheiro. Eles ficam só na roça.</p>
         <button type="button" className="primary big" onClick={() => { play('tap'); onLogin(); }}>Entrar para começar</button>
       </div>
     </section>
@@ -705,7 +705,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
 
               <Fazenda view={view} onBuy={(action) => run(action, null)} />
 
-              <Exchange view={view} onDone={(farm, text) => { show(farm); say(text); sfx('coin'); }} onError={(text) => { sfx('nope'); say(text, true); }} />
+              {(EXCHANGE.coinsToChipsOpen || EXCHANGE.chipsToCoinsOpen) && <Exchange view={view} onDone={(farm, text) => { show(farm); say(text); sfx('coin'); }} onError={(text) => { sfx('nope'); say(text, true); }} />}
             </>
           )}
         </>
@@ -778,7 +778,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
       )}
 
       {toast && <p key={toast.id} className={`sertao-toast ${toast.bad ? 'bad' : ''}`} role="status">{toast.text}</p>}
-      <p className="sertao-note foot">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. No armazém, fichas viram tostões; a troca de tostões por fichas está fechada por enquanto.</p>
+      <p className="sertao-note foot">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. Eles ficam só na roça.</p>
     </div>
   );
 }

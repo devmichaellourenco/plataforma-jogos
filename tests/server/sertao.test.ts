@@ -107,8 +107,8 @@ describe('Sertão Fértil no servidor', () => {
   });
 
   describe('câmbio do armazém', () => {
-    beforeEach(() => { EXCHANGE.coinsToChipsOpen = true; });
-    afterEach(() => { EXCHANGE.coinsToChipsOpen = false; });
+    beforeEach(() => { EXCHANGE.coinsToChipsOpen = true; EXCHANGE.chipsToCoinsOpen = true; });
+    afterEach(() => { EXCHANGE.coinsToChipsOpen = false; EXCHANGE.chipsToCoinsOpen = false; });
 
     it('com tostões → fichas fechado, o servidor recusa e não grava nada', () => {
       EXCHANGE.coinsToChipsOpen = false;
@@ -119,6 +119,11 @@ describe('Sertão Fértil no servidor', () => {
       expect(store.getFarm('ana')).toBe(before);
       expect(ledger.balance('ana')).toBe(chips);
       expect(farms.exchange('ana', 'toCoins', 10).farm.coins).toBe(START_COINS + 10 * EXCHANGE.coinsFromChip);
+      // Os dois fechados (como está hoje): fichas → tostões também recusa, sem gravar.
+      EXCHANGE.chipsToCoinsOpen = false;
+      const now2 = store.getFarm('ana');
+      expect(() => farms.exchange('ana', 'toCoins', 10)).toThrow('fichas por tostões está fechada');
+      expect(store.getFarm('ana')).toBe(now2);
     });
 
     /** O extrato fecha: cada linha leva o saldo certo, e só há boas-vindas e câmbio. */
@@ -210,7 +215,7 @@ describe('Sertão Fértil no servidor', () => {
       expect(await routes()(req('GET', '/api/sertao/vizinhos'))).toMatchObject({ neighbors: [{ accountId: 'bia' }] });
       expect(await routes()(req('GET', '/api/sertao/vizinhos/bia'))).toMatchObject({ nickname: 'Bia' });
       await expect(routes()(req('POST', '/api/sertao/cambio', { direction: 'toChips', amount: 10 }))).rejects.toMatchObject({ status: 400 });
-      expect(await routes()(req('POST', '/api/sertao/cambio', { direction: 'toCoins', amount: 1 }))).toMatchObject({ chips: STARTER_BALANCE - 1 });
+      await expect(routes()(req('POST', '/api/sertao/cambio', { direction: 'toCoins', amount: 1 }))).rejects.toMatchObject({ status: 400 });
     });
 
     it('sem conta é 401 e recusa do jogo é 400', async () => {

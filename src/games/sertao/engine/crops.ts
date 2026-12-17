@@ -98,11 +98,12 @@ export function levelOf(xp: number): number {
  */
 export const EXCHANGE = {
   /**
-   * Sentidos abertos. Tostões → fichas está fechado por enquanto (decisão do Michael, 17/12/2026):
-   * é o caminho que levaria valor da roça às mesas. Para reabrir, mude só esta chave.
+   * Sentidos abertos. O câmbio está fechado nos dois sentidos por enquanto (decisão do Michael, 17/12/2026):
+   * tostões → fichas levaria valor da roça às mesas. Com os dois fechados, a tela esconde o armazém de câmbio.
+   * Para reabrir, mude só estas chaves.
    */
   coinsToChipsOpen: false,
-  chipsToCoinsOpen: true,
+  chipsToCoinsOpen: false,
   /** Tostões que viram 1 ficha. */
   coinsPerChip: 10,
   /** Tostões que 1 ficha rende. */
