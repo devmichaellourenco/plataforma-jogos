@@ -94,6 +94,10 @@ function useTween(value: number): number {
   return shown;
 }
 
+/** Saldo do topo: inteiro, ou abreviado em tela estreita ("12,3 mil"). */
+const compactNumber = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+const balance = (n: number, narrow: boolean) => (narrow && n >= 10_000 ? compactNumber.format(n) : n.toLocaleString('pt-BR'));
+
 const ripeNow = (plot: PlotView, now: number) => !!plot.crop && stageAt(plot.plantedAt, plot.readyAt, now) === 3;
 
 /** Tela cheia do navegador (onde existe: o iPhone não tem). */
@@ -609,10 +613,10 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
       {topbarSlot && createPortal(
         <span className="farm-wallet">
           <button type="button" className="wallet-coins" ref={coinsRef} title="Tostões: abrir o celeiro" onClick={() => { play('tap'); setVisit(null); setPanel('celeiro'); }}>
-            <CoinIcon size={20} /> <b data-testid="coins">{coins.toLocaleString('pt-BR')}</b>
+            <CoinIcon size={20} /> <b data-testid="coins" title={`${coins.toLocaleString('pt-BR')} tostões`}>{balance(coins, narrow)}</b>
           </button>
           <button type="button" className="wallet-gems" title="Joias: abrir a loja" onClick={() => { play('tap'); setGemShop(true); }}>
-            <GemIcon size={18} /> <b data-testid="gems">{view.gems}</b> <span aria-hidden="true">+</span>
+            <GemIcon size={18} /> <b data-testid="gems">{balance(view.gems, narrow)}</b> <span aria-hidden="true">+</span>
           </button>
         </span>,
         topbarSlot,
