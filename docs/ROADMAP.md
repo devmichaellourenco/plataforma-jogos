@@ -5,6 +5,6 @@
 3. **Trazer os outros jogos** de `prototipo/`: ~~Poker~~ (de 2 a 4, em torneio), ~~Truco Mineiro~~ (feito na branch `truco-mineiro`), Dominó. E o MIL, se o Michael quiser.
    - Poker, próximos passos possíveis: mesa de 6; prêmio também para o 2º lugar (hoje o campeão leva tudo); escolher o ritmo das cegas.
    - Sertão Fértil (jogo de roça, branch `sertao-fertil`), próximos passos possíveis: convidar um amigo para a vizinhança por link (hoje a vizinhança é quem mexeu por último); aviso no aparelho quando a planta amadurece; enfeites e bichos na roça.
-4. **Fichas para quem zerou.** Hoje só os desafios da semana repõem. O protótipo tinha bônus diário.
+4. **Fichas para quem zerou.** Os desafios da semana repõem, e o câmbio do Sertão Fértil troca tostões da roça por fichas (até 500 fichas por dia). O protótipo tinha bônus diário.
 5. **Publicar** na mesma máquina do MIL: `deploy/deploy.sh ler` mostra a máquina sem mudar nada; `deploy/deploy.sh publicar` envia. Ver `docs/DEPLOY.md`. Para o código de entrada chegar a qualquer pessoa, falta um domínio verificado no Resend.
 6. **Antes de abrir ao público:** revisar a política de privacidade com um advogado.

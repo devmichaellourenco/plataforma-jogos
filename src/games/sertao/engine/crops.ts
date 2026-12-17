@@ -89,3 +89,20 @@ export function levelOf(xp: number): number {
   while (xpForLevel(level + 1) <= xp) level++;
   return level;
 }
+
+/**
+ * Câmbio do armazém entre tostões e fichas da conta (as duas moedas são virtuais).
+ * O tostão vale menos que a ficha, porque a roça rende cada vez mais. Ir e voltar sempre perde metade,
+ * e há limite por dia nos dois sentidos: a roça não vira fábrica de fichas, nem as fichas pulam a roça.
+ * Taxas e limites ficam só aqui: para ajustar a economia, mude esta tabela.
+ */
+export const EXCHANGE = {
+  /** Tostões que viram 1 ficha. */
+  coinsPerChip: 10,
+  /** Tostões que 1 ficha rende. */
+  coinsFromChip: 5,
+  /** Tostões que podem virar fichas por dia. */
+  coinsPerDay: 5000,
+  /** Fichas que podem virar tostões por dia. */
+  chipsPerDay: 1000,
+};

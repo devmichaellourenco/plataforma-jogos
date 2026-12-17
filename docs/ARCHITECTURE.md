@@ -45,7 +45,8 @@ server/main.ts         liga o servidor: quais jogos, banco SQLite, e-mail
 ## Jogos que não são mesa (Sertão Fértil)
 - O `PageKit` (`ui/game-ui.ts`) é um jogo sem partida: cartão na página inicial e uma página própria (`?jogo=sertao`). O App recebe `pages` ao lado de `kits`; a plataforma continua sem importar jogo.
 - A roça de cada conta fica no banco (`farms`, JSON inteiro + nível), lida e gravada numa transação a cada pedido. O motor recebe o relógio em `now` e sorteia pelo `rng` guardado na roça.
-- A moeda (tostões) é só do jogo: não passa pelo `Ledger` nem vira fichas.
+- A moeda (tostões) é do jogo e fica na roça. Ela só toca nas fichas pelo câmbio do armazém (`POST /api/sertao/cambio`): 10 tostões viram 1 ficha e 1 ficha vira 5 tostões, com limite por dia nos dois sentidos. Taxas e limites ficam só em `EXCHANGE` (`engine/crops.ts`).
+- Cada troca muda a roça e o extrato na mesma transação, com um lançamento `exchange` ("Câmbio" no extrato) de chave única `sertao:cambio:<n>`. O `FarmService` recebe as fichas pela porta `ChipsPort` (o `Ledger`).
 - A API aceita `routes` de jogos (`ApiRoutes`), tentadas antes do 404, com a mesma sessão e a mesma checagem de origem.
 - Problema que ainda não apareceu não vai para o navegador; o vizinho vê os canteiros e o nível, sem tostões nem celeiro.
 - Excluir a conta apaga a roça; "baixar meus dados" traz a roça em `jogos.sertaoFertil`.

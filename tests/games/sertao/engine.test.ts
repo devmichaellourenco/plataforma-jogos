@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CROP, CROPS, FarmError, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
+  CROP, CROPS, EXCHANGE, FarmError, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
 } from '../../../src/games/sertao/engine';
 
@@ -174,5 +174,26 @@ describe('Sertão Fértil: vizinhança', () => {
   it('a tabela de sementes vai do nível 1 ao 9, cada uma rendendo mais que a semente', () => {
     expect(CROPS[0]!.level).toBe(1);
     for (const c of CROPS) expect(c.yield * c.price).toBeGreaterThan(c.seed);
+  });
+});
+
+describe('Sertão Fértil: câmbio', () => {
+  it('cotação: 10 tostões por ficha, 5 tostões por ficha na volta', () => {
+    expect(exchangeQuote('toChips', 10)).toEqual({ pay: 10, get: 1 });
+    expect(exchangeQuote('toChips', 5000)).toEqual({ pay: 5000, get: 500 });
+    expect(exchangeQuote('toCoins', 1)).toEqual({ pay: 1, get: 5 });
+    expect(() => exchangeQuote('toChips', 7)).toThrow('10 em 10');
+    expect(() => exchangeQuote('toChips', 0)).toThrow('inválida');
+  });
+
+  it('a roça antiga, sem os campos do câmbio, troca normalmente', () => {
+    const old: Partial<FarmState> = createFarm('velha');
+    delete old.coinsOutToday;
+    delete old.chipsInToday;
+    delete old.exchanges;
+    const r = exchange(old as FarmState, 'toChips', 10, 0, T0);
+    expect(r.seq).toBe(1);
+    expect(r.chipsDelta).toBe(1);
+    expect(exchangeLeft(r.farm, T0).coins).toBe(EXCHANGE.coinsPerDay - 10);
   });
 });

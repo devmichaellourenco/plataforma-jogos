@@ -4,7 +4,7 @@
  * não toca nas fichas da conta.
  */
 import {
-  FarmError, applyFarm, createFarm, farmView, helpNeighbor, isCrop, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
+  FarmError, applyFarm, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
   pinchNeighbor, pinchRefusal, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
 } from './engine';
 
@@ -22,8 +22,16 @@ export interface FarmStore {
   transaction<T>(fn: () => T): T;
 }
 
+/** Fichas da conta (o extrato da plataforma), para o câmbio do armazém. */
+export interface ChipsPort {
+  balance(accountId: string): number;
+  /** Lançamento com chave única; false se a chave já existe. */
+  credit(accountId: string, key: string, kind: 'exchange', amount: number, reference: string): boolean;
+}
+
 export interface FarmDeps {
   store: FarmStore;
+  chips: ChipsPort;
   now: () => number;
   /** Semente do sorteio de uma roça nova. */
   randomSeed: () => string;
@@ -112,6 +120,25 @@ export class FarmService {
       const farm = applyFarm(this.load(accountId), action, now);
       this.save(accountId, farm, now);
       return farmView(farm, now);
+    });
+  }
+
+  /**
+   * Câmbio do armazém: tostões viram fichas ou fichas viram tostões. Roça e extrato mudam na mesma
+   * transação; cada troca é um lançamento com chave única (`sertao:cambio:<n>`).
+   */
+  exchange(accountId: string, direction: unknown, amount: unknown): { farm: FarmView; chips: number } {
+    if (direction !== 'toChips' && direction !== 'toCoins') throw new FarmError('Ação desconhecida.');
+    const qty = int(amount);
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const { chips } = this.deps;
+      const r = exchange(this.load(accountId), direction, qty, chips.balance(accountId), now);
+      const { get } = exchangeQuote(direction, qty);
+      const what = direction === 'toChips' ? `${qty} tostões por ${get} fichas` : `${qty} fichas por ${get} tostões`;
+      if (!chips.credit(accountId, `sertao:cambio:${r.seq}`, 'exchange', r.chipsDelta, `Sertão Fértil: ${what}`)) throw new FarmError('Troca repetida.');
+      this.save(accountId, r.farm, now);
+      return { farm: farmView(r.farm, now), chips: chips.balance(accountId) };
     });
   }
 

@@ -4,10 +4,12 @@
  * serve só para o desenho e a contagem andarem entre uma resposta e outra.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChipIcon } from '../../../platform/ui/Pieces';
 import { useAccount } from '../../../platform/ui/account-context';
+import { useWallet } from '../../../platform/ui/wallet-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, type SoundName } from '../../../platform/ui/sound';
-import { CROP, CROPS, PROBLEMS, stageAt, type CropId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, EXCHANGE, PROBLEMS, exchangeQuote, stageAt, type CropId, type ExchangeDirection, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, PlotArt, SertaoCover } from './art';
@@ -290,6 +292,8 @@ function Farm() {
               </>
             )}
           </section>
+
+          <Exchange view={view} onDone={(farm, text) => { took(farm); setView(farm); say(text); play('chip'); }} onError={(text) => say(text, true)} />
         </>
       ) : visit ? (
         <section className="visit">
@@ -340,5 +344,69 @@ function Farm() {
       {toast && <p key={toast.id} className={`sertao-toast ${toast.bad ? 'bad' : ''}`} role="status">{toast.text}</p>}
       <p className="sertao-note foot">Os tostões são do Sertão Fértil: não se compram, não se vendem e não viram fichas nem dinheiro.</p>
     </div>
+  );
+}
+
+/** Câmbio do armazém: tostões viram fichas da conta e fichas viram tostões, com limite por dia. */
+function Exchange({ view, onDone, onError }: { view: FarmView; onDone: (farm: FarmView, text: string) => void; onError: (text: string) => void }) {
+  const { balance, refresh } = useWallet();
+  const [direction, setDirection] = useState<ExchangeDirection>('toChips');
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const toChips = direction === 'toChips';
+  const qty = Number(amount);
+  let quote: { get: number } | null = null;
+  let problem = '';
+  if (amount) {
+    try {
+      quote = exchangeQuote(direction, qty);
+    } catch (err) {
+      problem = (err as Error).message;
+    }
+  }
+  const left = toChips ? view.exchangeLeft.coins : view.exchangeLeft.chips;
+  const n = (v: number) => v.toLocaleString('pt-BR');
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quote || busy) return;
+    setBusy(true);
+    try {
+      const r = await farmApi.exchange(direction, qty);
+      await refresh();
+      setAmount('');
+      onDone(r.farm, toChips ? `Trocou ${n(qty)} tostões por ${n(quote.get)} fichas.` : `Trocou ${n(qty)} fichas por ${n(quote.get)} tostões.`);
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="exchange" aria-label="Câmbio do armazém">
+      <h2>Armazém: câmbio</h2>
+      <p className="sertao-note">
+        {EXCHANGE.coinsPerChip} tostões viram 1 ficha; 1 ficha vira {EXCHANGE.coinsFromChip} tostões.
+        Por dia: até {n(EXCHANGE.coinsPerDay)} tostões viram fichas e até {n(EXCHANGE.chipsPerDay)} fichas viram tostões.
+      </p>
+      <div className="segmented" role="radiogroup" aria-label="Sentido do câmbio">
+        <button type="button" role="radio" aria-checked={toChips} onClick={() => { setDirection('toChips'); setAmount(''); }}>Tostões → fichas</button>
+        <button type="button" role="radio" aria-checked={!toChips} onClick={() => { setDirection('toCoins'); setAmount(''); }}>Fichas → tostões</button>
+      </div>
+      <form className="exchange-form" onSubmit={(e) => void submit(e)}>
+        <label>
+          {toChips ? 'Tostões para trocar' : 'Fichas para trocar'}
+          <input type="number" inputMode="numeric" min={toChips ? EXCHANGE.coinsPerChip : 1} step={toChips ? EXCHANGE.coinsPerChip : 1} value={amount} onChange={(e) => setAmount(e.target.value)}
+            placeholder={toChips ? `você tem ${n(view.coins)}` : `você tem ${balance === null ? '...' : n(balance)}`} />
+        </label>
+        <button type="submit" className="primary" disabled={!quote || busy}>Trocar</button>
+      </form>
+      <p className="exchange-quote" aria-live="polite">
+        {problem ? problem : quote ? (
+          <>Você recebe {toChips ? <><ChipIcon /> {n(quote.get)} fichas</> : <><CoinIcon size={16} /> {n(quote.get)} tostões</>}</>
+        ) : `Hoje ainda dá para trocar ${n(left)} ${toChips ? 'tostões' : 'fichas'}.`}
+      </p>
+    </section>
   );
 }

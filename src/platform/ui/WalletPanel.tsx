@@ -11,6 +11,7 @@ const KIND_TEXT: Record<TransactionKind, string> = {
   refund: 'Entrada devolvida',
   challenge: 'Desafio da semana',
   season: 'Prêmio da temporada',
+  exchange: 'Câmbio',
 };
 
 /** Saldo e extrato de fichas. */

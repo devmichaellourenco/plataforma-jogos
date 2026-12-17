@@ -5,7 +5,7 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  CROP, MAX_PLOTS, NEIGHBORS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  CROP, EXCHANGE, MAX_PLOTS, NEIGHBORS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
   type CropId, type ProblemKind,
 } from './crops';
 
@@ -41,6 +41,11 @@ export interface FarmState {
   day: number;
   helpsToday: number;
   pinchesToday: number;
+  /** Câmbio: tostões que viraram fichas e fichas que viraram tostões hoje (roças antigas não têm). */
+  coinsOutToday?: number;
+  chipsInToday?: number;
+  /** Trocas feitas desde sempre: dá a chave única de cada lançamento no extrato. */
+  exchanges?: number;
 }
 
 export type FarmAction =
@@ -72,7 +77,7 @@ export function createFarm(seed: string | number): FarmState {
 /** Zera as contas do dia quando o dia virou. */
 function today(farm: FarmState, now: number): FarmState {
   const day = dayOf(now);
-  return farm.day === day ? farm : { ...farm, day, helpsToday: 0, pinchesToday: 0 };
+  return farm.day === day ? farm : { ...farm, day, helpsToday: 0, pinchesToday: 0, coinsOutToday: 0, chipsInToday: 0 };
 }
 
 function planting(farm: FarmState, plot: number): Planting {
@@ -238,6 +243,42 @@ export function pinchNeighbor(owner: FarmState, visitor: FarmState, plot: number
   };
 }
 
+/** Sentido da troca: tostões viram fichas, ou fichas viram tostões. */
+export type ExchangeDirection = 'toChips' | 'toCoins';
+
+/** Quanto sai e quanto chega. `amount` é o que sai (tostões ou fichas). */
+export function exchangeQuote(direction: ExchangeDirection, amount: number): { pay: number; get: number } {
+  if (!Number.isInteger(amount) || amount < 1) throw new FarmError('Quantidade inválida.');
+  if (direction === 'toCoins') return { pay: amount, get: amount * EXCHANGE.coinsFromChip };
+  if (amount % EXCHANGE.coinsPerChip) throw new FarmError(`Troque tostões de ${EXCHANGE.coinsPerChip} em ${EXCHANGE.coinsPerChip}.`);
+  return { pay: amount, get: amount / EXCHANGE.coinsPerChip };
+}
+
+/** O que ainda dá para trocar hoje, em cada sentido (no que sai). */
+export function exchangeLeft(state: FarmState, now: number): { coins: number; chips: number } {
+  const farm = today(state, now);
+  return { coins: Math.max(0, EXCHANGE.coinsPerDay - (farm.coinsOutToday ?? 0)), chips: Math.max(0, EXCHANGE.chipsPerDay - (farm.chipsInToday ?? 0)) };
+}
+
+/**
+ * Câmbio no armazém. `chips` é o saldo de fichas da conta agora (quem guarda é o extrato).
+ * Devolve a roça nova, quanto as fichas mudam (positivo entra) e o número da troca, para a chave do extrato.
+ */
+export function exchange(state: FarmState, direction: ExchangeDirection, amount: number, chips: number, now: number): { farm: FarmState; chipsDelta: number; seq: number } {
+  const farm = today(state, now);
+  const quote = exchangeQuote(direction, amount);
+  const left = exchangeLeft(farm, now);
+  const seq = (farm.exchanges ?? 0) + 1;
+  if (direction === 'toChips') {
+    if (farm.coins < amount) throw new FarmError('Faltam tostões.');
+    if (amount > left.coins) throw new FarmError(`Hoje ainda dá para trocar ${left.coins} tostões.`);
+    return { farm: { ...farm, coins: farm.coins - amount, coinsOutToday: (farm.coinsOutToday ?? 0) + amount, exchanges: seq }, chipsDelta: quote.get, seq };
+  }
+  if (chips < amount) throw new FarmError('Faltam fichas.');
+  if (amount > left.chips) throw new FarmError(`Hoje ainda dá para trocar ${left.chips} fichas.`);
+  return { farm: { ...farm, coins: farm.coins + quote.get, chipsInToday: (farm.chipsInToday ?? 0) + amount, exchanges: seq }, chipsDelta: -amount, seq };
+}
+
 // Visão: o que a tela recebe. Problema que ainda não apareceu não vai para o navegador.
 
 export interface PlotView {
@@ -266,6 +307,8 @@ export interface FarmView {
   nextPlot: { price: number; level: number } | null;
   helpsLeft: number;
   pinchesLeft: number;
+  /** Câmbio: quanto ainda sai hoje, em tostões e em fichas. */
+  exchangeLeft: { coins: number; chips: number };
 }
 
 /** Fase da planta pelo relógio: a tela usa a mesma conta para o desenho andar entre uma resposta e outra. */
@@ -294,6 +337,7 @@ export function farmView(state: FarmState, now: number): FarmView {
     now, coins: farm.coins, xp: farm.xp, level, levelFrom: xpForLevel(level), levelTo: xpForLevel(level + 1),
     plots: farm.plots.map((p) => plotView(p, now)), barn: farm.barn, nextPlot: nextPlot(farm),
     helpsLeft: Math.max(0, NEIGHBORS.helpsPerDay - farm.helpsToday), pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
+    exchangeLeft: exchangeLeft(farm, now),
   };
 }
 
