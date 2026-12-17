@@ -97,6 +97,12 @@ export function levelOf(xp: number): number {
  * Taxas e limites ficam só aqui: para ajustar a economia, mude esta tabela.
  */
 export const EXCHANGE = {
+  /**
+   * Sentidos abertos. Tostões → fichas está fechado por enquanto (decisão do Michael, 17/12/2026):
+   * é o caminho que levaria valor da roça às mesas. Para reabrir, mude só esta chave.
+   */
+  coinsToChipsOpen: false,
+  chipsToCoinsOpen: true,
   /** Tostões que viram 1 ficha. */
   coinsPerChip: 10,
   /** Tostões que 1 ficha rende. */

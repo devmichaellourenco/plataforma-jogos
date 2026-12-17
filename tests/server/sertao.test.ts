@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CROP, EXCHANGE, START_COINS, type FarmState } from '../../src/games/sertao/engine';
 import { Ledger } from '../../src/platform/ledger/ledger';
 import { STARTER_BALANCE } from '../../src/platform/wallet';
@@ -107,6 +107,20 @@ describe('Sertão Fértil no servidor', () => {
   });
 
   describe('câmbio do armazém', () => {
+    beforeEach(() => { EXCHANGE.coinsToChipsOpen = true; });
+    afterEach(() => { EXCHANGE.coinsToChipsOpen = false; });
+
+    it('com tostões → fichas fechado, o servidor recusa e não grava nada', () => {
+      EXCHANGE.coinsToChipsOpen = false;
+      farms.mine('ana');
+      const before = store.getFarm('ana');
+      const chips = ledger.balance('ana');
+      expect(() => farms.exchange('ana', 'toChips', 100)).toThrow('fechada por enquanto');
+      expect(store.getFarm('ana')).toBe(before);
+      expect(ledger.balance('ana')).toBe(chips);
+      expect(farms.exchange('ana', 'toCoins', 10).farm.coins).toBe(START_COINS + 10 * EXCHANGE.coinsFromChip);
+    });
+
     /** O extrato fecha: cada linha leva o saldo certo, e só há boas-vindas e câmbio. */
     function ledgerCloses(id: string) {
       const txs = ledger.transactions(id, 1000).reverse();
@@ -195,7 +209,8 @@ describe('Sertão Fértil no servidor', () => {
       farms.mine('bia');
       expect(await routes()(req('GET', '/api/sertao/vizinhos'))).toMatchObject({ neighbors: [{ accountId: 'bia' }] });
       expect(await routes()(req('GET', '/api/sertao/vizinhos/bia'))).toMatchObject({ nickname: 'Bia' });
-      expect(await routes()(req('POST', '/api/sertao/cambio', { direction: 'toChips', amount: 10 }))).toMatchObject({ chips: STARTER_BALANCE + 1 });
+      await expect(routes()(req('POST', '/api/sertao/cambio', { direction: 'toChips', amount: 10 }))).rejects.toMatchObject({ status: 400 });
+      expect(await routes()(req('POST', '/api/sertao/cambio', { direction: 'toCoins', amount: 1 }))).toMatchObject({ chips: STARTER_BALANCE - 1 });
     });
 
     it('sem conta é 401 e recusa do jogo é 400', async () => {

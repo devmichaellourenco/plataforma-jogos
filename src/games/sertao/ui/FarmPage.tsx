@@ -113,7 +113,7 @@ function Intro({ onLogin }: { onLogin: () => void }) {
         <h2>Uma roça só sua</h2>
         <p>Plante coentro, milho, jerimum, algodão e umbu. Cuide do mato, da lagarta e da terra seca, colha e venda no celeiro. Os tostões compram sementes e canteiros novos.</p>
         <p>Visite a vizinhança: ajude a cuidar da roça dos outros e belisque um pouquinho do que já está maduro.</p>
-        <p className="sertao-note">Os tostões são do jogo: não se compram e não viram dinheiro. No armazém dá para trocar por fichas, com limite por dia.</p>
+        <p className="sertao-note">Os tostões são do jogo: não se compram e não viram dinheiro. No armazém, fichas viram tostões; a troca de tostões por fichas está fechada por enquanto.</p>
         <button type="button" className="primary big" onClick={() => { play('tap'); onLogin(); }}>Entrar para começar</button>
       </div>
     </section>
@@ -778,7 +778,7 @@ function Farm({ nickname, avatar }: { nickname: string; avatar: string }) {
       )}
 
       {toast && <p key={toast.id} className={`sertao-toast ${toast.bad ? 'bad' : ''}`} role="status">{toast.text}</p>}
-      <p className="sertao-note foot">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. No armazém dá para trocar por fichas, com limite por dia.</p>
+      <p className="sertao-note foot">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. No armazém, fichas viram tostões; a troca de tostões por fichas está fechada por enquanto.</p>
     </div>
   );
 }

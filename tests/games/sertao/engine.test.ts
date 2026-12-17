@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CROP, CROPS, EXCHANGE, DAILY, FarmError, HOUSES, IMPROVEMENTS, ITEMS, addDrops, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
@@ -178,6 +178,18 @@ describe('Sertão Fértil: vizinhança', () => {
 });
 
 describe('Sertão Fértil: câmbio', () => {
+  // As contas do câmbio valem com os dois sentidos abertos; a chave de fechar tem teste próprio.
+  beforeEach(() => { EXCHANGE.coinsToChipsOpen = true; });
+  afterEach(() => { EXCHANGE.coinsToChipsOpen = false; });
+
+  it('fechado, recusa tostões → fichas sem mexer na roça; fichas → tostões continua', () => {
+    EXCHANGE.coinsToChipsOpen = false;
+    const farm = createFarm('fechado');
+    expect(() => exchange(farm, 'toChips', 100, 0, T0)).toThrow('fechada por enquanto');
+    expect(farm.coins).toBe(START_COINS);
+    expect(exchange(farm, 'toCoins', 2, 10, T0).farm.coins).toBe(START_COINS + 2 * EXCHANGE.coinsFromChip);
+  });
+
   it('cotação: 10 tostões por ficha, 5 tostões por ficha na volta', () => {
     expect(exchangeQuote('toChips', 10)).toEqual({ pay: 10, get: 1 });
     expect(exchangeQuote('toChips', 5000)).toEqual({ pay: 5000, get: 500 });
@@ -384,7 +396,9 @@ describe('Sertão Fértil: pedidos, presente, itens e gotas', () => {
     expect(addDrops(farm, 'pagamento-1', 10, 'teste', T0)).toBe(farm);
     const coins = farm.coins;
     // O câmbio mexe só em tostões e fichas.
+    EXCHANGE.coinsToChipsOpen = true;
     const r = exchange({ ...farm, coins: 100 }, 'toChips', 100, 0, T0);
+    EXCHANGE.coinsToChipsOpen = false;
     expect(r.farm.drops).toBe(10);
     const back = exchange(farm, 'toCoins', 5, 50, T0);
     expect(back.farm.drops).toBe(10);

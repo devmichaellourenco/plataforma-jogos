@@ -473,6 +473,9 @@ export function exchangeLeft(state: FarmState, now: number): { coins: number; ch
  * Devolve a roça nova, quanto as fichas mudam (positivo entra) e o número da troca, para a chave do extrato.
  */
 export function exchange(state: FarmState, direction: ExchangeDirection, amount: number, chips: number, now: number): { farm: FarmState; chipsDelta: number; seq: number } {
+  if (!(direction === 'toChips' ? EXCHANGE.coinsToChipsOpen : EXCHANGE.chipsToCoinsOpen)) {
+    throw new FarmError(direction === 'toChips' ? 'A troca de tostões por fichas está fechada por enquanto.' : 'A troca de fichas por tostões está fechada por enquanto.');
+  }
   const farm = today(state, now);
   const quote = exchangeQuote(direction, amount);
   const left = exchangeLeft(farm, now);
