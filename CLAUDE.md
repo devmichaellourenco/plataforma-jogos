@@ -19,7 +19,7 @@ Responda e escreva a interface em **português do Brasil**. Nomes no código em 
 4. **Plataforma não conhece jogo.** `src/platform` nunca importa `src/games`. O que dois jogos dividem (rostos, cartas, sorteio) fica em `src/games/common`.
 5. **Tela sem regra.** Ela lê a visão e envia ações.
 6. **Robô não espia.** Recebe só a visão dele. Na mesa com amigos, ocupa cadeira vazia quando o anfitrião começa; nas mesas de fichas, só entra no lugar de quem abandonou. Na vez de uma dupla, a pessoa responde antes do robô.
-7. **Regra nova vem com teste.** Todo jogo passa por `contractTests` (`tests/platform/core/contract.ts`).
+7. **Regra nova vem com teste.** Todo jogo de mesa passa por `contractTests` (`tests/platform/core/contract.ts`). O Sertão Fértil (roça, não é mesa) tem os testes dele em `tests/games/sertao` e `tests/server/sertao.test.ts`.
 
 ## Restrições do Michael
 Orçamento zero para servidor, cerca de 30 horas por semana, primeiro um MVP para conhecidos.

@@ -12,6 +12,8 @@ src/games/common/      rostos, cartas, cena do bar, sorteio com semente e table.
 src/games/truco/       engine/ (regras), bots/, ui/, module.ts (GameModule), kit.tsx (regras + telas)
                        Paulista e Mineiro são o mesmo motor com `variant`: `RULES` diz o que muda (vira ou manilhas fixas, valores, mão de onze ou de dez)
 src/games/poker/       o mesmo, para o Texas Hold'em em torneio
+src/games/sertao/      Sertão Fértil, jogo de roça (não é mesa): engine/ (puro, o tempo chega em `now`), service.ts (casos de uso, porta FarmStore), client.ts, ui/, kit.tsx (PageKit)
+server/sertao.ts       rotas /api/sertao (a roça, a vizinhança, ajudar e beliscar)
 src/main.tsx           liga o site: quais jogos e qual carteira
 server/main.ts         liga o servidor: quais jogos, banco SQLite, e-mail
 ```
@@ -39,3 +41,12 @@ server/main.ts         liga o servidor: quais jogos, banco SQLite, e-mail
 - A página inicial (`/`, `ui/Home.tsx`) mostra um cartão para cada jogo (`ui.Cover`, `ui.tagline`, `ui.accent` do kit). Cada jogo tem a sua página (`?jogo=poker`), com o salão daquele jogo. O "voltar" do navegador troca de página. Convite e aviso de fila levam ao jogo certo; links antigos sem `jogo` caem no primeiro.
 - Partidas guardadas têm `gameId`: rever uma partida abre a mesa do jogo dela.
 - Ranking e fichas da conta são os mesmos para todos os jogos.
+
+## Jogos que não são mesa (Sertão Fértil)
+- O `PageKit` (`ui/game-ui.ts`) é um jogo sem partida: cartão na página inicial e uma página própria (`?jogo=sertao`). O App recebe `pages` ao lado de `kits`; a plataforma continua sem importar jogo.
+- A roça de cada conta fica no banco (`farms`, JSON inteiro + nível), lida e gravada numa transação a cada pedido. O motor recebe o relógio em `now` e sorteia pelo `rng` guardado na roça.
+- A moeda (tostões) é do jogo e fica na roça. Ela só toca nas fichas pelo câmbio do armazém (`POST /api/sertao/cambio`): 10 tostões viram 1 ficha e 1 ficha vira 5 tostões, com limite por dia nos dois sentidos. Taxas e limites ficam só em `EXCHANGE` (`engine/crops.ts`).
+- Cada troca muda a roça e o extrato na mesma transação, com um lançamento `exchange` ("Câmbio" no extrato) de chave única `sertao:cambio:<n>`. O `FarmService` recebe as fichas pela porta `ChipsPort` (o `Ledger`).
+- A API aceita `routes` de jogos (`ApiRoutes`), tentadas antes do 404, com a mesma sessão e a mesma checagem de origem.
+- Problema que ainda não apareceu não vai para o navegador; o vizinho vê os canteiros e o nível, sem tostões nem celeiro.
+- Excluir a conta apaga a roça; "baixar meus dados" traz a roça em `jogos.sertaoFertil`.

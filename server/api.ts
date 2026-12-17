@@ -48,7 +48,20 @@ export interface ApiDeps {
   /** Baixar os dados e excluir a conta. */
   privacy: PrivacyService;
   now: () => number;
+  /** Rotas de jogos que não são mesa (ex.: a roça do Sertão Fértil), tentadas antes do 404. */
+  routes?: ApiRoutes[];
 }
+
+/** O que uma rota de jogo recebe: o caminho, a conta (401 sem sessão) e o corpo JSON. */
+export interface RouteRequest {
+  method: string;
+  path: string;
+  accountId: () => string;
+  body: () => Promise<Record<string, unknown>>;
+}
+
+/** Atende um pedido e devolve o corpo da resposta (200), ou undefined se o caminho não é dela. Recusa com HttpError. */
+export type ApiRoutes = (req: RouteRequest) => Promise<unknown>;
 
 /** Lê um cookie do pedido. */
 export function readCookie(req: IncomingMessage, name: string): string | null {
@@ -71,7 +84,7 @@ export function clientIp(req: IncomingMessage): string {
   return direct;
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(readonly status: number, message: string, readonly retryInMs?: number) {
     super(message);
   }
@@ -299,8 +312,17 @@ export function createApi(deps: ApiDeps) {
           send(res, 200, suspicionReport(deps.admin, deps.now()));
           return true;
         }
-        default:
+        default: {
+          const request: RouteRequest = { method, path, accountId: () => auth(req).account.id, body: () => readJson(req) };
+          for (const routes of deps.routes ?? []) {
+            const body = await routes(request);
+            if (body !== undefined) {
+              send(res, 200, body);
+              return true;
+            }
+          }
           throw new HttpError(404, 'Caminho desconhecido.');
+        }
       }
     } catch (err) {
       if (err instanceof AccountError) {

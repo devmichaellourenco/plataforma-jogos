@@ -4,7 +4,8 @@
  */
 export type Coins = number;
 
-export type TransactionKind = 'starter' | 'entry_fee' | 'prize' | 'refund' | 'challenge' | 'season';
+/** `exchange`: câmbio de um jogo com moeda própria (ex.: tostões do Sertão Fértil). */
+export type TransactionKind = 'starter' | 'entry_fee' | 'prize' | 'refund' | 'challenge' | 'season' | 'exchange';
 
 export interface Transaction {
   id: string;

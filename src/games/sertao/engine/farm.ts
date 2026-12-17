@@ -1,0 +1,363 @@
+/**
+ * Motor do Sertão Fértil: a roça de uma conta e tudo o que se faz nela.
+ * Puro: o relógio chega em `now` (milissegundos) e o sorteio vem do `rng` guardado na própria roça.
+ * Cada função devolve uma roça nova; a recebida não muda.
+ */
+import { nextRandom, seedFrom } from '../../common/rng';
+import {
+  CROP, EXCHANGE, MAX_PLOTS, NEIGHBORS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  type CropId, type ProblemKind,
+} from './crops';
+
+export interface Problem {
+  kind: ProblemKind;
+  /** Quando aparece no canteiro. */
+  at: number;
+  fixed: boolean;
+}
+
+export interface Planting {
+  crop: CropId;
+  plantedAt: number;
+  readyAt: number;
+  /** Sorteados ao plantar; só aparecem na hora deles. */
+  problems: Problem[];
+  /** Contas que já beliscaram este canteiro. */
+  pinchedBy: string[];
+  /** Unidades que os vizinhos já levaram. */
+  pinched: number;
+}
+
+export interface FarmState {
+  v: 1;
+  coins: number;
+  xp: number;
+  /** Um item por canteiro: vazio (null) ou plantado. */
+  plots: (Planting | null)[];
+  /** Colheita guardada, esperando venda. */
+  barn: Partial<Record<CropId, number>>;
+  rng: number;
+  /** Dia (horário de Brasília) das contas de ajuda e beliscada abaixo. */
+  day: number;
+  helpsToday: number;
+  pinchesToday: number;
+  /** Câmbio: tostões que viraram fichas e fichas que viraram tostões hoje (roças antigas não têm). */
+  coinsOutToday?: number;
+  chipsInToday?: number;
+  /** Trocas feitas desde sempre: dá a chave única de cada lançamento no extrato. */
+  exchanges?: number;
+}
+
+export type FarmAction =
+  | { type: 'plant'; plot: number; crop: CropId }
+  | { type: 'tend'; plot: number; problem: ProblemKind }
+  | { type: 'harvest'; plot: number }
+  | { type: 'harvestAll' }
+  | { type: 'uproot'; plot: number }
+  | { type: 'sell'; crop: CropId; amount: number }
+  | { type: 'sellAll' }
+  | { type: 'buyPlot' };
+
+/** Pedido recusado, com o motivo para mostrar na tela. */
+export class FarmError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FarmError';
+  }
+}
+
+const DAY = 24 * 60 * 60_000;
+/** Brasília: UTC−3. O dia da roça vira à meia-noite daqui. */
+export const dayOf = (now: number) => Math.floor((now - 3 * 60 * 60_000) / DAY);
+
+export function createFarm(seed: string | number): FarmState {
+  return { v: 1, coins: START_COINS, xp: 0, plots: Array.from({ length: START_PLOTS }, () => null), barn: {}, rng: seedFrom(seed), day: 0, helpsToday: 0, pinchesToday: 0 };
+}
+
+/** Zera as contas do dia quando o dia virou. */
+function today(farm: FarmState, now: number): FarmState {
+  const day = dayOf(now);
+  return farm.day === day ? farm : { ...farm, day, helpsToday: 0, pinchesToday: 0, coinsOutToday: 0, chipsInToday: 0 };
+}
+
+function planting(farm: FarmState, plot: number): Planting {
+  if (!Number.isInteger(plot) || plot < 0 || plot >= farm.plots.length) throw new FarmError('Canteiro não existe.');
+  const p = farm.plots[plot];
+  if (!p) throw new FarmError('O canteiro está vazio.');
+  return p;
+}
+
+const withPlot = (farm: FarmState, plot: number, value: Planting | null): FarmState => ({ ...farm, plots: farm.plots.map((p, i) => (i === plot ? value : p)) });
+
+export const isReady = (p: Planting, now: number) => now >= p.readyAt;
+
+/** Problemas à vista e sem cuidado. Depois de madura, contam os que ficaram até a hora da colheita. */
+export const openProblems = (p: Planting, now: number) => p.problems.filter((x) => !x.fixed && x.at <= now);
+
+/** O que o canteiro dá antes das beliscadas: a colheita cheia, menos os problemas que ficaram sem cuidado até amadurecer. */
+function grownAmount(p: Planting): number {
+  const lost = openProblems(p, p.readyAt).length * PROBLEM_LOSS;
+  return Math.max(1, Math.round(CROP[p.crop].yield * (1 - lost)));
+}
+
+/** Tudo o que os vizinhos podem levar deste canteiro: o dono fica com pelo menos 70%. */
+export const pinchCap = (p: Planting) => Math.floor(grownAmount(p) * NEIGHBORS.pinchShare);
+
+/** Quanto o canteiro dá agora (pronto para colher): o que cresceu menos o que os vizinhos levaram. */
+export const harvestAmount = (p: Planting) => grownAmount(p) - p.pinched;
+
+/** Sorteia os problemas de uma planta: nenhum (metade das vezes), um ou dois, sempre diferentes, entre 15% e 85% do crescimento. */
+function rollProblems(rng: number, plantedAt: number, growMs: number): [Problem[], number] {
+  let r: number;
+  [r, rng] = nextRandom(rng);
+  const count = r < 0.5 ? 0 : r < 0.85 ? 1 : 2;
+  const kinds = PROBLEM_KINDS.slice();
+  const problems: Problem[] = [];
+  for (let i = 0; i < count; i++) {
+    [r, rng] = nextRandom(rng);
+    const kind = kinds.splice(Math.floor(r * kinds.length), 1)[0]!;
+    [r, rng] = nextRandom(rng);
+    problems.push({ kind, at: plantedAt + Math.round(growMs * (0.15 + 0.7 * r)), fixed: false });
+  }
+  problems.sort((a, b) => a.at - b.at);
+  return [problems, rng];
+}
+
+/** Próximo canteiro à venda, ou null se a roça já está no tamanho máximo. */
+export function nextPlot(farm: FarmState): { price: number; level: number } | null {
+  return PLOT_PRICES[farm.plots.length - START_PLOTS] ?? null;
+}
+
+function sellCrop(farm: FarmState, crop: CropId, amount: number): FarmState {
+  const have = farm.barn[crop] ?? 0;
+  if (!Number.isInteger(amount) || amount < 1) throw new FarmError('Quantidade inválida.');
+  if (amount > have) throw new FarmError('Não tem tanto no celeiro.');
+  const barn = { ...farm.barn };
+  if (have === amount) delete barn[crop];
+  else barn[crop] = have - amount;
+  return { ...farm, barn, coins: farm.coins + amount * CROP[crop].price };
+}
+
+function harvestPlot(farm: FarmState, plot: number, now: number): FarmState {
+  const p = planting(farm, plot);
+  if (!isReady(p, now)) throw new FarmError('Ainda não está no ponto.');
+  const amount = harvestAmount(p);
+  const next = withPlot(farm, plot, null);
+  return { ...next, xp: farm.xp + CROP[p.crop].xp, barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount } };
+}
+
+/** O dono mexe na própria roça. */
+export function applyFarm(state: FarmState, action: FarmAction, now: number): FarmState {
+  const farm = today(state, now);
+  switch (action.type) {
+    case 'plant': {
+      const crop = CROP[action.crop];
+      if (!crop) throw new FarmError('Semente desconhecida.');
+      if (!Number.isInteger(action.plot) || action.plot < 0 || action.plot >= farm.plots.length) throw new FarmError('Canteiro não existe.');
+      if (farm.plots[action.plot]) throw new FarmError('O canteiro já está plantado.');
+      if (levelOf(farm.xp) < crop.level) throw new FarmError(`${crop.name} só a partir do nível ${crop.level}.`);
+      if (farm.coins < crop.seed) throw new FarmError('Faltam tostões para a semente.');
+      const [problems, rng] = rollProblems(farm.rng, now, crop.growMs);
+      const p: Planting = { crop: crop.id, plantedAt: now, readyAt: now + crop.growMs, problems, pinchedBy: [], pinched: 0 };
+      return { ...withPlot(farm, action.plot, p), coins: farm.coins - crop.seed, rng };
+    }
+    case 'tend': {
+      const p = tendable(farm, action.plot, action.problem, now);
+      return { ...withPlot(farm, action.plot, fix(p, action.problem)), xp: farm.xp + 1 };
+    }
+    case 'harvest':
+      return harvestPlot(farm, action.plot, now);
+    case 'harvestAll': {
+      let next = farm;
+      farm.plots.forEach((p, i) => { if (p && isReady(p, now)) next = harvestPlot(next, i, now); });
+      if (next === farm) throw new FarmError('Nada maduro para colher.');
+      return next;
+    }
+    case 'uproot':
+      planting(farm, action.plot);
+      return withPlot(farm, action.plot, null);
+    case 'sell':
+      if (!CROP[action.crop]) throw new FarmError('Colheita desconhecida.');
+      return sellCrop(farm, action.crop, action.amount);
+    case 'sellAll': {
+      let next = farm;
+      for (const [crop, amount] of Object.entries(farm.barn) as [CropId, number][]) next = sellCrop(next, crop, amount);
+      if (next === farm) throw new FarmError('O celeiro está vazio.');
+      return next;
+    }
+    case 'buyPlot': {
+      const offer = nextPlot(farm);
+      if (!offer || farm.plots.length >= MAX_PLOTS) throw new FarmError('A roça já está no tamanho máximo.');
+      if (levelOf(farm.xp) < offer.level) throw new FarmError(`O próximo canteiro só a partir do nível ${offer.level}.`);
+      if (farm.coins < offer.price) throw new FarmError('Faltam tostões para o canteiro.');
+      return { ...farm, coins: farm.coins - offer.price, plots: [...farm.plots, null] };
+    }
+    default:
+      throw new FarmError('Ação desconhecida.');
+  }
+}
+
+function tendable(farm: FarmState, plot: number, kind: ProblemKind, now: number): Planting {
+  const p = planting(farm, plot);
+  if (isReady(p, now)) throw new FarmError('A planta já está madura.');
+  if (!openProblems(p, now).some((x) => x.kind === kind)) throw new FarmError('Esse canteiro não precisa disso agora.');
+  return p;
+}
+
+const fix = (p: Planting, kind: ProblemKind): Planting => ({ ...p, problems: p.problems.map((x) => (x.kind === kind ? { ...x, fixed: true } : x)) });
+
+/**
+ * Um vizinho cuida de um problema na roça do dono. O dono ganha o canteiro cuidado;
+ * o vizinho ganha experiência e tostões, até o limite do dia.
+ */
+export function helpNeighbor(owner: FarmState, helper: FarmState, plot: number, kind: ProblemKind, now: number): { owner: FarmState; helper: FarmState; rewarded: boolean } {
+  const p = tendable(owner, plot, kind, now);
+  const h = today(helper, now);
+  const rewarded = h.helpsToday < NEIGHBORS.helpsPerDay;
+  return {
+    owner: withPlot(owner, plot, fix(p, kind)),
+    helper: rewarded ? { ...h, helpsToday: h.helpsToday + 1, xp: h.xp + NEIGHBORS.helpXp, coins: h.coins + NEIGHBORS.helpCoins } : h,
+    rewarded,
+  };
+}
+
+/** Por que este vizinho não pode beliscar este canteiro agora; null se pode. */
+export function pinchRefusal(p: Planting, visitorId: string, visitor: FarmState, now: number): string | null {
+  if (!isReady(p, now)) return 'Ainda não está no ponto.';
+  if (p.pinchedBy.includes(visitorId)) return 'Você já beliscou este canteiro.';
+  if (p.pinched >= pinchCap(p)) return 'Já beliscaram demais este canteiro.';
+  if (today(visitor, now).pinchesToday >= NEIGHBORS.pinchesPerDay) return 'Chega de beliscar por hoje.';
+  return null;
+}
+
+/** Um vizinho belisca uma unidade de um canteiro maduro e leva para o celeiro dele. */
+export function pinchNeighbor(owner: FarmState, visitor: FarmState, plot: number, visitorId: string, now: number): { owner: FarmState; visitor: FarmState; crop: CropId } {
+  const p = planting(owner, plot);
+  const refusal = pinchRefusal(p, visitorId, visitor, now);
+  if (refusal) throw new FarmError(refusal);
+  const v = today(visitor, now);
+  return {
+    owner: withPlot(owner, plot, { ...p, pinched: p.pinched + 1, pinchedBy: [...p.pinchedBy, visitorId] }),
+    visitor: { ...v, pinchesToday: v.pinchesToday + 1, barn: { ...v.barn, [p.crop]: (v.barn[p.crop] ?? 0) + 1 } },
+    crop: p.crop,
+  };
+}
+
+/** Sentido da troca: tostões viram fichas, ou fichas viram tostões. */
+export type ExchangeDirection = 'toChips' | 'toCoins';
+
+/** Quanto sai e quanto chega. `amount` é o que sai (tostões ou fichas). */
+export function exchangeQuote(direction: ExchangeDirection, amount: number): { pay: number; get: number } {
+  if (!Number.isInteger(amount) || amount < 1) throw new FarmError('Quantidade inválida.');
+  if (direction === 'toCoins') return { pay: amount, get: amount * EXCHANGE.coinsFromChip };
+  if (amount % EXCHANGE.coinsPerChip) throw new FarmError(`Troque tostões de ${EXCHANGE.coinsPerChip} em ${EXCHANGE.coinsPerChip}.`);
+  return { pay: amount, get: amount / EXCHANGE.coinsPerChip };
+}
+
+/** O que ainda dá para trocar hoje, em cada sentido (no que sai). */
+export function exchangeLeft(state: FarmState, now: number): { coins: number; chips: number } {
+  const farm = today(state, now);
+  return { coins: Math.max(0, EXCHANGE.coinsPerDay - (farm.coinsOutToday ?? 0)), chips: Math.max(0, EXCHANGE.chipsPerDay - (farm.chipsInToday ?? 0)) };
+}
+
+/**
+ * Câmbio no armazém. `chips` é o saldo de fichas da conta agora (quem guarda é o extrato).
+ * Devolve a roça nova, quanto as fichas mudam (positivo entra) e o número da troca, para a chave do extrato.
+ */
+export function exchange(state: FarmState, direction: ExchangeDirection, amount: number, chips: number, now: number): { farm: FarmState; chipsDelta: number; seq: number } {
+  const farm = today(state, now);
+  const quote = exchangeQuote(direction, amount);
+  const left = exchangeLeft(farm, now);
+  const seq = (farm.exchanges ?? 0) + 1;
+  if (direction === 'toChips') {
+    if (farm.coins < amount) throw new FarmError('Faltam tostões.');
+    if (amount > left.coins) throw new FarmError(`Hoje ainda dá para trocar ${left.coins} tostões.`);
+    return { farm: { ...farm, coins: farm.coins - amount, coinsOutToday: (farm.coinsOutToday ?? 0) + amount, exchanges: seq }, chipsDelta: quote.get, seq };
+  }
+  if (chips < amount) throw new FarmError('Faltam fichas.');
+  if (amount > left.chips) throw new FarmError(`Hoje ainda dá para trocar ${left.chips} fichas.`);
+  return { farm: { ...farm, coins: farm.coins + quote.get, chipsInToday: (farm.chipsInToday ?? 0) + amount, exchanges: seq }, chipsDelta: -amount, seq };
+}
+
+// Visão: o que a tela recebe. Problema que ainda não apareceu não vai para o navegador.
+
+export interface PlotView {
+  crop: CropId | null;
+  /** 0 semente, 1 broto, 2 crescendo, 3 madura. */
+  stage: 0 | 1 | 2 | 3;
+  plantedAt: number;
+  readyAt: number;
+  problems: ProblemKind[];
+  /** Quanto dá se colher agora (só madura). */
+  amount: number | null;
+  /** Para o vizinho: pode beliscar? */
+  canPinch?: boolean;
+}
+
+export interface FarmView {
+  now: number;
+  coins: number;
+  xp: number;
+  level: number;
+  /** Experiência do começo e do fim do nível atual. */
+  levelFrom: number;
+  levelTo: number;
+  plots: PlotView[];
+  barn: Partial<Record<CropId, number>>;
+  nextPlot: { price: number; level: number } | null;
+  helpsLeft: number;
+  pinchesLeft: number;
+  /** Câmbio: quanto ainda sai hoje, em tostões e em fichas. */
+  exchangeLeft: { coins: number; chips: number };
+}
+
+/** Fase da planta pelo relógio: a tela usa a mesma conta para o desenho andar entre uma resposta e outra. */
+export function stageAt(plantedAt: number, readyAt: number, now: number): PlotView['stage'] {
+  const progress = (now - plantedAt) / (readyAt - plantedAt);
+  return progress >= 1 ? 3 : progress >= 0.5 ? 2 : progress >= 0.15 ? 1 : 0;
+}
+
+const stageOf = (p: Planting, now: number) => stageAt(p.plantedAt, p.readyAt, now);
+
+function plotView(p: Planting | null, now: number, visitor?: { id: string; farm: FarmState }): PlotView {
+  if (!p) return { crop: null, stage: 0, plantedAt: 0, readyAt: 0, problems: [], amount: null };
+  const ready = isReady(p, now);
+  return {
+    crop: p.crop, stage: stageOf(p, now), plantedAt: p.plantedAt, readyAt: p.readyAt,
+    problems: ready ? [] : openProblems(p, now).map((x) => x.kind),
+    amount: ready ? harvestAmount(p) : null,
+    ...(visitor && { canPinch: pinchRefusal(p, visitor.id, visitor.farm, now) === null }),
+  };
+}
+
+export function farmView(state: FarmState, now: number): FarmView {
+  const farm = today(state, now);
+  const level = levelOf(farm.xp);
+  return {
+    now, coins: farm.coins, xp: farm.xp, level, levelFrom: xpForLevel(level), levelTo: xpForLevel(level + 1),
+    plots: farm.plots.map((p) => plotView(p, now)), barn: farm.barn, nextPlot: nextPlot(farm),
+    helpsLeft: Math.max(0, NEIGHBORS.helpsPerDay - farm.helpsToday), pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
+    exchangeLeft: exchangeLeft(farm, now),
+  };
+}
+
+/** A roça de um vizinho vista por quem visita: canteiros e nível, sem tostões nem celeiro. */
+export interface NeighborFarmView {
+  now: number;
+  level: number;
+  plots: PlotView[];
+}
+
+export function neighborView(owner: FarmState, visitorId: string, visitor: FarmState, now: number): NeighborFarmView {
+  return { now, level: levelOf(owner.xp), plots: owner.plots.map((p) => plotView(p, now, { id: visitorId, farm: visitor })) };
+}
+
+/** Confere uma roça lida do banco (JSON): se o formato não bate, é null. */
+export function parseFarm(json: string): FarmState | null {
+  try {
+    const farm = JSON.parse(json) as FarmState;
+    return farm && farm.v === 1 && Array.isArray(farm.plots) ? farm : null;
+  } catch {
+    return null;
+  }
+}

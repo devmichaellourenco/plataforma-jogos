@@ -1,0 +1,189 @@
+/**
+ * Casos de uso do Sertão Fértil no servidor: abrir a roça da conta, mexer nela e visitar os vizinhos.
+ * Cada pedido lê, muda e grava dentro de uma transação. A moeda (tostões) é só deste jogo:
+ * não toca nas fichas da conta.
+ */
+import {
+  FarmError, applyFarm, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
+  pinchNeighbor, pinchRefusal, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
+} from './engine';
+
+export interface FarmRow {
+  accountId: string;
+  nickname: string;
+  data: string;
+}
+
+export interface FarmStore {
+  getFarm(accountId: string): string | null;
+  putFarm(accountId: string, data: string, level: number, at: number): void;
+  /** Roças mexidas por último, sem a de `exceptId`. */
+  recentFarms(exceptId: string, limit: number): FarmRow[];
+  transaction<T>(fn: () => T): T;
+}
+
+/** Fichas da conta (o extrato da plataforma), para o câmbio do armazém. */
+export interface ChipsPort {
+  balance(accountId: string): number;
+  /** Lançamento com chave única; false se a chave já existe. */
+  credit(accountId: string, key: string, kind: 'exchange', amount: number, reference: string): boolean;
+}
+
+export interface FarmDeps {
+  store: FarmStore;
+  chips: ChipsPort;
+  now: () => number;
+  /** Semente do sorteio de uma roça nova. */
+  randomSeed: () => string;
+  nickname: (accountId: string) => string | null;
+}
+
+export interface Neighbor {
+  accountId: string;
+  nickname: string;
+  level: number;
+  /** Canteiros com problema que dá para cuidar agora. */
+  chores: number;
+  /** Canteiros maduros que dá para beliscar agora. */
+  ripe: number;
+}
+
+export interface Visit {
+  accountId: string;
+  nickname: string;
+  farm: NeighborFarmView;
+  me: FarmView;
+}
+
+const NEIGHBOR_LIMIT = 12;
+
+const int = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) ? v : -1);
+
+/** Confere o formato de uma ação vinda do navegador. As regras ficam no motor. */
+export function parseAction(body: Record<string, unknown>): FarmAction {
+  const plot = int(body.plot);
+  switch (body.type) {
+    case 'plant':
+      if (!isCrop(body.crop)) break;
+      return { type: 'plant', plot, crop: body.crop };
+    case 'tend':
+      if (!isProblem(body.problem)) break;
+      return { type: 'tend', plot, problem: body.problem };
+    case 'harvest':
+    case 'uproot':
+      return { type: body.type, plot };
+    case 'sell':
+      if (!isCrop(body.crop)) break;
+      return { type: 'sell', crop: body.crop, amount: int(body.amount) };
+    case 'harvestAll':
+    case 'sellAll':
+    case 'buyPlot':
+      return { type: body.type };
+  }
+  throw new FarmError('Ação desconhecida.');
+}
+
+export class FarmService {
+  constructor(private deps: FarmDeps) {}
+
+  /** A roça da conta; quem chega pela primeira vez ganha uma nova. */
+  private load(accountId: string): FarmState {
+    const data = this.deps.store.getFarm(accountId);
+    return (data && parseFarm(data)) || createFarm(this.deps.randomSeed());
+  }
+
+  private save(accountId: string, farm: FarmState, now: number): void {
+    this.deps.store.putFarm(accountId, JSON.stringify(farm), levelOf(farm.xp), now);
+  }
+
+  private neighbor(accountId: string, neighborId: string): FarmState {
+    if (neighborId === accountId) throw new FarmError('Essa é a sua roça.');
+    const data = this.deps.store.getFarm(neighborId);
+    const farm = data && parseFarm(data);
+    if (!farm) throw new FarmError('Vizinho não encontrado.');
+    return farm;
+  }
+
+  mine(accountId: string): FarmView {
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const exists = this.deps.store.getFarm(accountId) !== null;
+      const farm = this.load(accountId);
+      if (!exists) this.save(accountId, farm, now);
+      return farmView(farm, now);
+    });
+  }
+
+  act(accountId: string, action: FarmAction): FarmView {
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const farm = applyFarm(this.load(accountId), action, now);
+      this.save(accountId, farm, now);
+      return farmView(farm, now);
+    });
+  }
+
+  /**
+   * Câmbio do armazém: tostões viram fichas ou fichas viram tostões. Roça e extrato mudam na mesma
+   * transação; cada troca é um lançamento com chave única (`sertao:cambio:<n>`).
+   */
+  exchange(accountId: string, direction: unknown, amount: unknown): { farm: FarmView; chips: number } {
+    if (direction !== 'toChips' && direction !== 'toCoins') throw new FarmError('Ação desconhecida.');
+    const qty = int(amount);
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const { chips } = this.deps;
+      const r = exchange(this.load(accountId), direction, qty, chips.balance(accountId), now);
+      const { get } = exchangeQuote(direction, qty);
+      const what = direction === 'toChips' ? `${qty} tostões por ${get} fichas` : `${qty} fichas por ${get} tostões`;
+      if (!chips.credit(accountId, `sertao:cambio:${r.seq}`, 'exchange', r.chipsDelta, `Sertão Fértil: ${what}`)) throw new FarmError('Troca repetida.');
+      this.save(accountId, r.farm, now);
+      return { farm: farmView(r.farm, now), chips: chips.balance(accountId) };
+    });
+  }
+
+  neighbors(accountId: string): Neighbor[] {
+    const now = this.deps.now();
+    const me = this.load(accountId);
+    return this.deps.store.recentFarms(accountId, NEIGHBOR_LIMIT).flatMap(({ accountId: id, nickname, data }) => {
+      const farm = parseFarm(data);
+      if (!farm) return [];
+      const planted = farm.plots.filter((p) => p !== null);
+      return [{
+        accountId: id, nickname, level: levelOf(farm.xp),
+        chores: planted.filter((p) => !isReady(p, now) && openProblems(p, now).length > 0).length,
+        ripe: planted.filter((p) => pinchRefusal(p, accountId, me, now) === null).length,
+      }];
+    });
+  }
+
+  private visitResult(accountId: string, neighborId: string, owner: FarmState, me: FarmState, now: number): Visit {
+    return { accountId: neighborId, nickname: this.deps.nickname(neighborId) ?? 'Vizinho', farm: neighborView(owner, accountId, me, now), me: farmView(me, now) };
+  }
+
+  visit(accountId: string, neighborId: string): Visit {
+    const now = this.deps.now();
+    return this.visitResult(accountId, neighborId, this.neighbor(accountId, neighborId), this.load(accountId), now);
+  }
+
+  help(accountId: string, neighborId: string, plot: number, problem: unknown): Visit & { rewarded: boolean } {
+    if (!isProblem(problem)) throw new FarmError('Ação desconhecida.');
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const r = helpNeighbor(this.neighbor(accountId, neighborId), this.load(accountId), plot, problem, now);
+      this.save(neighborId, r.owner, now);
+      this.save(accountId, r.helper, now);
+      return { ...this.visitResult(accountId, neighborId, r.owner, r.helper, now), rewarded: r.rewarded };
+    });
+  }
+
+  pinch(accountId: string, neighborId: string, plot: number): Visit {
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const r = pinchNeighbor(this.neighbor(accountId, neighborId), this.load(accountId), plot, accountId, now);
+      this.save(neighborId, r.owner, now);
+      this.save(accountId, r.visitor, now);
+      return this.visitResult(accountId, neighborId, r.owner, r.visitor, now);
+    });
+  }
+}

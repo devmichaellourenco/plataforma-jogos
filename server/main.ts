@@ -18,6 +18,8 @@ import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AVATARS } from '../src/games/common/avatars';
 import { poker } from '../src/games/poker/module';
+import { parseFarm } from '../src/games/sertao/engine';
+import { FarmService } from '../src/games/sertao/service';
 import { trucoMineiro, trucoPaulista } from '../src/games/truco/module';
 import type { AnyGameModule } from '../src/platform/core/game';
 import { LimitsService } from '../src/platform/accounts/limits';
@@ -37,6 +39,7 @@ import { RoomServer, type Identity } from '../src/platform/rooms/rooms';
 import { SESSION_COOKIE, clientIp, createApi, readCookie } from './api';
 import { createMailer } from './mailer';
 import { createPush } from './push';
+import { sertaoRoutes } from './sertao';
 import { SqliteStore } from './store';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -120,8 +123,15 @@ const privacy = new PrivacyService({
       temporadas: store.seasonResults(accountId).map(({ season, place, rating, games }) => ({ season, place, rating, games })),
       limites: limits.get(accountId),
       avisosDeFila: { aparelhos: store.pushTargets(accountId).length },
+      jogos: { sertaoFertil: parseFarm(store.getFarm(accountId) ?? '') },
     };
   },
+});
+
+/** Sertão Fértil: a roça de cada conta, com moeda própria (tostões), separada das fichas. */
+const farms = new FarmService({
+  store, now, chips: ledger, randomSeed: () => randomBytes(12).toString('base64url'),
+  nickname: (accountId) => store.findAccount(accountId)?.nickname ?? null,
 });
 
 const api = createApi({
@@ -133,6 +143,7 @@ const api = createApi({
     const game = games.find((g) => g.id === record.gameId);
     return game ? replayViews(game, record, seatId) : [];
   },
+  routes: [sertaoRoutes(farms)],
   now,
 });
 

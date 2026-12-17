@@ -19,6 +19,8 @@ export interface PersonalData {
   temporadas: unknown[];
   limites: unknown;
   avisosDeFila: { aparelhos: number };
+  /** Dados de jogos que guardam algo fora das mesas (ex.: a roça do Sertão Fértil), por jogo. */
+  jogos?: Record<string, unknown>;
 }
 
 export interface PrivacyStore {

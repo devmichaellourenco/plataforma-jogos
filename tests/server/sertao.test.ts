@@ -1,0 +1,202 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { CROP, EXCHANGE, START_COINS, type FarmState } from '../../src/games/sertao/engine';
+import { Ledger } from '../../src/platform/ledger/ledger';
+import { STARTER_BALANCE } from '../../src/platform/wallet';
+import { FarmService, parseAction } from '../../src/games/sertao/service';
+import { HttpError, type RouteRequest } from '../../server/api';
+import { sertaoRoutes } from '../../server/sertao';
+import { SqliteStore } from '../../server/store';
+
+const T0 = Date.parse('2026-12-17T12:00:00Z');
+let now = T0;
+let store: SqliteStore;
+let farms: FarmService;
+let ledger: Ledger;
+let seeds = 0;
+
+function account(id: string, nickname: string) {
+  store.createAccount({ id, email: `${id}@exemplo.com`, nickname, avatar: '', createdAt: new Date(T0).toISOString() });
+  ledger.grantStarter(id);
+}
+
+const farmOf = (id: string) => JSON.parse(store.getFarm(id)!) as FarmState;
+
+beforeEach(() => {
+  now = T0;
+  store = new SqliteStore(':memory:');
+  ledger = new Ledger(store, () => now);
+  farms = new FarmService({ store, chips: ledger, now: () => now, randomSeed: () => `s${seeds++}`, nickname: (id) => store.findAccount(id)?.nickname ?? null });
+  account('ana', 'Ana');
+  account('bia', 'Bia');
+});
+
+/** Planta coentro no canteiro 0 até sair com o número de problemas pedido (arrancando o que não serve). */
+function plantWith(id: string, problems: number) {
+  for (let i = 0; i < 200; i++) {
+    farms.act(id, { type: 'plant', plot: 0, crop: 'coentro' });
+    if (farmOf(id).plots[0]!.problems.length === problems) return farmOf(id).plots[0]!;
+    farms.act(id, { type: 'uproot', plot: 0 });
+  }
+  throw new Error('sem sorte');
+}
+
+describe('Sertão Fértil no servidor', () => {
+  it('a roça nasce na primeira visita e fica guardada', () => {
+    expect(store.getFarm('ana')).toBeNull();
+    const view = farms.mine('ana');
+    expect(view.coins).toBe(START_COINS);
+    expect(store.getFarm('ana')).not.toBeNull();
+    farms.act('ana', { type: 'plant', plot: 1, crop: 'feijao' });
+    expect(farms.mine('ana').plots[1]!.crop).toBe('feijao');
+    expect(farms.mine('ana').coins).toBe(START_COINS - CROP.feijao.seed);
+  });
+
+  it('pedido recusado não grava nada', () => {
+    farms.mine('ana');
+    const before = store.getFarm('ana');
+    expect(() => farms.act('ana', { type: 'harvest', plot: 0 })).toThrow('vazio');
+    expect(store.getFarm('ana')).toBe(before);
+  });
+
+  it('vizinhos: lista, visita sem ver tostões, ajuda e belisca', () => {
+    farms.mine('bia');
+    const p = plantWith('ana', 1);
+    expect(farms.neighbors('bia')).toEqual([{ accountId: 'ana', nickname: 'Ana', level: 1, chores: 0, ripe: 0 }]);
+    now = p.problems[0]!.at;
+    expect(farms.neighbors('bia')[0]!.chores).toBe(1);
+    const visit = farms.visit('bia', 'ana');
+    expect(visit.nickname).toBe('Ana');
+    expect(visit.farm).not.toHaveProperty('coins');
+    expect(visit.farm.plots[0]!.problems).toEqual([p.problems[0]!.kind]);
+    const helped = farms.help('bia', 'ana', 0, p.problems[0]!.kind);
+    expect(helped.rewarded).toBe(true);
+    expect(helped.me.xp).toBe(2);
+    expect(farmOf('ana').plots[0]!.problems[0]!.fixed).toBe(true);
+    // Maduro: a Bia belisca uma vez. Coentro dá 4, e 30% de 4 é 1.
+    now = p.readyAt;
+    expect(farms.neighbors('bia')[0]!.ripe).toBe(1);
+    const pinched = farms.pinch('bia', 'ana', 0);
+    expect(pinched.me.barn.coentro).toBe(1);
+    expect(() => farms.pinch('bia', 'ana', 0)).toThrow('já beliscou');
+    farms.act('ana', { type: 'harvest', plot: 0 });
+    expect(farmOf('ana').barn.coentro).toBe(3);
+  });
+
+  it('não visita a própria roça nem vizinho que não existe', () => {
+    farms.mine('ana');
+    expect(() => farms.visit('ana', 'ana')).toThrow('sua roça');
+    expect(() => farms.visit('ana', 'ninguem')).toThrow('não encontrado');
+  });
+
+  it('excluir a conta apaga a roça', () => {
+    farms.mine('ana');
+    store.eraseAccount('ana', T0);
+    expect(store.getFarm('ana')).toBeNull();
+  });
+
+  it('só aceita ações no formato certo', () => {
+    expect(parseAction({ type: 'plant', plot: 2, crop: 'milho' })).toEqual({ type: 'plant', plot: 2, crop: 'milho' });
+    expect(() => parseAction({ type: 'plant', plot: 2, crop: 'trigo' })).toThrow('desconhecida');
+    expect(() => parseAction({ type: 'roubar' })).toThrow('desconhecida');
+    expect(parseAction({ type: 'harvest', plot: '1' })).toEqual({ type: 'harvest', plot: -1 });
+  });
+
+  describe('câmbio do armazém', () => {
+    /** O extrato fecha: cada linha leva o saldo certo, e só há boas-vindas e câmbio. */
+    function ledgerCloses(id: string) {
+      const txs = ledger.transactions(id, 1000).reverse();
+      let running = 0;
+      for (const tx of txs) {
+        running += tx.amount;
+        expect(tx.balanceAfter).toBe(running);
+      }
+      expect(running).toBe(ledger.balance(id));
+      expect(txs.filter((t) => t.kind !== 'exchange').map((t) => t.kind)).toEqual(['starter']);
+    }
+    /** Dá tostões à roça da Ana, direto no banco. */
+    function giveCoins(coins: number) {
+      farms.mine('ana');
+      store.putFarm('ana', JSON.stringify({ ...farmOf('ana'), coins }), 1, now);
+    }
+
+    it('10 tostões viram 1 ficha, e o extrato registra', () => {
+      const r = farms.exchange('ana', 'toChips', 100);
+      expect(r.chips).toBe(STARTER_BALANCE + 10);
+      expect(r.farm.coins).toBe(START_COINS - 100);
+      expect(r.farm.exchangeLeft.coins).toBe(EXCHANGE.coinsPerDay - 100);
+      const [tx] = ledger.transactions('ana', 1);
+      expect(tx).toMatchObject({ kind: 'exchange', amount: 10, reference: 'Sertão Fértil: 100 tostões por 10 fichas' });
+      expect(() => farms.exchange('ana', 'toChips', 15)).toThrow('de 10 em 10');
+      ledgerCloses('ana');
+    });
+
+    it('1 ficha vira 5 tostões', () => {
+      const r = farms.exchange('ana', 'toCoins', 100);
+      expect(r.farm.coins).toBe(START_COINS + 500);
+      expect(r.chips).toBe(STARTER_BALANCE - 100);
+      ledgerCloses('ana');
+    });
+
+    it('ir e voltar perde metade', () => {
+      farms.exchange('ana', 'toCoins', 100);
+      const back = farms.exchange('ana', 'toChips', 500).chips;
+      expect(back).toBe(STARTER_BALANCE - 50);
+      ledgerCloses('ana');
+    });
+
+    it('limite por dia nos dois sentidos, e o dia seguinte libera', () => {
+      giveCoins(20_000);
+      farms.exchange('ana', 'toChips', EXCHANGE.coinsPerDay);
+      expect(() => farms.exchange('ana', 'toChips', 10)).toThrow('Hoje ainda dá para trocar 0 tostões');
+      farms.exchange('ana', 'toCoins', EXCHANGE.chipsPerDay);
+      expect(() => farms.exchange('ana', 'toCoins', 1)).toThrow('0 fichas');
+      now += 24 * 60 * 60_000;
+      expect(farms.exchange('ana', 'toChips', 10).farm.exchangeLeft.coins).toBe(EXCHANGE.coinsPerDay - 10);
+      ledgerCloses('ana');
+    });
+
+    it('troca recusada não mexe em nada', () => {
+      farms.mine('ana');
+      const farm = store.getFarm('ana');
+      const balance = ledger.balance('ana');
+      expect(() => farms.exchange('ana', 'toChips', START_COINS + 10)).toThrow('Faltam tostões');
+      expect(() => farms.exchange('ana', 'toCoins', STARTER_BALANCE + 1)).toThrow('Faltam fichas');
+      expect(() => farms.exchange('ana', 'toChips', -10)).toThrow('inválida');
+      expect(() => farms.exchange('ana', 'roubar', 10)).toThrow('desconhecida');
+      expect(store.getFarm('ana')).toBe(farm);
+      expect(ledger.balance('ana')).toBe(balance);
+      expect(ledger.transactions('ana', 10)).toHaveLength(1);
+    });
+
+    it('cada troca tem chave própria no extrato', () => {
+      farms.exchange('ana', 'toChips', 10);
+      farms.exchange('ana', 'toCoins', 1);
+      expect(ledger.hasEntry('ana', 'sertao:cambio:1')).toBe(true);
+      expect(ledger.hasEntry('ana', 'sertao:cambio:2')).toBe(true);
+    });
+  });
+
+  describe('rotas /api/sertao', () => {
+    const routes = () => sertaoRoutes(farms);
+    const req = (method: string, path: string, body: Record<string, unknown> = {}, who: string | null = 'ana'): RouteRequest => ({
+      method, path, body: async () => body,
+      accountId: () => { if (!who) throw new HttpError(401, 'Entre na sua conta.'); return who; },
+    });
+
+    it('atende a roça, os vizinhos e ignora outros caminhos', async () => {
+      expect(await routes()(req('GET', '/api/me'))).toBeUndefined();
+      expect(await routes()(req('GET', '/api/sertao/roca'))).toMatchObject({ coins: START_COINS });
+      expect(await routes()(req('POST', '/api/sertao/roca', { type: 'plant', plot: 0, crop: 'coentro' }))).toMatchObject({ coins: START_COINS - CROP.coentro.seed });
+      farms.mine('bia');
+      expect(await routes()(req('GET', '/api/sertao/vizinhos'))).toMatchObject({ neighbors: [{ accountId: 'bia' }] });
+      expect(await routes()(req('GET', '/api/sertao/vizinhos/bia'))).toMatchObject({ nickname: 'Bia' });
+      expect(await routes()(req('POST', '/api/sertao/cambio', { direction: 'toChips', amount: 10 }))).toMatchObject({ chips: STARTER_BALANCE + 1 });
+    });
+
+    it('sem conta é 401 e recusa do jogo é 400', async () => {
+      await expect(routes()(req('GET', '/api/sertao/roca', {}, null))).rejects.toMatchObject({ status: 401 });
+      await expect(routes()(req('POST', '/api/sertao/roca', { type: 'harvest', plot: 0 }))).rejects.toMatchObject({ status: 400, message: 'O canteiro está vazio.' });
+      await expect(routes()(req('POST', '/api/sertao/vizinhos/bia/beliscar', { plot: 0 }))).rejects.toMatchObject({ status: 400 });
+    });
+  });
+});
