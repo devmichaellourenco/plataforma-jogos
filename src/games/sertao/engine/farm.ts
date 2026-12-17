@@ -5,8 +5,8 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  CROP, EXCHANGE, HOUSES, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
-  type CropId, type ImprovementId, type ProblemKind,
+  CROP, CROPS, DAILY, EXCHANGE, HOUSES, ITEMS, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  type CropId, type ImprovementId, type ItemId, type ProblemKind,
 } from './crops';
 
 export interface Problem {
@@ -54,6 +54,35 @@ export interface FarmState {
   improvements?: ImprovementId[];
   /** Dia (Brasília) em que o pomar foi colhido por último. */
   orchardDay?: number;
+  /** Pedidos do atravessador e o dia deles. */
+  orders?: Order[];
+  ordersDay?: number;
+  /** Presente do dia: último dia pego e dias seguidos. */
+  giftDay?: number;
+  streak?: number;
+  /** Itens guardados (adubo, ajudante) e quantos foram comprados hoje com tostões. */
+  items?: Partial<Record<ItemId, number>>;
+  boughtToday?: Partial<Record<ItemId, number>>;
+  /** Até quando o ajudante cuida da roça. */
+  helperUntil?: number;
+  /** Gotas de chuva e o extrato delas (cada lançamento com chave única). */
+  drops?: number;
+  dropsLog?: DropEntry[];
+}
+
+export interface Order {
+  items: { crop: CropId; amount: number }[];
+  coins: number;
+  xp: number;
+  done: boolean;
+}
+
+/** Lançamento das gotas: entra (positivo) ou sai (negativo), com chave única. */
+export interface DropEntry {
+  key: string;
+  amount: number;
+  reason: string;
+  at: number;
 }
 
 export type FarmAction =
@@ -67,7 +96,11 @@ export type FarmAction =
   | { type: 'buyPlot' }
   | { type: 'buyHouse' }
   | { type: 'buyImprovement'; id: ImprovementId }
-  | { type: 'orchard' };
+  | { type: 'orchard' }
+  | { type: 'deliver'; order: number }
+  | { type: 'gift' }
+  | { type: 'buyItem'; item: ItemId; pay: 'coins' | 'drops' }
+  | { type: 'useItem'; item: ItemId; plot?: number };
 
 /** Pedido recusado, com o motivo para mostrar na tela. */
 export class FarmError extends Error {
@@ -85,11 +118,56 @@ export function createFarm(seed: string | number): FarmState {
   return { v: 1, coins: START_COINS, xp: 0, plots: Array.from({ length: START_PLOTS }, () => null), barn: {}, rng: seedFrom(seed), day: 0, helpsToday: 0, pinchesToday: 0 };
 }
 
-/** Zera as contas do dia quando o dia virou. */
-function today(farm: FarmState, now: number): FarmState {
+/** Zera as contas do dia quando o dia virou e sorteia os pedidos do dia. */
+function today(state: FarmState, now: number): FarmState {
   const day = dayOf(now);
-  return farm.day === day ? farm : { ...farm, day, helpsToday: 0, pinchesToday: 0, coinsOutToday: 0, chipsInToday: 0 };
+  let farm = state.day === day ? state : { ...state, day, helpsToday: 0, pinchesToday: 0, coinsOutToday: 0, chipsInToday: 0, boughtToday: {} };
+  if (farm.ordersDay !== day) {
+    const [orders, rng] = rollOrders(farm.rng, levelOf(farm.xp));
+    farm = { ...farm, orders, ordersDay: day, rng };
+  }
+  return farm;
 }
+
+/** Pedidos do atravessador: de 1 a 2 colheitas que o nível já planta, pagando mais que o celeiro. */
+function rollOrders(rng: number, level: number): [Order[], number] {
+  const open = CROPS.filter((c) => c.level <= level);
+  const orders: Order[] = [];
+  let r: number;
+  for (let i = 0; i < DAILY.orders; i++) {
+    [r, rng] = nextRandom(rng);
+    const kinds = r < 0.5 || open.length < 2 ? 1 : 2;
+    const pool = open.slice();
+    const items: Order['items'] = [];
+    for (let k = 0; k < kinds; k++) {
+      [r, rng] = nextRandom(rng);
+      const crop = pool.splice(Math.floor(r * pool.length), 1)[0]!;
+      [r, rng] = nextRandom(rng);
+      items.push({ crop: crop.id, amount: Math.max(2, Math.round(crop.yield * (0.6 + r * 1.2))) });
+    }
+    const value = items.reduce((s, x) => s + x.amount * CROP[x.crop].price, 0);
+    const xp = items.reduce((s, x) => s + (x.amount * CROP[x.crop].xp) / CROP[x.crop].yield, 0);
+    orders.push({ items, coins: Math.round(value * DAILY.orderCoins), xp: Math.round(xp * DAILY.orderXp) + 2, done: false });
+  }
+  return [orders, rng];
+}
+
+/** Lança gotas no extrato da roça. Chave repetida não lança de novo (devolve a roça igual). */
+export function addDrops(farm: FarmState, key: string, amount: number, reason: string, now: number): FarmState {
+  if (!Number.isInteger(amount) || amount === 0) throw new FarmError('Quantidade inválida.');
+  const log = farm.dropsLog ?? [];
+  if (log.some((e) => e.key === key)) return farm;
+  const drops = (farm.drops ?? 0) + amount;
+  if (drops < 0) throw new FarmError('Faltam gotas de chuva.');
+  return { ...farm, drops, dropsLog: [...log, { key, amount, reason, at: now }] };
+}
+
+/** Preço de um item em tostões, no nível da roça. */
+export const itemCoins = (item: ItemId, xp: number) => ITEMS[item].coins(levelOf(xp));
+
+/** Problemas que o ajudante resolve: os que aparecem até o fim do turno dele. */
+const helped = (p: Planting, until: number | undefined): Planting =>
+  until && p.problems.some((x) => !x.fixed && x.at <= until) ? { ...p, problems: p.problems.map((x) => (x.at <= until ? { ...x, fixed: true } : x)) } : p;
 
 function planting(farm: FarmState, plot: number): Planting {
   if (!Number.isInteger(plot) || plot < 0 || plot >= farm.plots.length) throw new FarmError('Canteiro não existe.');
@@ -211,7 +289,7 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       const growMs = growTime(farm.improvements, crop.id);
       const [problems, rng] = rollProblems(farm.rng, now, growMs, farm.improvements);
       const extra = extraYield(farm.improvements, crop.id);
-      const p: Planting = { crop: crop.id, plantedAt: now, readyAt: now + growMs, problems, pinchedBy: [], pinched: 0, ...(extra && { extra }) };
+      const p = helped({ crop: crop.id, plantedAt: now, readyAt: now + growMs, problems, pinchedBy: [], pinched: 0, ...(extra && { extra }) }, farm.helperUntil && farm.helperUntil > now ? farm.helperUntil : undefined);
       return { ...withPlot(farm, action.plot, p), coins: farm.coins - crop.seed, rng };
     }
     case 'tend': {
@@ -257,6 +335,61 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       if (farm.orchardDay === farm.day) throw new FarmError('O pomar já foi colhido hoje. Volte amanhã.');
       const c = PERKS.pomarCrop;
       return { ...farm, orchardDay: farm.day, barn: { ...farm.barn, [c]: (farm.barn[c] ?? 0) + PERKS.pomarAmount } };
+    }
+    case 'deliver': {
+      const order = farm.orders?.[action.order];
+      if (!order) throw new FarmError('Pedido não existe.');
+      if (order.done) throw new FarmError('Esse pedido já foi entregue.');
+      const barn = { ...farm.barn };
+      for (const x of order.items) {
+        const have = barn[x.crop] ?? 0;
+        if (have < x.amount) throw new FarmError(`Faltam ${x.amount - have} de ${CROP[x.crop].name.toLowerCase()} no celeiro.`);
+        if (have === x.amount) delete barn[x.crop];
+        else barn[x.crop] = have - x.amount;
+      }
+      const orders = farm.orders!.map((o, i) => (i === action.order ? { ...o, done: true } : o));
+      return { ...farm, barn, orders, coins: farm.coins + order.coins, xp: farm.xp + order.xp };
+    }
+    case 'gift': {
+      if (farm.giftDay === farm.day) throw new FarmError('O presente de hoje já foi pego. Volte amanhã.');
+      const streak = farm.giftDay === farm.day - 1 ? (farm.streak ?? 0) + 1 : 1;
+      const coins = DAILY.giftCoins * levelOf(farm.xp) * Math.min(streak, DAILY.giftMaxStreak);
+      let next: FarmState = { ...farm, giftDay: farm.day, streak, coins: farm.coins + coins };
+      if (streak % DAILY.giftDropsEvery === 0) {
+        next = addDrops(next, `presente:${farm.day}`, 1, `Presente de ${streak} dias seguidos`, now);
+        next = { ...next, items: { ...next.items, adubo: (next.items?.adubo ?? 0) + 1 } };
+      }
+      return next;
+    }
+    case 'buyItem': {
+      const item = ITEMS[action.item];
+      if (!item) throw new FarmError('Item desconhecido.');
+      let next: FarmState;
+      if (action.pay === 'drops') {
+        if ((farm.drops ?? 0) < item.drops) throw new FarmError('Faltam gotas de chuva.');
+        next = addDrops(farm, `item:${(farm.dropsLog ?? []).length + 1}`, -item.drops, item.name, now);
+      } else if (action.pay === 'coins') {
+        const price = itemCoins(action.item, farm.xp);
+        const bought = farm.boughtToday?.[action.item] ?? 0;
+        if (bought >= item.perDay) throw new FarmError(`Com tostões, só ${item.perDay} por dia. Volte amanhã.`);
+        if (farm.coins < price) throw new FarmError(`Faltam tostões: custa ${price}.`);
+        next = { ...farm, coins: farm.coins - price, boughtToday: { ...farm.boughtToday, [action.item]: bought + 1 } };
+      } else throw new FarmError('Forma de pagar desconhecida.');
+      return { ...next, items: { ...next.items, [action.item]: (next.items?.[action.item] ?? 0) + 1 } };
+    }
+    case 'useItem': {
+      const have = farm.items?.[action.item] ?? 0;
+      if (!ITEMS[action.item]) throw new FarmError('Item desconhecido.');
+      if (have < 1) throw new FarmError(`Você não tem ${ITEMS[action.item].name.toLowerCase()}.`);
+      const items = { ...farm.items, [action.item]: have - 1 };
+      if (action.item === 'adubo') {
+        const p = planting(farm, action.plot ?? -1);
+        if (isReady(p, now)) throw new FarmError('A planta já está madura.');
+        return { ...withPlot(farm, action.plot!, { ...p, readyAt: now + Math.ceil((p.readyAt - now) / 2) }), items };
+      }
+      // Ajudante: 24 horas a partir de agora (ou do fim do turno atual), cuidando do que aparecer.
+      const until = Math.max(now, farm.helperUntil ?? 0) + 24 * 3_600_000;
+      return { ...farm, items, helperUntil: until, plots: farm.plots.map((p) => p && helped(p, until)) };
     }
     case 'buyImprovement': {
       const item = IMPROVEMENTS.find((x) => x.id === action.id);
@@ -340,6 +473,9 @@ export function exchangeLeft(state: FarmState, now: number): { coins: number; ch
  * Devolve a roça nova, quanto as fichas mudam (positivo entra) e o número da troca, para a chave do extrato.
  */
 export function exchange(state: FarmState, direction: ExchangeDirection, amount: number, chips: number, now: number): { farm: FarmState; chipsDelta: number; seq: number } {
+  if (!(direction === 'toChips' ? EXCHANGE.coinsToChipsOpen : EXCHANGE.chipsToCoinsOpen)) {
+    throw new FarmError(direction === 'toChips' ? 'A troca de tostões por fichas está fechada por enquanto.' : 'A troca de fichas por tostões está fechada por enquanto.');
+  }
   const farm = today(state, now);
   const quote = exchangeQuote(direction, amount);
   const left = exchangeLeft(farm, now);
@@ -385,6 +521,15 @@ export interface FarmView {
   improvements: ImprovementId[];
   /** Tem pomar e ainda não colheu hoje. */
   orchardReady: boolean;
+  orders: Order[];
+  /** Presente do dia: dá para pegar? E quantos dias seguidos vai contar. */
+  giftReady: boolean;
+  streak: number;
+  items: Partial<Record<ItemId, number>>;
+  /** Preço em tostões e quantos ainda dá para comprar hoje com tostões. */
+  shop: Record<ItemId, { coins: number; left: number; drops: number }>;
+  helperUntil: number;
+  drops: number;
   helpsLeft: number;
   pinchesLeft: number;
   /** Câmbio: quanto ainda sai hoje, em tostões e em fichas. */
@@ -417,7 +562,11 @@ export function farmView(state: FarmState, now: number): FarmView {
     now, coins: farm.coins, xp: farm.xp, level, levelFrom: xpForLevel(level), levelTo: xpForLevel(level + 1),
     plots: farm.plots.map((p) => plotView(p, now)), barn: farm.barn, nextPlot: nextPlot(farm),
     house: farm.house ?? 0, improvements: farm.improvements ?? [],
-    helpsLeft: Math.max(0, helpLimit(farm.house) - farm.helpsToday), orchardReady: owns(farm.improvements, 'pomar') && farm.orchardDay !== farm.day, pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
+    helpsLeft: Math.max(0, helpLimit(farm.house) - farm.helpsToday), orchardReady: owns(farm.improvements, 'pomar') && farm.orchardDay !== farm.day,
+    orders: farm.orders ?? [], giftReady: farm.giftDay !== farm.day,
+    streak: farm.giftDay === farm.day ? farm.streak ?? 1 : farm.giftDay === farm.day - 1 ? (farm.streak ?? 0) + 1 : 1,
+    items: farm.items ?? {}, helperUntil: farm.helperUntil ?? 0, drops: farm.drops ?? 0,
+    shop: Object.fromEntries((Object.keys(ITEMS) as ItemId[]).map((id) => [id, { coins: itemCoins(id, farm.xp), left: Math.max(0, ITEMS[id].perDay - (farm.boughtToday?.[id] ?? 0)), drops: ITEMS[id].drops }])) as FarmView['shop'], pinchesLeft: Math.max(0, NEIGHBORS.pinchesPerDay - farm.pinchesToday),
     exchangeLeft: exchangeLeft(farm, now),
   };
 }

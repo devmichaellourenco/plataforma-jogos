@@ -9,7 +9,8 @@ import { CoinIcon } from './art';
 /** Câmbio do armazém: tostões viram fichas da conta e fichas viram tostões, com limite por dia. */
 export function Exchange({ view, onDone, onError }: { view: FarmView; onDone: (farm: FarmView, text: string) => void; onError: (text: string) => void }) {
   const { balance, refresh } = useWallet();
-  const [direction, setDirection] = useState<ExchangeDirection>('toChips');
+  const both = EXCHANGE.coinsToChipsOpen && EXCHANGE.chipsToCoinsOpen;
+  const [direction, setDirection] = useState<ExchangeDirection>(EXCHANGE.coinsToChipsOpen ? 'toChips' : 'toCoins');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const toChips = direction === 'toChips';
@@ -46,13 +47,18 @@ export function Exchange({ view, onDone, onError }: { view: FarmView; onDone: (f
     <section className="exchange" aria-label="Câmbio do armazém">
       <h2>Armazém: câmbio</h2>
       <p className="sertao-note">
-        {EXCHANGE.coinsPerChip} tostões viram 1 ficha; 1 ficha vira {EXCHANGE.coinsFromChip} tostões.
-        Por dia: até {n(EXCHANGE.coinsPerDay)} tostões viram fichas e até {n(EXCHANGE.chipsPerDay)} fichas viram tostões.
+        {EXCHANGE.coinsToChipsOpen && <>{EXCHANGE.coinsPerChip} tostões viram 1 ficha, até {n(EXCHANGE.coinsPerDay)} tostões por dia. </>}
+        {EXCHANGE.chipsToCoinsOpen && <>1 ficha vira {EXCHANGE.coinsFromChip} tostões, até {n(EXCHANGE.chipsPerDay)} fichas por dia. </>}
+        {!EXCHANGE.coinsToChipsOpen && <b>A troca de tostões por fichas está fechada por enquanto.</b>}
+        {!EXCHANGE.chipsToCoinsOpen && <b> A troca de fichas por tostões está fechada por enquanto.</b>}
       </p>
-      <div className="segmented" role="radiogroup" aria-label="Sentido do câmbio">
-        <button type="button" role="radio" aria-checked={toChips} onClick={() => { setDirection('toChips'); setAmount(''); }}>Tostões → fichas</button>
-        <button type="button" role="radio" aria-checked={!toChips} onClick={() => { setDirection('toCoins'); setAmount(''); }}>Fichas → tostões</button>
-      </div>
+      {both && (
+        <div className="segmented" role="radiogroup" aria-label="Sentido do câmbio">
+          <button type="button" role="radio" aria-checked={toChips} onClick={() => { setDirection('toChips'); setAmount(''); }}>Tostões → fichas</button>
+          <button type="button" role="radio" aria-checked={!toChips} onClick={() => { setDirection('toCoins'); setAmount(''); }}>Fichas → tostões</button>
+        </div>
+      )}
+      {(EXCHANGE.coinsToChipsOpen || EXCHANGE.chipsToCoinsOpen) && (<>
       <form className="exchange-form" onSubmit={(e) => void submit(e)}>
         <label>
           {toChips ? 'Tostões para trocar' : 'Fichas para trocar'}
@@ -66,6 +72,7 @@ export function Exchange({ view, onDone, onError }: { view: FarmView; onDone: (f
           <>Você recebe {toChips ? <><ChipIcon /> {n(quote.get)} fichas</> : <><CoinIcon size={16} /> {n(quote.get)} tostões</>}</>
         ) : `Hoje ainda dá para trocar ${n(left)} ${toChips ? 'tostões' : 'fichas'}.`}
       </p>
+      </>)}
     </section>
   );
 }

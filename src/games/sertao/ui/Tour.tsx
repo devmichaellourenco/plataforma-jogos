@@ -1,0 +1,47 @@
+/**
+ * Visita guiada na primeira vez: quatro passos curtos, num cartão embaixo da tela.
+ * Fica marcado no aparelho (localStorage) para não aparecer de novo.
+ */
+import { useState } from 'react';
+
+const KEY = 'sertao-visita-guiada';
+
+export const tourSeen = () => {
+  try {
+    return localStorage.getItem(KEY) === '1';
+  } catch {
+    return true;
+  }
+};
+
+const STEPS: { title: string; text: string }[] = [
+  { title: 'Bem-vindo à sua roça!', text: 'Toque num canteiro vazio com a Mão e escolha uma semente. O coentro fica pronto em 2 minutos.' },
+  { title: 'Cuide enquanto cresce', text: 'Se aparecer mato, lagarta ou terra seca, toque no canteiro. Cada problema sem cuidado tira um quarto da colheita.' },
+  { title: 'Colha e venda', text: 'Quando brilhar, toque para colher. A colheita vai para o celeiro, e lá você vende por tostões.' },
+  { title: 'Volte todo dia', text: 'Pegue o presente do dia e entregue os pedidos do atravessador: pagam mais que o celeiro. Com os tostões, compre canteiros, casas e melhorias.' },
+];
+
+export function Tour({ onDone }: { onDone: () => void }) {
+  const [step, setStep] = useState(0);
+  const finish = () => {
+    try {
+      localStorage.setItem(KEY, '1');
+    } catch {
+      // Sem armazenamento: a visita só volta na próxima vez.
+    }
+    onDone();
+  };
+  const s = STEPS[step]!;
+  const last = step === STEPS.length - 1;
+  return (
+    <div className="tour" role="dialog" aria-modal="false" aria-labelledby="tour-title">
+      <span className="tour-step">{step + 1} de {STEPS.length}</span>
+      <h2 id="tour-title">{s.title}</h2>
+      <p>{s.text}</p>
+      <div className="row">
+        <button type="button" className="primary" autoFocus onClick={() => (last ? finish() : setStep(step + 1))}>{last ? 'Começar' : 'Próximo'}</button>
+        {!last && <button type="button" onClick={finish}>Pular</button>}
+      </div>
+    </div>
+  );
+}

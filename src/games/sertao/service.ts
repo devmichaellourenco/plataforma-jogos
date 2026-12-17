@@ -4,7 +4,7 @@
  * não toca nas fichas da conta.
  */
 import {
-  FarmError, applyFarm, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
+  FarmError, addDrops, applyFarm, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
   pinchNeighbor, pinchRefusal, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
 } from './engine';
 
@@ -79,6 +79,14 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
     case 'sell':
       if (!isCrop(body.crop)) break;
       return { type: 'sell', crop: body.crop, amount: int(body.amount) };
+    case 'deliver':
+      return { type: 'deliver', order: int(body.order) };
+    case 'buyItem':
+      if (!isItem(body.item) || (body.pay !== 'coins' && body.pay !== 'drops')) break;
+      return { type: 'buyItem', item: body.item, pay: body.pay };
+    case 'useItem':
+      if (!isItem(body.item)) break;
+      return body.item === 'adubo' ? { type: 'useItem', item: 'adubo', plot } : { type: 'useItem', item: body.item };
     case 'buyImprovement':
       if (!isImprovement(body.id)) break;
       return { type: 'buyImprovement', id: body.id };
@@ -87,6 +95,7 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
     case 'buyPlot':
     case 'buyHouse':
     case 'orchard':
+    case 'gift':
       return { type: body.type };
   }
   throw new FarmError('Ação desconhecida.');
@@ -148,6 +157,21 @@ export class FarmService {
       if (!chips.credit(accountId, `sertao:cambio:${r.seq}`, 'exchange', r.chipsDelta, `Sertão Fértil: ${what}`)) throw new FarmError('Troca repetida.');
       this.save(accountId, r.farm, now);
       return { farm: farmView(r.farm, now), chips: chips.balance(accountId) };
+    });
+  }
+
+  /**
+   * Gotas de chuva que chegam de fora da roça (no futuro, a compra; hoje nenhuma rota chama).
+   * A chave é única: o mesmo pagamento avisado duas vezes lança uma vez só. Gotas só entram por aqui
+   * e pelo presente do dia; não saem para tostões, fichas nem outra conta.
+   */
+  grantDrops(accountId: string, key: string, amount: number, reason: string): FarmView {
+    if (!Number.isInteger(amount) || amount < 1) throw new FarmError('Quantidade inválida.');
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const farm = addDrops(this.load(accountId), `fora:${key}`, amount, reason, now);
+      this.save(accountId, farm, now);
+      return farmView(farm, now);
     });
   }
 

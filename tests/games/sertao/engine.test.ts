@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  CROP, CROPS, EXCHANGE, FarmError, HOUSES, IMPROVEMENTS, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
+  CROP, CROPS, EXCHANGE, DAILY, FarmError, HOUSES, IMPROVEMENTS, ITEMS, addDrops, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
 } from '../../../src/games/sertao/engine';
 
@@ -178,6 +178,18 @@ describe('Sertão Fértil: vizinhança', () => {
 });
 
 describe('Sertão Fértil: câmbio', () => {
+  // As contas do câmbio valem com os dois sentidos abertos; a chave de fechar tem teste próprio.
+  beforeEach(() => { EXCHANGE.coinsToChipsOpen = true; });
+  afterEach(() => { EXCHANGE.coinsToChipsOpen = false; });
+
+  it('fechado, recusa tostões → fichas sem mexer na roça; fichas → tostões continua', () => {
+    EXCHANGE.coinsToChipsOpen = false;
+    const farm = createFarm('fechado');
+    expect(() => exchange(farm, 'toChips', 100, 0, T0)).toThrow('fechada por enquanto');
+    expect(farm.coins).toBe(START_COINS);
+    expect(exchange(farm, 'toCoins', 2, 10, T0).farm.coins).toBe(START_COINS + 2 * EXCHANGE.coinsFromChip);
+  });
+
   it('cotação: 10 tostões por ficha, 5 tostões por ficha na volta', () => {
     expect(exchangeQuote('toChips', 10)).toEqual({ pay: 10, get: 1 });
     expect(exchangeQuote('toChips', 5000)).toEqual({ pay: 5000, get: 500 });
@@ -301,5 +313,99 @@ describe('Sertão Fértil: ajudas das casas e melhorias', () => {
     const done = applyFarm(farm, { type: 'harvest', plot: 0 }, farm.plots[0]!.readyAt);
     expect(done.xp - farm.xp).toBe(Math.round(CROP.umbu.xp * (1 + HOUSES[4]!.xpBonus)));
     expect(farmView(rich([], 4), T0).helpsLeft).toBe(NEIGHBORS.helpsPerDay + HOUSES[4]!.extraHelps);
+  });
+});
+
+describe('Sertão Fértil: pedidos, presente, itens e gotas', () => {
+  const lvl = (n: number) => 25 * n * (n - 1);
+  const DAY = 24 * 3_600_000;
+
+  it('três pedidos por dia, com o que o nível planta, pagando mais que o celeiro', () => {
+    const view = farmView({ ...createFarm('p'), xp: lvl(5) }, T0);
+    expect(view.orders).toHaveLength(DAILY.orders);
+    for (const o of view.orders) {
+      for (const x of o.items) expect(CROP[x.crop].level).toBeLessThanOrEqual(5);
+      const value = o.items.reduce((s, x) => s + x.amount * CROP[x.crop].price, 0);
+      expect(o.coins).toBeGreaterThan(value);
+    }
+    // Mesmo dia, mesmos pedidos; outro dia, pedidos novos.
+    expect(farmView({ ...createFarm('p'), xp: lvl(5) }, T0 + 1000).orders).toEqual(view.orders);
+  });
+
+  it('entregar um pedido tira do celeiro e paga tostões e XP, uma vez só', () => {
+    const farm: FarmState = { ...createFarm('e'), xp: lvl(5) };
+    const order = farmView(farm, T0).orders[0]!;
+    expect(() => applyFarm(farm, { type: 'deliver', order: 0 }, T0)).toThrow('Faltam');
+    const barn = Object.fromEntries(order.items.map((x) => [x.crop, x.amount + 1]));
+    const done = applyFarm({ ...farm, barn }, { type: 'deliver', order: 0 }, T0);
+    expect(done.coins).toBe(farm.coins + order.coins);
+    expect(done.xp).toBe(farm.xp + order.xp);
+    for (const x of order.items) expect(done.barn[x.crop]).toBe(1);
+    expect(() => applyFarm(done, { type: 'deliver', order: 0 }, T0)).toThrow('já foi entregue');
+  });
+
+  it('presente do dia cresce com os dias seguidos e no 7º traz gota e adubo', () => {
+    let farm: FarmState = { ...createFarm('g'), xp: lvl(3) };
+    for (let d = 0; d < 7; d++) {
+      const before = farm.coins;
+      farm = applyFarm(farm, { type: 'gift' }, T0 + d * DAY);
+      expect(farm.coins - before).toBe(DAILY.giftCoins * 3 * (d + 1));
+      expect(() => applyFarm(farm, { type: 'gift' }, T0 + d * DAY + 1000)).toThrow('amanhã');
+    }
+    expect(farm.drops).toBe(1);
+    expect(farm.items?.adubo).toBe(1);
+    // Pulou um dia: recomeça.
+    farm = applyFarm(farm, { type: 'gift' }, T0 + 9 * DAY);
+    expect(farm.streak).toBe(1);
+  });
+
+  it('adubo com tostões tem limite por dia; com gotas, não; e corta o tempo pela metade', () => {
+    let farm: FarmState = { ...createFarm('a'), xp: lvl(4), coins: 100_000 };
+    for (let i = 0; i < ITEMS.adubo.perDay; i++) farm = applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'coins' }, T0);
+    expect(farm.coins).toBe(100_000 - ITEMS.adubo.perDay * (20 + 40));
+    expect(() => applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'coins' }, T0)).toThrow('por dia');
+    expect(() => applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'drops' }, T0)).toThrow('gotas');
+    farm = addDrops(farm, 'teste', 3, 'teste', T0);
+    farm = applyFarm(farm, { type: 'buyItem', item: 'adubo', pay: 'drops' }, T0);
+    expect(farm.drops).toBe(2);
+    expect(farm.items?.adubo).toBe(ITEMS.adubo.perDay + 1);
+    farm = applyFarm(farm, { type: 'plant', plot: 0, crop: 'milho' }, T0);
+    const used = applyFarm(farm, { type: 'useItem', item: 'adubo', plot: 0 }, T0 + 10 * 60_000);
+    expect(used.plots[0]!.readyAt).toBe(T0 + 10 * 60_000 + 10 * 60_000);
+    expect(() => applyFarm(farm, { type: 'useItem', item: 'adubo', plot: 1 }, T0)).toThrow('vazio');
+  });
+
+  it('o ajudante cuida dos problemas das próximas 24 horas', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      let farm: FarmState = { ...createFarm(seed), items: { ajudante: 1 } };
+      farm = applyFarm(farm, { type: 'plant', plot: 0, crop: 'coentro' }, T0);
+      if (!farm.plots[0]!.problems.length) continue;
+      const helpedFarm = applyFarm(farm, { type: 'useItem', item: 'ajudante' }, T0);
+      expect(helpedFarm.plots[0]!.problems.every((x) => x.fixed)).toBe(true);
+      expect(helpedFarm.items?.ajudante).toBe(0);
+      // Plantado durante o turno também vem cuidado.
+      const later = applyFarm(helpedFarm, { type: 'plant', plot: 1, crop: 'coentro' }, T0 + 1000);
+      expect(later.plots[1]!.problems.every((x) => x.fixed)).toBe(true);
+      return;
+    }
+    throw new Error('nenhuma semente serve');
+  });
+
+  it('trava: gotas não viram tostões nem fichas, e o extrato não lança a mesma chave duas vezes', () => {
+    const farm = addDrops(createFarm('t'), 'pagamento-1', 10, 'teste', T0);
+    expect(addDrops(farm, 'pagamento-1', 10, 'teste', T0)).toBe(farm);
+    const coins = farm.coins;
+    // O câmbio mexe só em tostões e fichas.
+    EXCHANGE.coinsToChipsOpen = true;
+    const r = exchange({ ...farm, coins: 100 }, 'toChips', 100, 0, T0);
+    EXCHANGE.coinsToChipsOpen = false;
+    expect(r.farm.drops).toBe(10);
+    const back = exchange(farm, 'toCoins', 5, 50, T0);
+    expect(back.farm.drops).toBe(10);
+    // Comprar com gotas não rende tostões, e item não vai para o celeiro (não se vende).
+    const bought = applyFarm(farm, { type: 'buyItem', item: 'ajudante', pay: 'drops' }, T0);
+    expect(bought.coins).toBe(coins);
+    expect(Object.keys(bought.barn)).toEqual([]);
+    expect(() => addDrops(farm, 'x', -11, 'teste', T0)).toThrow('Faltam');
   });
 });
