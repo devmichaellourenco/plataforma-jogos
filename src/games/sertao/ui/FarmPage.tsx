@@ -22,6 +22,7 @@ import { GemIcon, GemShop } from './Gems';
 import { Exchange } from './Exchange';
 import { Tour, tourSeen } from './Tour';
 import { House, lushOf } from './Homestead';
+import { Slider } from './Slider';
 import { Scene, type Effect, type EffectKind } from './Scene';
 import type { Station, StationId } from './Stations';
 import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
@@ -743,7 +744,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                     v.plots.forEach((p, i) => { if (!p.crop) run({ type: 'plant', plot: i, crop: seed }, i); });
                   }}>Plantar {CROP[seed].name.toLowerCase()} em todos os vazios ({view.plots.filter((p) => !p.crop).length})</button>
                 )}
-                <div className="seed-list" role="radiogroup" aria-label="Semente para plantar">
+                <Slider className="seed-list" role="radiogroup" aria-label="Semente para plantar">
                   {CROPS.map((c) => {
                     const locked = view.level < c.level;
                     return (
@@ -754,12 +755,12 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                       </button>
                     );
                   })}
-                </div>
+                </Slider>
               </section>
             )}
 
             <p className="tool-hint">{seedFor !== null ? 'Escolha a semente para este canteiro.' : TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
-            <div className="toolbar" role="toolbar" aria-label="Ferramentas">
+            <Slider className="toolbar" role="toolbar" aria-label="Ferramentas">
               {TOOLS.map((t) => (
                 <button key={t.id} type="button" aria-pressed={tool === t.id} title={t.hint}
                   onClick={() => { sfx('tool'); setTool(t.id); setSelected(null); setSeedFor(null); }}>
@@ -785,7 +786,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                   <CropIcon crop={PERKS.pomarCrop} size={26} /> Colher o pomar
                 </button>
               )}
-            </div>
+            </Slider>
           </>
         )}
       </div>
