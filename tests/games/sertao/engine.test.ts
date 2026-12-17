@@ -179,15 +179,17 @@ describe('Sertão Fértil: vizinhança', () => {
 
 describe('Sertão Fértil: câmbio', () => {
   // As contas do câmbio valem com os dois sentidos abertos; a chave de fechar tem teste próprio.
-  beforeEach(() => { EXCHANGE.coinsToChipsOpen = true; });
-  afterEach(() => { EXCHANGE.coinsToChipsOpen = false; });
+  beforeEach(() => { EXCHANGE.coinsToChipsOpen = true; EXCHANGE.chipsToCoinsOpen = true; });
+  afterEach(() => { EXCHANGE.coinsToChipsOpen = false; EXCHANGE.chipsToCoinsOpen = false; });
 
-  it('fechado, recusa tostões → fichas sem mexer na roça; fichas → tostões continua', () => {
-    EXCHANGE.coinsToChipsOpen = false;
+  it('cada sentido fecha com a sua chave, e o fechado recusa sem mexer na roça', () => {
     const farm = createFarm('fechado');
-    expect(() => exchange(farm, 'toChips', 100, 0, T0)).toThrow('fechada por enquanto');
-    expect(farm.coins).toBe(START_COINS);
+    EXCHANGE.coinsToChipsOpen = false;
+    expect(() => exchange(farm, 'toChips', 100, 0, T0)).toThrow('tostões por fichas está fechada');
     expect(exchange(farm, 'toCoins', 2, 10, T0).farm.coins).toBe(START_COINS + 2 * EXCHANGE.coinsFromChip);
+    EXCHANGE.chipsToCoinsOpen = false;
+    expect(() => exchange(farm, 'toCoins', 2, 10, T0)).toThrow('fichas por tostões está fechada');
+    expect(farm.coins).toBe(START_COINS);
   });
 
   it('cotação: 10 tostões por ficha, 5 tostões por ficha na volta', () => {
@@ -397,11 +399,13 @@ describe('Sertão Fértil: pedidos, presente, itens e gotas', () => {
     const coins = farm.coins;
     // O câmbio mexe só em tostões e fichas.
     EXCHANGE.coinsToChipsOpen = true;
+    EXCHANGE.chipsToCoinsOpen = true;
     const r = exchange({ ...farm, coins: 100 }, 'toChips', 100, 0, T0);
     EXCHANGE.coinsToChipsOpen = false;
     expect(r.farm.drops).toBe(10);
     const back = exchange(farm, 'toCoins', 5, 50, T0);
     expect(back.farm.drops).toBe(10);
+    EXCHANGE.chipsToCoinsOpen = false;
     // Comprar com gotas não rende tostões, e item não vai para o celeiro (não se vende).
     const bought = applyFarm(farm, { type: 'buyItem', item: 'ajudante', pay: 'drops' }, T0);
     expect(bought.coins).toBe(coins);
