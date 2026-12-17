@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { GameAction } from '../core/game';
 import { startFriendlyMatch, type Match } from '../match/match';
 import type { OnlineClient } from '../online/client';
 import { notifyHidden } from '../pwa/push';
@@ -15,31 +14,48 @@ import { PrivacyPolicy } from './Privacy';
 import { ReplayView } from './Replay';
 import { WalletPanel } from './WalletPanel';
 import { useAccount } from './account-context';
-import type { GameKit } from './game-ui';
+import type { AnyGameKit } from './game-ui';
 import { play, setMuted, useMuted } from './sound';
 import { useWallet } from './wallet-context';
 
 export type OnlineIntent =
   /** Mesa com amigos, com o tamanho escolhido. */
-  | { kind: 'create'; players: number }
+  | { kind: 'create'; game: string; players: number }
+  /** O código já diz o jogo da mesa. */
   | { kind: 'join'; code: string }
   /** Fila da mesa de fichas. */
-  | { kind: 'queue'; roomId: string; players: number };
+  | { kind: 'queue'; game: string; roomId: string; players: number };
+
+const GAME_KEY = 'pedemesa.jogo';
+
+/** Jogo do salão ao abrir: o do endereço (`?jogo=poker`), o último escolhido neste aparelho ou o primeiro. */
+function initialGame(kits: AnyGameKit[]): string {
+  const ids = kits.map((k) => k.module.id);
+  const asked = new URLSearchParams(location.search).get('jogo');
+  if (asked && ids.includes(asked)) return asked;
+  const last = localStorage.getItem(GAME_KEY);
+  return last && ids.includes(last) ? last : ids[0]!;
+}
 
 /** Semente da partida. `crypto.randomUUID` não existe em http:// pela rede local (celular no mesmo Wi-Fi). */
 const newSeed = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
 
 /**
  * A casca do site, igual para qualquer jogo: topo, salão, partida contra robôs, mesa online,
- * abandono e fichas. O jogo chega pronto em `kit`; a conexão online, por `connect`.
+ * abandono e fichas. Os jogos chegam prontos em `kits`; a conexão online, por `connect`.
  */
-export function App<S, A extends GameAction, V>({ kit, connect, resume = null }: {
-  kit: GameKit<S, A, V>;
-  connect: () => OnlineClient<A, V>;
+export function App({ kits, connect, resume = null }: {
+  kits: AnyGameKit[];
+  connect: () => OnlineClient;
   /** Conexão já aberta ao carregar (recarregou a página no meio de uma mesa online). */
-  resume?: OnlineClient<A, V> | null;
+  resume?: OnlineClient | null;
 }) {
-  const { module: game, ui } = kit;
+  const [gameId, setGameIdState] = useState(() => initialGame(kits));
+  const setGameId = (id: string) => {
+    setGameIdState(id);
+    localStorage.setItem(GAME_KEY, id);
+  };
+  const kitOf = (id: string | undefined) => kits.find((k) => k.module.id === id);
   const { wallet, balance, refresh: refreshWallet } = useWallet();
   const { me, refresh: refreshAccount } = useAccount();
   /** Entrar na conta aberto, com o motivo (ou '' sem motivo). */
@@ -49,10 +65,13 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
   const [replayId, setReplayId] = useState<string | null>(null);
   const [adminOpen, setAdminOpen] = useState(() => new URLSearchParams(location.search).has('painel'));
   const [privacyOpen, setPrivacyOpen] = useState(() => new URLSearchParams(location.search).has('privacidade'));
-  const [match, setMatch] = useState<Match<S> | null>(null);
+  const [match, setMatch] = useState<Match | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const [online, setOnline] = useState<OnlineClient<A, V> | null>(resume);
+  const [online, setOnline] = useState<OnlineClient | null>(resume);
   const onlineState = useOnlineState(online);
+  // O jogo na tela: o da partida em andamento, o da mesa online ou o escolhido no salão.
+  const kit = (match && kitOf(match.gameId)) || kitOf(onlineState?.room?.gameId ?? onlineState?.queue?.gameId) || kitOf(gameId) || kits[0]!;
+  const { module: game, ui } = kit;
   const onlineStarted = !!onlineState?.room?.started;
   const onlineOver = !!onlineState?.over;
   const playing = (match !== null && !game.outcome(match.state).over) || (onlineStarted && !onlineOver);
@@ -76,9 +95,9 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
     const client = connect();
     // O convite já foi usado: tira o código do endereço.
     if (location.search) history.replaceState(null, '', location.pathname);
-    if (intent.kind === 'create') client.create(name, intent.players);
+    if (intent.kind === 'create') client.create(name, intent.players, intent.game);
     else if (intent.kind === 'join') client.join(intent.code, name);
-    else client.queueFor(intent.roomId, intent.players);
+    else client.queueFor(intent.game, intent.roomId, intent.players);
     setOnline(client);
   }
 
@@ -88,9 +107,9 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
     setOnline(null);
   }
 
-  const startLocal = useCallback((humanName: string, botCount: number) => {
-    setMatch(startFriendlyMatch(game, { humanName, botCount, seed: newSeed() }));
-  }, [game]);
+  const startLocal = useCallback((target: AnyGameKit, humanName: string, botCount: number) => {
+    setMatch(startFriendlyMatch(target.module, { humanName, botCount, seed: newSeed() }));
+  }, []);
 
   function abandon() {
     if (online) exitOnline();
@@ -130,9 +149,9 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
           {!inGame && <div className="awning" aria-hidden="true" />}
         </header>
         {match ? (
-          <LocalTable kit={kit} match={match} onChange={setMatch} onLeave={() => setMatch(null)} onRematch={() => startLocal(match.seats[0]!.name, match.seats.length - 1)} />
+          <LocalTable kit={kit} match={match} onChange={setMatch} onLeave={() => setMatch(null)} onRematch={() => startLocal(kit, match.seats[0]!.name, match.seats.length - 1)} />
         ) : replayId ? (
-          <ReplayView kit={kit} matchId={replayId} onClose={() => setReplayId(null)} />
+          <ReplayView kits={kits} matchId={replayId} onClose={() => setReplayId(null)} />
         ) : privacyOpen ? (
           <PrivacyPolicy title="Pé de Mesa" onClose={() => { home(); setPrivacyOpen(false); }} />
         ) : adminOpen && me ? (
@@ -140,7 +159,7 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
         ) : online && onlineState ? (
           <OnlineRoom kit={kit} client={online} state={onlineState} onExit={exitOnline} />
         ) : (
-          <Lobby kit={kit} onLocal={startLocal} onOnline={goOnline} onLogin={setLogin} />
+          <Lobby kit={kit} games={kits.map((k) => k.module)} onGame={setGameId} onLocal={(name, bots) => startLocal(kit, name, bots)} onOnline={goOnline} onLogin={setLogin} />
         )}
         {leaving && playing && (
           <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="leave-title">
@@ -157,7 +176,7 @@ export function App<S, A extends GameAction, V>({ kit, connect, resume = null }:
         )}
         {login !== null && !me && <LoginModal reason={login || undefined} onClose={() => setLogin(null)} />}
         {profileOpen && me && <ProfilePanel onClose={() => setProfileOpen(false)} onWallet={() => { setProfileOpen(false); setWalletOpen(true); }}
-          onReplay={(id) => { setProfileOpen(false); setReplayId(id); }} onPrivacy={() => { setProfileOpen(false); setPrivacyOpen(true); }} />}
+          onReplay={(id) => { setProfileOpen(false); setReplayId(id); }} gameTitle={(id) => kitOf(id)?.module.title ?? ''} onPrivacy={() => { setProfileOpen(false); setPrivacyOpen(true); }} />}
         {walletOpen && wallet && <WalletPanel onClose={() => setWalletOpen(false)} />}
       </div>
     </AvatarProvider>

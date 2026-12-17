@@ -42,6 +42,8 @@ export type TableMode = 'friends' | 'ranked';
 
 export interface RoomInfo {
   code: string;
+  /** Jogo da mesa (`GameModule.id`). */
+  gameId: string;
   hostId: string;
   seats: SeatInfo[];
   started: boolean;
@@ -52,8 +54,8 @@ export interface RoomInfo {
 }
 
 export type ClientMessage<A = unknown> =
-  /** Abre mesa com amigos para `players` jogadores (sem ele, o menor tamanho do jogo). */
-  | { t: 'create'; name: string; players?: number }
+  /** Abre mesa com amigos de um jogo para `players` jogadores (sem eles, o primeiro jogo do servidor e o menor tamanho). */
+  | { t: 'create'; name: string; players?: number; game?: string }
   | { t: 'join'; code: string; name: string }
   | { t: 'resume'; code: string; token: string }
   | { t: 'start' }
@@ -62,8 +64,8 @@ export type ClientMessage<A = unknown> =
   | { t: 'rematch' }
   /** Reação rápida: índice em `REACTIONS`. */
   | { t: 'react'; reaction: number }
-  /** Entra na fila da mesa paga: sala e quantos jogadores. Precisa de conta. */
-  | { t: 'queue'; roomId: string; players: number }
+  /** Entra na fila da mesa paga: jogo, sala e quantos jogadores. Precisa de conta. */
+  | { t: 'queue'; roomId: string; players: number; game?: string }
   /** Sai da fila. */
   | { t: 'unqueue' }
   /** Aceita mesa menor que a pedida, do menor tamanho do jogo até o escolhido. */
@@ -79,7 +81,7 @@ export type ServerMessage<V = unknown> =
   /** Alguém da mesa reagiu. */
   | { t: 'reaction'; playerId: string; reaction: number }
   /** Você está na fila da mesa paga; `waiting` conta você também. */
-  | { t: 'queued'; roomId: string; players: number; waiting: number; min: number }
+  | { t: 'queued'; game: string; roomId: string; players: number; waiting: number; min: number }
   | { t: 'error'; message: string }
   /** Você saiu da mesa (ou ela acabou): volte ao salão. */
   | { t: 'left' };

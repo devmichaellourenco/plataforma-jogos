@@ -138,8 +138,10 @@ const dateTime = (at: number | string) =>
   new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 /** Perfil: apelido, estatísticas, pontos, partidas para rever, aparelhos e limites. */
-export function ProfilePanel({ onClose, onWallet, onReplay, onPrivacy }: {
+export function ProfilePanel({ onClose, onWallet, onReplay, onPrivacy, gameTitle = () => '' }: {
   onClose: () => void;
+  /** Nome do jogo pelo id, para a lista de partidas. */
+  gameTitle?: (gameId: string) => string;
   onWallet: () => void;
   onReplay: (matchId: string) => void;
   onPrivacy: () => void;
@@ -159,7 +161,7 @@ export function ProfilePanel({ onClose, onWallet, onReplay, onPrivacy }: {
           ))}
         </div>
         {tab === 'perfil' && <ProfileTabMain onClose={onClose} onWallet={onWallet} />}
-        {tab === 'partidas' && <MatchesTab onReplay={onReplay} />}
+        {tab === 'partidas' && <MatchesTab onReplay={onReplay} gameTitle={gameTitle} />}
         {tab === 'aparelhos' && <DevicesTab onClose={onClose} />}
         {tab === 'limites' && <LimitsTab />}
         {tab === 'dados' && <DataTab onClose={onClose} onPrivacy={onPrivacy} />}
@@ -285,7 +287,7 @@ function ProfileTabMain({ onClose, onWallet }: { onClose: () => void; onWallet: 
 const RESULT_TEXT = { won: 'Venceu', lost: 'Perdeu', abandoned: 'Abandonou' } as const;
 
 /** Últimas partidas online, com "Rever". */
-function MatchesTab({ onReplay }: { onReplay: (matchId: string) => void }) {
+function MatchesTab({ onReplay, gameTitle }: { onReplay: (matchId: string) => void; gameTitle: (gameId: string) => string }) {
   const { api } = useAccount();
   const [matches, setMatches] = useState<MatchSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -304,7 +306,7 @@ function MatchesTab({ onReplay }: { onReplay: (matchId: string) => void }) {
           <li key={m.id}>
             <div>
               <b>{m.mode === 'ranked' ? room?.title ?? 'Mesa de fichas' : 'Com amigos'}</b>
-              <small>{dateTime(m.endedAt)} · {m.seats.map((s) => s.name).join(', ')}</small>
+              <small>{gameTitle(m.gameId) && `${gameTitle(m.gameId)} · `}{dateTime(m.endedAt)} · {m.seats.map((s) => s.name).join(', ')}</small>
             </div>
             {mine && <span className={`result ${mine.result}`}>{RESULT_TEXT[mine.result]}{mine.result !== 'abandoned' ? ` · ${mine.place}º` : ''}</span>}
             <button type="button" onClick={() => { play('tap'); onReplay(m.id); }}>Rever</button>

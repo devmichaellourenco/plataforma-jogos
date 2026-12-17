@@ -42,6 +42,13 @@ describe('aviso de fila', () => {
     expect(JSON.stringify(sent[0]!.message)).not.toMatch(/ana/i);
   });
 
+  it('diz o jogo da fila e leva direto a ele', async () => {
+    notifier.subscribe('bia', target(2));
+    await notifier.someoneWaiting('balcao', 3, 'ana', { id: 'poker', title: 'Poker' });
+    expect(sent[0]!.message.body).toBe('Alguém espera no Poker, Balcão, entrada de 100 fichas. Toque para sentar.');
+    expect(sent[0]!.message.url).toBe('/?jogo=poker&sala=balcao&jogadores=3');
+  });
+
   it('no máximo um aviso por conta a cada 30 minutos', async () => {
     notifier.subscribe('bia', target(2));
     expect(await notifier.someoneWaiting('balcao', 2, 'ana')).toBe(1);

@@ -1,22 +1,22 @@
 import { useEffect, useState } from 'react';
 import type { Replay } from '../accounts/client';
-import type { GameAction } from '../core/game';
 import { stakeFor } from '../match/match';
 import { useAccount } from './account-context';
-import type { GameKit } from './game-ui';
+import type { AnyGameKit } from './game-ui';
 import { play } from './sound';
 
 /**
  * Rever a partida: a mesa do jogo mostra, passo a passo, o que o seu assento viu.
  * Só leitura: nenhuma ação sai daqui.
  */
-export function ReplayView<S, A extends GameAction, V>({ kit, matchId, onClose }: {
-  kit: GameKit<S, A, V>;
+export function ReplayView({ kits, matchId, onClose }: {
+  /** Os jogos do site: a partida é mostrada pela mesa do jogo dela. */
+  kits: AnyGameKit[];
   matchId: string;
   onClose: () => void;
 }) {
   const { api } = useAccount();
-  const [replay, setReplay] = useState<Replay<V> | null>(null);
+  const [replay, setReplay] = useState<Replay | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -25,7 +25,7 @@ export function ReplayView<S, A extends GameAction, V>({ kit, matchId, onClose }
   const running = playing && step < total - 1;
 
   useEffect(() => {
-    api.replay<V>(matchId).then(setReplay).catch((err) => setError(err instanceof Error ? err.message : 'Não deu para abrir a partida.'));
+    api.replay(matchId).then(setReplay).catch((err) => setError(err instanceof Error ? err.message : 'Não deu para abrir a partida.'));
   }, [api, matchId]);
 
   // "Assistir": avança um passo por segundo até o fim.
@@ -62,6 +62,18 @@ export function ReplayView<S, A extends GameAction, V>({ kit, matchId, onClose }
     setPlaying(false);
     setStep(Math.max(0, Math.min(total - 1, next)));
   };
+  const kit = kits.find((k) => k.module.id === replay.gameId);
+  if (!kit) {
+    return (
+      <main className="online-wait">
+        <section className="ticket waiting-room">
+          <h2>Rever a partida</h2>
+          <p className="mode-note">Este jogo não está mais no site.</p>
+          <button type="button" className="primary big" onClick={onClose}>Voltar ao salão</button>
+        </section>
+      </main>
+    );
+  }
   const { ui } = kit;
 
   return (

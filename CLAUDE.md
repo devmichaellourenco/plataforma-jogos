@@ -24,4 +24,4 @@ Responda e escreva a interface em **português do Brasil**. Nomes no código em 
 ## Restrições do Michael
 Orçamento zero para servidor, cerca de 30 horas por semana, primeiro um MVP para conhecidos.
 
-`prototipo/` é a primeira versão, em JavaScript puro. Serve de referência das regras e telas de Truco Mineiro, Dominó e Poker, que ainda não foram trazidos.
+`prototipo/` é a primeira versão, em JavaScript puro. Serve de referência das regras e telas de Truco Mineiro e Dominó, que ainda não foram trazidos (o Poker já foi).

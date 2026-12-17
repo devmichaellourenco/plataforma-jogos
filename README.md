@@ -1,6 +1,6 @@
 # Pé de Mesa
 
-Jogos de mesa brasileiros no navegador. Primeiro jogo: Truco Paulista mano a mano, contra robô, com amigos por convite ou valendo fichas virtuais.
+Jogos de mesa brasileiros no navegador. Jogos: Truco Paulista (mano a mano ou em duplas) e Poker Texas Hold'em (de 2 a 4, em torneio), contra robô, com amigos por convite ou valendo fichas virtuais.
 
 Precisa do Node 22.5 ou mais novo.
 

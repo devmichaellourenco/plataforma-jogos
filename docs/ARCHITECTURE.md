@@ -8,10 +8,11 @@ src/platform/          serve a qualquer jogo; nunca importa src/games
   online/              mensagens e cliente WebSocket
   accounts/ ledger/ wallet/ rating/ records/ challenges/ notify/   conta, fichas, ranking, histórico
   ui/                  casca React; game-ui.ts é o contrato das telas de um jogo
-src/games/common/      rostos, cartas, cena do bar e sorteio com semente
+src/games/common/      rostos, cartas, cena do bar, sorteio com semente e table.css (o que toda mesa de cartas divide)
 src/games/truco/       engine/ (regras), bots/, ui/, module.ts (GameModule), kit.tsx (regras + telas)
-src/main.tsx           liga o site: qual jogo e qual carteira
-server/main.ts         liga o servidor: qual jogo, banco SQLite, e-mail
+src/games/poker/       o mesmo, para o Texas Hold'em em torneio
+src/main.tsx           liga o site: quais jogos e qual carteira
+server/main.ts         liga o servidor: quais jogos, banco SQLite, e-mail
 ```
 
 ## Jogos em que um joga depois do outro
@@ -28,4 +29,12 @@ server/main.ts         liga o servidor: qual jogo, banco SQLite, e-mail
 1. `engine/` puro, com estado em JSON e `viewFor` que esconde o que não é do jogador.
 2. `module.ts` com o `GameModule` e o teste chamando `contractTests`.
 3. `ui/` e `kit.tsx`.
-4. Hoje o site e o servidor ligam um jogo só (`src/main.tsx`, `server/main.ts`). O segundo jogo pede o passo 2 do roadmap.
+4. Acrescente o kit em `kits` (`src/main.tsx`) e o módulo em `games` (`server/main.ts`).
+
+## Vários jogos no mesmo servidor
+- O `RoomServer` recebe a lista de jogos. Cada mesa guarda o seu jogo, e `RoomInfo.gameId` diz qual é. O convite por código não precisa dizer o jogo.
+- `create` e `queue` levam `game`. Sem ele vale o primeiro da lista (site antigo aberto no navegador).
+- A fila da mesa de fichas é por jogo e sala: `queueKey` dá `poker/balcao`. `queueCounts` e o salão usam essa chave.
+- O salão escolhe o jogo (`?jogo=poker` no endereço ou o último escolhido no aparelho). O aviso de fila leva ao jogo certo.
+- Partidas guardadas têm `gameId`: rever uma partida abre a mesa do jogo dela.
+- Ranking e fichas da conta são os mesmos para todos os jogos.
