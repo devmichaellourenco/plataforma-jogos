@@ -26,7 +26,8 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 export const CROPS: readonly Crop[] = [
-  { id: 'coentro', name: 'Coentro', level: 1, growMs: 2 * MIN, seed: 5, yield: 4, price: 2, xp: 2 },
+  // Coentro: rápido para quem está jogando agora, mas rende menos por hora que os outros (30 tostões e 15 XP por hora).
+  { id: 'coentro', name: 'Coentro', level: 1, growMs: 4 * MIN, seed: 6, yield: 4, price: 2, xp: 1 },
   { id: 'feijao', name: 'Feijão-de-corda', level: 1, growMs: 10 * MIN, seed: 10, yield: 5, price: 4, xp: 4 },
   { id: 'milho', name: 'Milho', level: 2, growMs: 30 * MIN, seed: 20, yield: 6, price: 7, xp: 8 },
   { id: 'jerimum', name: 'Jerimum', level: 3, growMs: 1 * HOUR, seed: 35, yield: 6, price: 12, xp: 12 },
@@ -223,3 +224,55 @@ export const gemPack = (id: unknown) => GEMS.packs.find((p) => p.id === id) ?? n
 export const gemsFor = (coins: number) => Math.max(1, Math.ceil(coins / GEMS.coinsPerGem));
 /** Joias para deixar pronto na hora um canteiro que ainda leva `ms`. */
 export const ripenGems = (ms: number) => Math.max(1, Math.ceil(ms / 3_600_000) * GEMS.ripenPerHour);
+
+export type ProductId = 'ovo' | 'leite' | 'farinha';
+
+/**
+ * Produção da fazenda. As galinhas (todo mundo tem) botam ovos e os bodes do curral dão leite sozinhos,
+ * um de cada vez, até encher (`cap`): é só voltar e recolher. A casa de farinha transforma mandioca em farinha,
+ * uma fornada por vez numa fila; as joias só adiantam a fila. Nada daqui se compra: tudo sai da roça.
+ */
+export const PRODUCTS: Readonly<Record<ProductId, { name: string; plural: string; price: number; xp: number }>> = {
+  ovo: { name: 'Ovo', plural: 'Ovos', price: 6, xp: 1 },
+  leite: { name: 'Leite de cabra', plural: 'Leite de cabra', price: 15, xp: 2 },
+  farinha: { name: 'Saco de farinha', plural: 'Sacos de farinha', price: 100, xp: 10 },
+};
+
+export const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[];
+export const isProduct = (id: unknown): id is ProductId => typeof id === 'string' && Object.hasOwn(PRODUCTS, id);
+
+/** Bichos: de quanto em quanto tempo dão um e quantos juntam antes de parar. `needs`: a melhoria que traz o bicho. */
+export const ANIMALS: Readonly<Record<'ovo' | 'leite', { who: string; everyMs: number; cap: number; needs: ImprovementId | null }>> = {
+  ovo: { who: 'Galinhas', everyMs: 1 * HOUR, cap: 6, needs: null },
+  leite: { who: 'Cabras do curral', everyMs: 2 * HOUR, cap: 4, needs: 'curral' },
+};
+
+export type AnimalProduct = keyof typeof ANIMALS;
+export const isAnimalProduct = (id: unknown): id is AnimalProduct => typeof id === 'string' && Object.hasOwn(ANIMALS, id);
+
+/** Casa de farinha: quanta mandioca vira um saco, quanto leva cada fornada e quantas cabem na fila. */
+export const MILL = { mandioca: 3, makeMs: 2 * HOUR, slots: 3 };
+
+export type GoalId = 'colheita' | 'cuidado' | 'vendas' | 'pedidos' | 'vizinho' | 'producao';
+
+/**
+ * Metas e medalhas: cada meta tem três medalhas (bronze, prata, ouro). Ao chegar no número, a medalha
+ * fica pronta para pegar e dá a recompensa daquele degrau. Os vizinhos veem as medalhas na visita.
+ */
+export const GOALS: readonly { id: GoalId; name: string; about: string; steps: readonly [number, number, number] }[] = [
+  { id: 'colheita', name: 'Mão na terra', about: 'canteiros colhidos', steps: [10, 100, 500] },
+  { id: 'cuidado', name: 'Cuidador', about: 'cuidados na sua roça', steps: [20, 150, 600] },
+  { id: 'vendas', name: 'Bom de feira', about: 'tostões ganhos vendendo', steps: [500, 5000, 30000] },
+  { id: 'pedidos', name: 'Freguesia fiel', about: 'pedidos entregues', steps: [3, 25, 100] },
+  { id: 'vizinho', name: 'Bom vizinho', about: 'ajudas na vizinhança', steps: [10, 80, 300] },
+  { id: 'producao', name: 'Produtor', about: 'ovos, leite e farinha recolhidos', steps: [10, 100, 500] },
+];
+
+/** Nome e recompensa de cada medalha, do bronze ao ouro. */
+export const MEDALS: readonly { name: string; coins: number; adubo: number }[] = [
+  { name: 'Bronze', coins: 60, adubo: 1 },
+  { name: 'Prata', coins: 400, adubo: 2 },
+  { name: 'Ouro', coins: 1500, adubo: 4 },
+];
+
+export const isGoal = (id: unknown): id is GoalId => typeof id === 'string' && GOALS.some((g) => g.id === id);
