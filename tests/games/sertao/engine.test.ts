@@ -559,3 +559,14 @@ describe('Sertão Fértil: metas e medalhas', () => {
     expect(farm.gemsLog ?? []).toHaveLength(0);
   });
 });
+
+describe('Sertão Fértil: lucro das sementes', () => {
+  it('lucro por hora vem das tabelas e a melhor semente depende do nível e das melhorias', async () => {
+    const { profitPerHour, bestSeed } = await import('../../../src/games/sertao/engine');
+    expect(profitPerHour([], 'coentro')).toBe(Math.round(((4 * 2 - 6) / CROP.coentro.growMs) * 3_600_000));
+    expect(bestSeed([], 1)).toBe('feijao');
+    expect(CROPS.filter((c) => c.level <= 3).every((c) => profitPerHour([], c.id) <= profitPerHour([], bestSeed([], 3)))).toBe(true);
+    // A casa de farinha deixa a mandioca mais cara: ela sobe no ranking.
+    expect(profitPerHour(['farinha'], 'mandioca')).toBeGreaterThan(profitPerHour([], 'mandioca'));
+  });
+});

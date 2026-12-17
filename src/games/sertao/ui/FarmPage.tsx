@@ -11,7 +11,7 @@ import { PlayerAvatar } from '../../../platform/ui/Avatar';
 import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
-import { CROP, CROPS, EXCHANGE, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, EXCHANGE, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
@@ -759,11 +759,19 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                 <Slider className="seed-list" role="radiogroup" aria-label="Semente para plantar">
                   {CROPS.map((c) => {
                     const locked = view.level < c.level;
+                    const best = !locked && c.id === bestSeed(view.improvements, view.level);
                     return (
-                      <button key={c.id} type="button" role="radio" aria-checked={seed === c.id} disabled={locked} onClick={() => pickSeed(c.id)}>
-                        <CropIcon crop={c.id} size={38} />
+                      <button key={c.id} type="button" role="radio" aria-checked={seed === c.id} disabled={locked} onClick={() => pickSeed(c.id)}
+                        className={best ? 'best' : undefined} title={best ? 'A que mais rende por hora no seu nível' : undefined}>
+                        {best && <em className="best-tag">Rende mais</em>}
+                        <CropIcon crop={c.id} size={narrow ? 30 : 38} />
                         <b>{c.name}</b>
-                        {locked ? <small>Nível {c.level}</small> : <small><CoinIcon size={13} /> {c.seed} · {timeLeft(growTime(view.improvements, c.id))}</small>}
+                        {locked ? <small>Nível {c.level}</small> : (
+                          <>
+                            <small><CoinIcon size={12} /> {c.seed} · {timeLeft(growTime(view.improvements, c.id))}</small>
+                            <small className="profit">+{profitPerHour(view.improvements, c.id)}/h</small>
+                          </>
+                        )}
                       </button>
                     );
                   })}

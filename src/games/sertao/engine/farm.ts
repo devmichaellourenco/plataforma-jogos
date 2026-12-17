@@ -265,6 +265,14 @@ export const extraYield = (improvements: readonly ImprovementId[] | undefined, c
 export const salePrice = (improvements: readonly ImprovementId[] | undefined, crop: CropId) =>
   crop === 'mandioca' && owns(improvements, 'farinha') ? Math.round(CROP[crop].price * (1 + PERKS.farinhaMandioca)) : CROP[crop].price;
 
+/** Lucro por hora de um canteiro com esta semente (venda menos semente, sem problemas), com as melhorias. */
+export const profitPerHour = (improvements: readonly ImprovementId[] | undefined, crop: CropId) =>
+  Math.round((((CROP[crop].yield + extraYield(improvements, crop)) * salePrice(improvements, crop) - CROP[crop].seed) / growTime(improvements, crop)) * 3_600_000);
+
+/** A semente que mais rende por hora entre as que o nível já planta. */
+export const bestSeed = (improvements: readonly ImprovementId[] | undefined, level: number): CropId =>
+  CROPS.filter((c) => c.level <= level).reduce((best, c) => (profitPerHour(improvements, c.id) > profitPerHour(improvements, best.id) ? c : best)).id;
+
 /** XP de um cuidado, com o jardim. */
 export const tendXp = (improvements: readonly ImprovementId[] | undefined) => 1 + (owns(improvements, 'jardim') ? PERKS.jardimTendXp : 0);
 
