@@ -126,16 +126,17 @@ export class AccountApi {
     return (await this.call<{ key: string | null }>('GET', '/api/push/key')).key;
   }
 
-  pushOn(target: PushTarget): Promise<void> {
-    return this.call('POST', '/api/me/push', target);
+  pushOn(target: PushTarget, topic = 'fila'): Promise<void> {
+    return this.call('POST', '/api/me/push', { ...target, topic });
   }
 
-  async pushStatus(endpoint: string): Promise<boolean> {
-    return (await this.call<{ on: boolean }>('POST', '/api/me/push/status', { endpoint })).on;
+  async pushStatus(endpoint: string, topic = 'fila'): Promise<boolean> {
+    return (await this.call<{ on: boolean }>('POST', '/api/me/push/status', { endpoint, topic })).on;
   }
 
-  pushOff(endpoint: string): Promise<void> {
-    return this.call('DELETE', '/api/me/push', { endpoint });
+  /** Desliga um tipo de aviso neste aparelho; devolve quantos tipos ainda ficam ligados nele. */
+  async pushOff(endpoint: string, topic = 'fila'): Promise<number> {
+    return (await this.call<{ left?: number }>('DELETE', '/api/me/push', { endpoint, topic })).left ?? 0;
   }
 
   async transactions(): Promise<Transaction[]> {

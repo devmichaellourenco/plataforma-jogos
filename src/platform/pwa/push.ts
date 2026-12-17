@@ -19,18 +19,19 @@ function keyBytes(key: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-export async function pushState(api: AccountApi): Promise<PushState> {
+/** `topic`: o tipo de aviso ('fila' é o das mesas); cada tela liga e desliga só o seu. */
+export async function pushState(api: AccountApi, topic = 'fila'): Promise<PushState> {
   if (!supported()) return 'unsupported';
   const registration = await navigator.serviceWorker.getRegistration();
   if (!registration || !(await api.pushKey())) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
   const subscription = await registration.pushManager.getSubscription();
   if (!subscription) return 'off';
-  return (await api.pushStatus(subscription.endpoint)) ? 'on' : 'off';
+  return (await api.pushStatus(subscription.endpoint, topic)) ? 'on' : 'off';
 }
 
 /** Pede a permissão (precisa vir de um toque) e inscreve este aparelho. */
-export async function enablePush(api: AccountApi): Promise<PushState> {
+export async function enablePush(api: AccountApi, topic = 'fila'): Promise<PushState> {
   if (!supported()) return 'unsupported';
   const key = await api.pushKey();
   const registration = await navigator.serviceWorker.getRegistration();
@@ -41,16 +42,17 @@ export async function enablePush(api: AccountApi): Promise<PushState> {
     ?? (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }));
   const { endpoint, keys } = subscription.toJSON();
   if (!endpoint || !keys?.p256dh || !keys.auth) return 'off';
-  await api.pushOn({ endpoint, p256dh: keys.p256dh, auth: keys.auth });
+  await api.pushOn({ endpoint, p256dh: keys.p256dh, auth: keys.auth }, topic);
   return 'on';
 }
 
-export async function disablePush(api: AccountApi): Promise<PushState> {
+/** Desliga um tipo; a inscrição do navegador só é cancelada quando nenhum tipo fica ligado. */
+export async function disablePush(api: AccountApi, topic = 'fila'): Promise<PushState> {
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (subscription) {
-    await api.pushOff(subscription.endpoint).catch(() => undefined);
-    await subscription.unsubscribe().catch(() => undefined);
+    const left = await api.pushOff(subscription.endpoint, topic).catch(() => 0);
+    if (left === 0) await subscription.unsubscribe().catch(() => undefined);
   }
   return 'off';
 }

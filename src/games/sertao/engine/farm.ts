@@ -782,3 +782,28 @@ export function parseFarm(json: string): FarmState | null {
     return null;
   }
 }
+
+/** Aviso no celular: no máximo um a cada `gapMs`, e só para quem saiu da roça faz `awayMs`. */
+export const FARM_NOTICE = { gapMs: 3 * 60 * 60_000, awayMs: 10 * 60_000, checkMs: 5 * 60_000 } as const;
+
+/**
+ * O que ficou pronto na roça entre `since` e `now`: canteiros maduros, galinheiro ou curral cheios
+ * e fornadas de farinha. Devolve o texto do aviso, ou null se nada novo ficou pronto.
+ */
+export function readyNotice(farm: FarmState, since: number, now: number): string | null {
+  const fresh = (t: number) => t > since && t <= now;
+  const parts: string[] = [];
+  const ripe = farm.plots.filter((p) => p && fresh(p.readyAt)).length;
+  if (ripe) parts.push(ripe === 1 ? '1 canteiro para colher' : `${ripe} canteiros para colher`);
+  for (const product of Object.keys(ANIMALS) as AnimalProduct[]) {
+    const a = ANIMALS[product];
+    const at = farm.animalsAt?.[product];
+    if (at === undefined || (a.needs && !owns(farm.improvements, a.needs))) continue;
+    if (fresh(at + a.cap * a.everyMs)) parts.push(product === 'ovo' ? 'o galinheiro cheio de ovos' : 'o curral cheio de leite');
+  }
+  const flour = (farm.mill ?? []).filter(fresh).length;
+  if (flour) parts.push(flour === 1 ? '1 saco de farinha' : `${flour} sacos de farinha`);
+  if (!parts.length) return null;
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
+  return `Sua roça espera: ${list}.`;
+}

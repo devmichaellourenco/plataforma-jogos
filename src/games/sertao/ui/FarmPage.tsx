@@ -21,6 +21,7 @@ import { Production, ProductIcon } from './Production';
 import { GemIcon, GemShop } from './Gems';
 import { Exchange } from './Exchange';
 import { Tour, tourSeen } from './Tour';
+import { FarmNotice } from './Notice';
 import { House, lushOf } from './Homestead';
 import { Slider } from './Slider';
 import { clampCamera, COMPACT_BOX, homeCamera, MAX_ZOOM, unitsPerPixel, viewBoxOf, WIDE_BOX, zoomAt, type Camera } from './camera';
@@ -949,6 +950,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                 <p className="sertao-note">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. Eles ficam só na roça.</p>
               </section>
             )}
+            {panel === 'dia' && <FarmNotice onError={(text) => say(text, true)} />}
             {panel === 'dia' && <Daily view={view} now={now} onAct={act} onShop={shop} />}
             {panel === 'producao' && <Production view={view} now={now} onAct={act} onShop={shop} timeLeft={timeLeft} />}
             {panel === 'metas' && <Goals view={view} onAct={act} />}

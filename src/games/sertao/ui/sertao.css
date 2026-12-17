@@ -439,3 +439,9 @@
   .farm-rail button { width: 70px; font-size: 12px; padding: 4px 2px 3px; }
   .farm-rail button svg { width: 22px; height: 22px; }
 }
+
+/* Chave do aviso no celular, no alto do painel do dia. */
+.farm-notice { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 12px; background: var(--field); border: 2px solid var(--line); border-radius: 14px; }
+.farm-notice p { margin: 2px 0 0; font-size: 14px; }
+.farm-notice button { flex: none; min-width: 84px; }
+.farm-notice button.on { background: var(--leaf); color: #fff; }

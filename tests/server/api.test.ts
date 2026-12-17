@@ -309,6 +309,19 @@ describe('identidade, temporada e aviso de fila', () => {
     expect((await call('/api/me/push', { method: 'DELETE', cookie, body: { endpoint: target.endpoint } })).status).toBe(200);
     expect(await (await call('/api/me/push/status', { method: 'POST', cookie, body: { endpoint: target.endpoint } })).json()).toEqual({ on: false });
   });
+
+  it('cada tipo de aviso liga e desliga sozinho; tipo estranho é recusado', async () => {
+    const cookie = await login();
+    expect((await call('/api/me/push', { method: 'POST', cookie, body: { ...target, topic: 'roca' } })).status).toBe(200);
+    expect((await call('/api/me/push', { method: 'POST', cookie, body: { ...target, topic: '../x' } })).status).toBe(400);
+    const status = async (topic?: string) => (await (await call('/api/me/push/status', { method: 'POST', cookie, body: { endpoint: target.endpoint, topic } })).json()).on;
+    expect(await status('roca')).toBe(true);
+    expect(await status()).toBe(false);
+    expect((await call('/api/me/push', { method: 'POST', cookie, body: target })).status).toBe(200);
+    expect(await (await call('/api/me/push', { method: 'DELETE', cookie, body: { endpoint: target.endpoint, topic: 'roca' } })).json()).toEqual({ on: false, left: 1 });
+    expect(await status()).toBe(true);
+    expect(await (await call('/api/me/push', { method: 'DELETE', cookie, body: { endpoint: target.endpoint } })).json()).toEqual({ on: false, left: 0 });
+  });
 });
 
 describe('seus dados', () => {
