@@ -43,6 +43,8 @@ input[type=range] { padding: 0; accent-color: var(--red); } label { display: gri
 .hero .ticket { grid-area: t; align-self: start; margin-bottom: 34px; }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; }
 .segmented button { border: 0; border-radius: 0; box-shadow: none; background: var(--field); color: var(--ink); padding: 8px 4px; font-size: 15px; } .segmented button[aria-checked=true] { background: var(--ink); color: var(--card); }
+.segmented.formats button { display: grid; justify-items: center; align-content: center; gap: 0; line-height: 1.15; } .segmented.formats small { font-size: 12px; font-weight: 600; opacity: .8; }
+.segmented.games { margin-bottom: 2px; } .segmented.games button { font: 400 19px/1.1 var(--display); padding: 10px 4px; }
 .join-code { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; } .join-code input { text-transform: uppercase; letter-spacing: .15em; font-weight: 800; }
 .rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .rooms button { display: grid; justify-items: center; gap: 2px; padding: 12px 6px; background: var(--field); color: var(--ink); border-color: var(--line); } .rooms button[aria-checked=true] { background: var(--teal); color: #fff; }

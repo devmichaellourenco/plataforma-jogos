@@ -15,6 +15,9 @@ import {
   type ClientMessage, type RoomInfo, type SeatProfile, type ServerMessage, type TableMode,
 } from '../online/protocol';
 
+/** Fila de uma sala da mesa paga num jogo: `poker/balcao`. */
+export const queueKey = (gameId: string, roomId: string) => `${gameId}/${roomId}`;
+
 /** Mesa sem ninguém conectado é apagada depois deste tempo. */
 export const IDLE_ROOM_MS = 10 * 60_000;
 
@@ -36,8 +39,8 @@ export interface RoomHooks {
   charge?(matchId: string, roomId: string, accountIds: string[]): { ok: true } | { ok: false; broke: string[] };
   /** Pode entrar na fila? Devolve o motivo quando não pode (pausa ou autoexclusão, E25). */
   admit?(accountId: string): string | null;
-  /** Alguém ficou esperando na fila de uma sala: hora de avisar quem pediu aviso. */
-  waiting?(roomId: string, players: number, accountId: string): void;
+  /** Alguém ficou esperando na fila de uma sala de um jogo: hora de avisar quem pediu aviso. */
+  waiting?(roomId: string, players: number, accountId: string, game: { id: string; title: string }): void;
   /** Perfil público de uma conta, mostrado à mesa. */
   profile?(accountId: string): SeatProfile | null;
   /** Partida terminou. `record.seats[i].result === 'won'` recebe o prêmio da mesa paga. */
@@ -60,7 +63,9 @@ interface Seat<V> {
   reactedAt: number;
 }
 
-interface Room<S, A, V> {
+interface Room<S, A extends GameAction, V> {
+  /** O jogo desta mesa. */
+  game: GameModule<S, A, V>;
   code: string;
   mode: TableMode;
   /** Sala da mesa paga. */
@@ -83,7 +88,7 @@ interface Room<S, A, V> {
 }
 
 /** Uma conexão aberta e onde ela está. */
-interface Client<S, A, V> {
+interface Client<S, A extends GameAction, V> {
   conn: Connection<V>;
   identity: Identity | null;
   where: { room: Room<S, A, V>; seat: Seat<V> } | null;
@@ -93,6 +98,7 @@ interface Client<S, A, V> {
 
 /** Quem espera na fila de uma sala e que tamanhos de mesa aceita. */
 interface Waiting {
+  gameId: string;
   roomId: string;
   /** Tamanho escolhido. */
   wanted: number;
@@ -115,13 +121,23 @@ export interface RoomServerOptions {
 
 export class RoomServer<S, A extends GameAction, V> {
   private rooms = new Map<string, Room<S, A, V>>();
-  /** Filas da mesa paga, por sala, na ordem de chegada (todos os tamanhos juntos). */
+  /** Filas da mesa paga, por jogo e sala (`queueKey`), na ordem de chegada (todos os tamanhos juntos). */
   private queues = new Map<string, Client<S, A, V>[]>();
+  /** Jogos deste servidor; o primeiro vale quando o pedido não diz qual. */
+  private games: GameModule<S, A, V>[];
 
   constructor(
-    private game: GameModule<S, A, V>,
+    games: GameModule<S, A, V> | readonly GameModule<S, A, V>[],
     private options: RoomServerOptions,
-  ) {}
+  ) {
+    this.games = Array.isArray(games) ? [...games] : [games as GameModule<S, A, V>];
+    if (!this.games.length) throw new Error('O servidor precisa de pelo menos um jogo.');
+  }
+
+  /** O jogo pedido; sem pedido, o primeiro. undefined quando o servidor não tem esse jogo. */
+  private gameFor(id: unknown): GameModule<S, A, V> | undefined {
+    return id === undefined ? this.games[0] : this.games.find((g) => g.id === id);
+  }
 
   private randomCode(): string {
     const bytes = this.options.randomBytes(CODE_LENGTH);
@@ -133,7 +149,7 @@ export class RoomServer<S, A extends GameAction, V> {
     return this.rooms.size;
   }
 
-  /** Quantas pessoas esperam em cada sala. */
+  /** Quantas pessoas esperam em cada sala de cada jogo, por `queueKey`. */
   queueCounts(): Record<string, number> {
     return Object.fromEntries([...this.queues].map(([roomId, q]) => [roomId, q.length]));
   }
@@ -155,9 +171,11 @@ export class RoomServer<S, A extends GameAction, V> {
       switch (message.t) {
         case 'create': {
           if (busy()) return fail('Você já está numa mesa.');
-          const size = message.players ?? formatsOf(this.game)[0]!.players;
-          if (!formatFor(this.game, size)) return fail(`${this.game.title} é para ${playersText(this.game)} jogadores.`);
-          const room = this.createRoom('friends', null, size);
+          const game = this.gameFor(message.game);
+          if (!game) return fail('Jogo desconhecido.');
+          const size = message.players ?? formatsOf(game)[0]!.players;
+          if (!formatFor(game, size)) return fail(`${game.title} é para ${playersText(game)} jogadores.`);
+          const room = this.createRoom(game, 'friends', null, size);
           this.sit(client, room, this.addSeat(room, message.name, identity?.accountId ?? null));
           return;
         }
@@ -180,11 +198,12 @@ export class RoomServer<S, A extends GameAction, V> {
           return;
         }
         case 'queue':
-          return this.enqueue(client, message.roomId, message.players);
+          return this.enqueue(client, message.game, message.roomId, message.players);
         case 'flex': {
           if (!client.queue) return;
-          client.queue.min = formatsOf(this.game)[0]!.players;
-          this.form(client.queue.roomId);
+          const game = this.gameFor(client.queue.gameId)!;
+          client.queue.min = formatsOf(game)[0]!.players;
+          this.form(game, client.queue.roomId);
           return;
         }
         case 'unqueue':
@@ -209,7 +228,7 @@ export class RoomServer<S, A extends GameAction, V> {
           if (!message.action || typeof message.action !== 'object') return fail('Jogada inválida.');
           // O servidor decide quem está jogando: o id que vem do navegador é ignorado.
           const action = { ...message.action, playerId: seat.id };
-          const result = this.game.apply(room.state!, action);
+          const result = room.game.apply(room.state!, action);
           if (!result.ok) return fail(result.error);
           const before = room.state;
           room.actions.push(action);
@@ -221,7 +240,7 @@ export class RoomServer<S, A extends GameAction, V> {
           if (!client.where?.room.state) return fail('Não há partida para repetir.');
           const { room } = client.where;
           if (room.mode !== 'friends') return fail('A mesa paga não tem revanche: procure outra mesa.');
-          if (!this.game.outcome(room.state!).over) return fail('A partida ainda não terminou.');
+          if (!room.game.outcome(room.state!).over) return fail('A partida ainda não terminou.');
           // Lugares de quem abandonou ficam livres; os outros continuam sentados.
           room.seats = room.seats.filter((s) => !s.bot);
           if (!room.seats.some((s) => s.id === room.hostId)) room.hostId = room.seats[0]!.id;
@@ -286,12 +305,12 @@ export class RoomServer<S, A extends GameAction, V> {
     if (announce) this.broadcast(room);
   }
 
-  private createRoom(mode: TableMode, roomId: string | null, size: number): Room<S, A, V> {
+  private createRoom(game: GameModule<S, A, V>, mode: TableMode, roomId: string | null, size: number): Room<S, A, V> {
     let code: string;
     do code = this.options.code?.() ?? this.randomCode();
     while (this.rooms.has(code));
     const room: Room<S, A, V> = {
-      code, mode, roomId, hostId: '', size, seats: [], nextSeat: 1, state: null, matchId: '', seed: '', startedAt: '', actions: [],
+      game, code, mode, roomId, hostId: '', size, seats: [], nextSeat: 1, state: null, matchId: '', seed: '', startedAt: '', actions: [],
       recorded: false, clockKey: null, deadline: null, timer: null, idleTimer: null,
     };
     this.rooms.set(code, room);
@@ -323,7 +342,7 @@ export class RoomServer<S, A extends GameAction, V> {
     room.startedAt = new Date().toISOString();
     room.actions = [];
     room.recorded = false;
-    room.state = this.game.create(room.seats.map((s) => ({ id: s.id, name: s.name })), room.seed);
+    room.state = room.game.create(room.seats.map((s) => ({ id: s.id, name: s.name })), room.seed);
     this.changed(room, null);
   }
 
@@ -332,13 +351,13 @@ export class RoomServer<S, A extends GameAction, V> {
   /** Esta conta já está numa mesa paga que não terminou, por outra conexão? */
   private inRankedGame(accountId: string): boolean {
     for (const room of this.rooms.values()) {
-      if (room.mode !== 'ranked' || !room.state || this.game.outcome(room.state).over) continue;
+      if (room.mode !== 'ranked' || !room.state || room.game.outcome(room.state).over) continue;
       if (room.seats.some((s) => s.accountId === accountId && !s.bot)) return true;
     }
     return false;
   }
 
-  private enqueue(client: Client<S, A, V>, roomId: string, players: number): void {
+  private enqueue(client: Client<S, A, V>, gameId: unknown, roomId: string, players: number): void {
     const fail = (message: string) => client.conn.send({ t: 'error', message });
     const { identity } = client;
     if (!identity) return fail('Entre na sua conta para jogar a mesa paga.');
@@ -346,23 +365,26 @@ export class RoomServer<S, A extends GameAction, V> {
     const blocked = this.options.hooks.admit?.(identity.accountId);
     if (blocked) return fail(blocked);
     if (client.where || client.queue) return fail('Você já está numa mesa.');
+    const game = this.gameFor(gameId);
+    if (!game) return fail('Jogo desconhecido.');
     const room = findRoom(roomId);
     if (!room) return fail('Sala desconhecida.');
-    if (!Number.isInteger(players) || !formatFor(this.game, players)) {
-      return fail(`${this.game.title} é para ${playersText(this.game)} jogadores.`);
+    if (!Number.isInteger(players) || !formatFor(game, players)) {
+      return fail(`${game.title} é para ${playersText(game)} jogadores.`);
     }
     // Uma conta em uma fila ou mesa por vez (INTEGRITY 4.2).
     for (const q of this.queues.values()) {
       if (q.some((c) => c.identity!.accountId === identity.accountId)) return fail('Você já está procurando mesa em outra aba.');
     }
     if (this.inRankedGame(identity.accountId)) return fail('Você já está numa mesa paga em outra aba.');
-    const queue = this.queues.get(roomId) ?? [];
+    const key = queueKey(game.id, roomId);
+    const queue = this.queues.get(key) ?? [];
     queue.push(client);
-    this.queues.set(roomId, queue);
-    client.queue = { roomId, wanted: players, min: players };
-    this.form(roomId);
+    this.queues.set(key, queue);
+    client.queue = { gameId: game.id, roomId, wanted: players, min: players };
+    this.form(game, roomId);
     // Ficou esperando: quem pediu aviso fica sabendo que há gente nesta sala.
-    if (client.queue) this.options.hooks.waiting?.(roomId, players, identity.accountId);
+    if (client.queue) this.options.hooks.waiting?.(roomId, players, identity.accountId, { id: game.id, title: game.title });
   }
 
   /** Esta conta está numa fila ou numa mesa paga em andamento? (Quem está jogando não recebe aviso de fila.) */
@@ -374,26 +396,27 @@ export class RoomServer<S, A extends GameAction, V> {
   }
 
   private unqueue(client: Client<S, A, V>): void {
-    const { roomId } = client.queue!;
+    const { gameId, roomId } = client.queue!;
     client.queue = null;
-    const queue = (this.queues.get(roomId) ?? []).filter((c) => c !== client);
-    if (queue.length) this.queues.set(roomId, queue);
-    else this.queues.delete(roomId);
-    this.announceQueue(roomId);
+    const key = queueKey(gameId, roomId);
+    const queue = (this.queues.get(key) ?? []).filter((c) => c !== client);
+    if (queue.length) this.queues.set(key, queue);
+    else this.queues.delete(key);
+    this.announceQueue(gameId, roomId);
   }
 
-  private announceQueue(roomId: string): void {
-    const queue = this.queues.get(roomId) ?? [];
-    for (const c of queue) c.conn.send({ t: 'queued', roomId, players: c.queue!.wanted, min: c.queue!.min, waiting: queue.length });
+  private announceQueue(gameId: string, roomId: string): void {
+    const queue = this.queues.get(queueKey(gameId, roomId)) ?? [];
+    for (const c of queue) c.conn.send({ t: 'queued', game: gameId, roomId, players: c.queue!.wanted, min: c.queue!.min, waiting: queue.length });
   }
 
   /**
    * A maior mesa que dá para formar agora: quem aceita o tamanho, na ordem de chegada, sem dois do
    * mesmo endereço. Vazio quando não há mesa.
    */
-  private nextGroup(roomId: string): Client<S, A, V>[] {
-    const queue = this.queues.get(roomId) ?? [];
-    for (const { players: size } of formatsOf(this.game).reverse()) {
+  private nextGroup(game: GameModule<S, A, V>, roomId: string): Client<S, A, V>[] {
+    const queue = this.queues.get(queueKey(game.id, roomId)) ?? [];
+    for (const { players: size } of formatsOf(game).reverse()) {
       const group: Client<S, A, V>[] = [];
       const ips = new Set<string>();
       for (const c of queue) {
@@ -408,11 +431,11 @@ export class RoomServer<S, A extends GameAction, V> {
   }
 
   /** Forma mesas enquanto a fila tiver gente suficiente. */
-  private form(roomId: string): void {
-    const key = roomId;
+  private form(game: GameModule<S, A, V>, roomId: string): void {
+    const key = queueKey(game.id, roomId);
     for (;;) {
       const queue = this.queues.get(key) ?? [];
-      const group = this.nextGroup(roomId);
+      const group = this.nextGroup(game, roomId);
       if (!group.length) break;
       const matchId = this.options.randomId();
       const charged = this.options.hooks!.charge!(matchId, roomId, group.map((c) => c.identity!.accountId));
@@ -428,14 +451,14 @@ export class RoomServer<S, A extends GameAction, V> {
       }
       this.queues.set(key, queue.filter((c) => !group.includes(c)));
       if (!this.queues.get(key)!.length) this.queues.delete(key);
-      const room = this.createRoom('ranked', roomId, group.length);
+      const room = this.createRoom(game, 'ranked', roomId, group.length);
       for (const c of group) {
         c.queue = null;
         this.sit(c, room, this.addSeat(room, c.identity!.nickname, c.identity!.accountId), false);
       }
       this.startGame(room, matchId);
     }
-    this.announceQueue(key);
+    this.announceQueue(game.id, roomId);
   }
 
   private leave(room: Room<S, A, V>, seat: Seat<V>): void {
@@ -447,11 +470,11 @@ export class RoomServer<S, A extends GameAction, V> {
       this.broadcast(room);
       return;
     }
-    if (!this.game.outcome(room.state).over && !seat.bot) {
+    if (!room.game.outcome(room.state).over && !seat.bot) {
       // Abandono no meio da partida: um bot da casa assume o lugar.
       seat.bot = true;
       // Era a vez de quem saiu: o relógio dele vira a vez do robô.
-      if (this.game.turn(room.state)?.playerIds.includes(seat.id)) room.clockKey = null;
+      if (room.game.turn(room.state)?.playerIds.includes(seat.id)) room.clockKey = null;
       this.changed(room, room.state);
     } else {
       // Partida terminada: quem sai não volta na revanche.
@@ -462,15 +485,15 @@ export class RoomServer<S, A extends GameAction, V> {
   }
 
   private bots(room: Room<S, A, V>): Record<PlayerId, GameBot<V, A>> {
-    return Object.fromEntries(room.seats.filter((s) => s.bot).map((s) => [s.id, this.game.bot]));
+    return Object.fromEntries(room.seats.filter((s) => s.bot).map((s) => [s.id, room.game.bot]));
   }
 
   /** Depois de qualquer mudança: bots jogam, o relógio é acertado e todos recebem a visão nova. */
   private changed(room: Room<S, A, V>, before: S | null): void {
-    const pace = this.game.botPaceMs;
-    if (!pace) room.state = runBots(this.game, room.state!, this.bots(room), (action) => room.actions.push(action));
+    const pace = room.game.botPaceMs;
+    if (!pace) room.state = runBots(room.game, room.state!, this.bots(room), (action) => room.actions.push(action));
     const state = room.state!;
-    const turn = this.game.turn(state);
+    const turn = room.game.turn(state);
     const key = turn?.key ?? null;
     if (key !== room.clockKey) {
       room.clockKey = key;
@@ -478,15 +501,15 @@ export class RoomServer<S, A extends GameAction, V> {
       room.deadline = null;
       const bot = pace && botToAct(turn, (id) => room.seats.some((s) => s.id === id && s.bot));
       if (pace && bot) {
-        room.timer = setTimeout(() => this.botMove(room, bot), pace + this.game.pauseAfter(before, state));
+        room.timer = setTimeout(() => this.botMove(room, bot), pace + room.game.pauseAfter(before, state));
       } else if (turn && turn.limitMs !== null) {
-        const wait = turn.limitMs + this.game.pauseAfter(before, state);
+        const wait = turn.limitMs + room.game.pauseAfter(before, state);
         room.deadline = Date.now() + wait;
         room.timer = setTimeout(() => this.expire(room), wait);
       }
     }
     this.broadcast(room);
-    if (this.game.outcome(state).over && !room.recorded) {
+    if (room.game.outcome(state).over && !room.recorded) {
       room.recorded = true;
       this.record(room);
       this.scheduleIdle(room);
@@ -497,8 +520,8 @@ export class RoomServer<S, A extends GameAction, V> {
   private botMove(room: Room<S, A, V>, id: PlayerId): void {
     room.timer = null;
     const before = room.state!;
-    const action = { ...this.game.bot.act(this.game.view(before, id), id), playerId: id };
-    const result = this.game.apply(before, action);
+    const action = { ...room.game.bot.act(room.game.view(before, id), id), playerId: id };
+    const result = room.game.apply(before, action);
     if (!result.ok) throw new Error(`Robô fez ação inválida: ${result.error}`);
     room.actions.push(action);
     room.state = result.state;
@@ -511,7 +534,7 @@ export class RoomServer<S, A extends GameAction, V> {
     if (!finished) return;
     // Mesa com amigos só entra no histórico se alguém estava com a conta aberta.
     if (room.mode === 'friends' && !room.seats.some((s) => s.accountId)) return;
-    const outcome = this.game.outcome(room.state!);
+    const outcome = room.game.outcome(room.state!);
     const { winner, places } = outcome;
     const winners = winnersOf(outcome);
     // Robô de cadeira vazia não abandonou: ganha ou perde como qualquer um.
@@ -525,7 +548,7 @@ export class RoomServer<S, A extends GameAction, V> {
       quit(s) ? present.length + 1 : 1 + present.filter((o) => gamePlace(o) < gamePlace(s)).length;
     finished({
       id: room.matchId,
-      gameId: this.game.id,
+      gameId: room.game.id,
       mode: room.mode,
       roomId: room.roomId,
       seed: room.seed,
@@ -543,10 +566,10 @@ export class RoomServer<S, A extends GameAction, V> {
     if (!room.state) return;
     const before = room.state;
     let state: S = before;
-    const turn = this.game.turn(state);
+    const turn = room.game.turn(state);
     for (const id of turn?.playerIds ?? []) {
-      const action = this.game.timeout(id);
-      const result = this.game.apply(state, action);
+      const action = room.game.timeout(id);
+      const result = room.game.apply(state, action);
       if (result.ok) {
         room.actions.push(action);
         state = result.state;
@@ -562,6 +585,7 @@ export class RoomServer<S, A extends GameAction, V> {
   private info(room: Room<S, A, V>): RoomInfo {
     return {
       code: room.code,
+      gameId: room.game.id,
       hostId: room.hostId,
       started: room.state !== null,
       maxSeats: room.mode === 'ranked' ? room.seats.length : room.size,
@@ -577,7 +601,7 @@ export class RoomServer<S, A extends GameAction, V> {
     for (const seat of room.seats) {
       if (!seat.conn) continue;
       seat.conn.send({ t: 'room', room: info });
-      if (room.state) seat.conn.send({ t: 'game', view: this.game.view(room.state, seat.id), msLeft, over: this.game.outcome(room.state).over });
+      if (room.state) seat.conn.send({ t: 'game', view: room.game.view(room.state, seat.id), msLeft, over: room.game.outcome(room.state).over });
     }
   }
 
@@ -594,7 +618,7 @@ export class RoomServer<S, A extends GameAction, V> {
   private scheduleIdle(room: Room<S, A, V>): void {
     if (room.seats.some((s) => s.conn) || room.idleTimer || !this.rooms.has(room.code)) return;
     // Mesa paga em andamento não é apagada: o relógio leva a partida até o fim e o prêmio sai.
-    if (room.mode === 'ranked' && room.state && !this.game.outcome(room.state).over) return;
+    if (room.mode === 'ranked' && room.state && !room.game.outcome(room.state).over) return;
     room.idleTimer = setTimeout(() => this.drop(room), IDLE_ROOM_MS);
   }
 

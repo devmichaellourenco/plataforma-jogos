@@ -5,7 +5,9 @@ import '@fontsource/figtree/400.css';
 import '@fontsource/figtree/600.css';
 import '@fontsource/figtree/800.css';
 import { createServices, walletFor } from './app/services';
-import type { Action, PlayerView } from './games/truco/engine';
+import './games/common/table.css';
+import { pokerKit } from './games/poker/kit';
+import './games/poker/ui/poker.css';
 import { trucoKit } from './games/truco/kit';
 import './games/truco/ui/truco.css';
 import { OnlineClient, hasSavedSeat } from './platform/online/client';
@@ -17,9 +19,10 @@ import { WalletProvider } from './platform/ui/wallet-context';
 
 setupApp();
 
-// Raiz de composição do site: qual jogo, qual carteira e como falar com o servidor.
+// Raiz de composição do site: quais jogos, qual carteira e como falar com o servidor.
 const services = createServices();
-const connect = () => new OnlineClient<Action, PlayerView>();
+const kits = [trucoKit, pokerKit];
+const connect = () => new OnlineClient();
 // Recarregou a página no meio de uma mesa online: volta para a mesma cadeira.
 const resume = hasSavedSeat() ? connect() : null;
 
@@ -28,7 +31,7 @@ function Root() {
   const { me } = useAccount();
   const accountId = me?.account.id ?? null;
   const wallet = useMemo(() => walletFor(services, accountId), [accountId]);
-  return <WalletProvider wallet={wallet}><App kit={trucoKit} connect={connect} resume={resume} /></WalletProvider>;
+  return <WalletProvider wallet={wallet}><App kits={kits} connect={connect} resume={resume} /></WalletProvider>;
 }
 
 createRoot(document.getElementById('root')!).render(

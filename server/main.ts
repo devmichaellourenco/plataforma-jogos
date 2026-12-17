@@ -1,6 +1,6 @@
 /**
  * Servidor do Pé de Mesa: API da conta (HTTP /api), mesas online (WebSocket) e /saude para monitorar.
- * Raiz de composição do servidor: qual jogo, qual banco, de onde vêm os sorteios e como sai o e-mail.
+ * Raiz de composição do servidor: quais jogos, qual banco, de onde vêm os sorteios e como sai o e-mail.
  *
  * Variáveis:
  * - PORT (padrão 8787)
@@ -17,7 +17,9 @@ import { createServer } from 'node:http';
 import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AVATARS } from '../src/games/common/avatars';
-import { trucoPaulista as game } from '../src/games/truco/module';
+import { poker } from '../src/games/poker/module';
+import { trucoPaulista } from '../src/games/truco/module';
+import type { AnyGameModule } from '../src/platform/core/game';
 import { LimitsService } from '../src/platform/accounts/limits';
 import { PrivacyService } from '../src/platform/accounts/privacy';
 import { Profiles } from '../src/platform/accounts/profile';
@@ -43,6 +45,8 @@ const DB_PATH = process.env.DB_FILE ?? 'data/pedemesa.db';
 const KINDS = new Set(['create', 'join', 'resume', 'start', 'act', 'rematch', 'react', 'queue', 'flex', 'unqueue', 'leave']);
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 const now = () => Date.now();
+/** Jogos das mesas online. O primeiro vale para quem não diz o jogo (site antigo aberto no navegador). */
+const games: AnyGameModule[] = [trucoPaulista, poker];
 
 mkdirSync(dirname(DB_PATH), { recursive: true });
 const store = new SqliteStore(DB_PATH);
@@ -84,13 +88,13 @@ const notifier: Notifier = new Notifier({
   skip: (accountId) => limits.blocked(accountId) !== null || rooms.isBusy(accountId),
 });
 
-const rooms = new RoomServer(game, {
+const rooms = new RoomServer(games, {
   randomBytes: (n) => randomBytes(n),
   randomId: () => randomUUID(),
   hooks: tableHooks({
     ledger, records: store, ratings, limits, seasons,
-    waiting: (roomId, players, accountId) => {
-      if (push.publicKey) notifier.someoneWaiting(roomId, players, accountId).catch((err) => console.error('erro no aviso de fila', err));
+    waiting: (roomId, players, accountId, game) => {
+      if (push.publicKey) notifier.someoneWaiting(roomId, players, accountId, game).catch((err) => console.error('erro no aviso de fila', err));
     },
     profile: (accountId) => {
       const profile = profiles.of(accountId);
@@ -125,7 +129,10 @@ const api = createApi({
   origins: ORIGINS, secureCookie: process.env.COOKIE_SECURE === '1', adminEmails: ADMIN_EMAILS,
   queueCounts: () => rooms.queueCounts(),
   seasons, profiles, notifier, pushKey: push.publicKey, privacy,
-  replay: (record, seatId) => (record.gameId === game.id ? replayViews(game, record, seatId) : []),
+  replay: (record, seatId) => {
+    const game = games.find((g) => g.id === record.gameId);
+    return game ? replayViews(game, record, seatId) : [];
+  },
   now,
 });
 

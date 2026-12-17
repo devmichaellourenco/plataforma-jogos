@@ -76,7 +76,7 @@ describe('mesa de fichas com fila e pareamento aleatório', () => {
     const { join, ledger } = setup();
     const ana = join('ana');
     ana.say({ t: 'queue', roomId: 'mesa-do-canto', players: 2 });
-    expect(ana.last('queued')).toEqual({ t: 'queued', roomId: 'mesa-do-canto', players: 2, waiting: 1, min: 2 });
+    expect(ana.last('queued')).toEqual({ t: 'queued', game: 'lance', roomId: 'mesa-do-canto', players: 2, waiting: 1, min: 2 });
     expect(ledger.balance('ana')).toBe(STARTER_BALANCE);
     const bia = join('bia');
     bia.say({ t: 'queue', roomId: 'mesa-do-canto', players: 2 });
@@ -239,7 +239,7 @@ describe('fila flexível, contagem, ranking e pausa', () => {
     join('ana').say({ t: 'queue', roomId: 'balcao', players: 3 });
     join('bia').say({ t: 'queue', roomId: 'balcao', players: 4 });
     join('caio').say({ t: 'queue', roomId: 'mesa-do-canto', players: 2 });
-    expect(server.queueCounts()).toEqual({ 'balcao': 2, 'mesa-do-canto': 1 });
+    expect(server.queueCounts()).toEqual({ 'lance/balcao': 2, 'lance/mesa-do-canto': 1 });
   });
 
   it('"Jogar com menos gente" junta quem esperava mesas de tamanhos diferentes', () => {
@@ -425,5 +425,65 @@ describe('mesa de fichas do truco: mano a mano ou em duplas', () => {
     const room = ana.inbox.filter((m) => m.t === 'room').at(-1) as Extract<ServerMessage<TrucoView>, { t: 'room' }>;
     expect(room.room.seats).toHaveLength(2);
     server.shutdown();
+  });
+});
+
+describe('vários jogos no mesmo servidor', () => {
+  const other: typeof free = { ...free, id: 'outro', title: 'Outro jogo' };
+  function twoGames() {
+    const store = new SqliteStore(':memory:');
+    const ledger = new Ledger(store, () => Date.now());
+    for (const id of ['ana', 'bia']) {
+      store.createAccount({ id, email: `${id}@x.com`, nickname: id.toUpperCase(), avatar: '', createdAt: '' });
+      ledger.grantStarter(id);
+    }
+    const server = new RoomServer([free, other], { randomBytes: (n) => randomBytes(n), randomId: () => randomUUID(), hooks: tableHooks({ ledger, records: store }) });
+    const ips: Record<string, string> = { ana: '1.1.1.1', bia: '2.2.2.2' };
+    const join = (id: string) => new Player(server, { accountId: id, nickname: id.toUpperCase(), ip: ips[id]! });
+    return { server, join, store };
+  }
+
+  it('cada jogo tem a própria fila: quem espera em jogos diferentes não cai na mesma mesa', () => {
+    const { server, join } = twoGames();
+    const ana = join('ana');
+    const bia = join('bia');
+    ana.say({ t: 'queue', game: 'lance', roomId: 'balcao', players: 2 });
+    bia.say({ t: 'queue', game: 'outro', roomId: 'balcao', players: 2 });
+    expect(server.queueCounts()).toEqual({ 'lance/balcao': 1, 'outro/balcao': 1 });
+    expect(ana.last('room')).toBeUndefined();
+    expect(bia.last('queued')).toMatchObject({ game: 'outro', waiting: 1 });
+  });
+
+  it('a mesa diz o seu jogo, e quem entra pelo código cai no jogo dela', () => {
+    const { join } = twoGames();
+    const ana = join('ana');
+    ana.say({ t: 'create', name: 'Ana', players: 2, game: 'outro' });
+    const code = ana.last('seated')!.code;
+    expect(ana.last('room')!.room.gameId).toBe('outro');
+    const bia = join('bia');
+    bia.say({ t: 'join', code, name: 'Bia' });
+    expect(bia.last('room')!.room.gameId).toBe('outro');
+  });
+
+  it('sem dizer o jogo vale o primeiro; jogo que o servidor não tem é recusado', () => {
+    const { join } = twoGames();
+    const ana = join('ana');
+    ana.say({ t: 'create', name: 'Ana', players: 2 });
+    expect(ana.last('room')!.room.gameId).toBe('lance');
+    const bia = join('bia');
+    bia.say({ t: 'create', name: 'Bia', players: 2, game: 'xadrez' });
+    expect(bia.error).toBe('Jogo desconhecido.');
+    bia.say({ t: 'queue', game: 'xadrez', roomId: 'balcao', players: 2 });
+    expect(bia.error).toBe('Jogo desconhecido.');
+  });
+
+  it('o registro da partida guarda o jogo da mesa', () => {
+    const { join, store } = twoGames();
+    const ana = join('ana');
+    const bia = join('bia');
+    ana.say({ t: 'queue', game: 'outro', roomId: 'balcao', players: 2 });
+    bia.say({ t: 'queue', game: 'outro', roomId: 'balcao', players: 2 });
+    runOut(ana);
+    expect(store.matchesOf('ana', 10)[0]!.gameId).toBe('outro');
   });
 });

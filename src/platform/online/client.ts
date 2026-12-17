@@ -30,6 +30,8 @@ export interface OnlineState<V = unknown> {
 }
 
 export interface QueueState {
+  /** Jogo da fila. */
+  gameId: string;
   roomId: string;
   players: number;
   /** Quantas pessoas esperam nesta sala, de todos os tamanhos de mesa. */
@@ -89,8 +91,9 @@ export class OnlineClient<A = unknown, V = unknown> {
     return () => this.listeners.delete(fn);
   }
 
-  create(name: string, players?: number) {
-    this.send({ t: 'create', name, players });
+  /** Abre mesa com amigos de um jogo. */
+  create(name: string, players: number | undefined, game: string) {
+    this.send({ t: 'create', name, players, game });
   }
 
   join(code: string, name: string) {
@@ -98,9 +101,9 @@ export class OnlineClient<A = unknown, V = unknown> {
   }
 
   /** Entra na fila da mesa paga (precisa de conta). */
-  queueFor(roomId: string, players: number) {
-    this.set({ queue: { roomId, players, waiting: 0, flexible: false, since: Date.now() } });
-    this.send({ t: 'queue', roomId, players });
+  queueFor(game: string, roomId: string, players: number) {
+    this.set({ queue: { gameId: game, roomId, players, waiting: 0, flexible: false, since: Date.now() } });
+    this.send({ t: 'queue', game, roomId, players });
   }
 
   /** "Jogar com menos gente": aceita mesa menor que a escolhida. */
@@ -161,7 +164,7 @@ export class OnlineClient<A = unknown, V = unknown> {
       // Caiu enquanto esperava na fila: o servidor tirou da fila, então entra de novo.
       const { queue } = this.state;
       if (this.reconnected && queue && !seat) {
-        ws.send(JSON.stringify({ t: 'queue', roomId: queue.roomId, players: queue.players } satisfies ClientMessage<A>));
+        ws.send(JSON.stringify({ t: 'queue', game: queue.gameId, roomId: queue.roomId, players: queue.players } satisfies ClientMessage<A>));
         if (queue.flexible) ws.send(JSON.stringify({ t: 'flex' } satisfies ClientMessage<A>));
       }
       this.reconnected = true;
@@ -185,7 +188,7 @@ export class OnlineClient<A = unknown, V = unknown> {
       case 'queued':
         return this.set({
           queue: {
-            roomId: message.roomId, players: message.players, waiting: message.waiting, flexible: message.min < message.players,
+            gameId: message.game, roomId: message.roomId, players: message.players, waiting: message.waiting, flexible: message.min < message.players,
             since: this.state.queue?.since ?? Date.now(),
           },
         });
