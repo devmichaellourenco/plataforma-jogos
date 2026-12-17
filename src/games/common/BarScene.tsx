@@ -3,7 +3,7 @@ import { DrawnCard } from './PlayingCard';
 
 const FLAGS = ['#d5321f', '#0d8a80', '#fff6e0', '#1f7fc4'];
 
-function ChipPile({ x, y, color, n }: { x: number; y: number; color: string; n: number }) {
+export function ChipPile({ x, y, color, n }: { x: number; y: number; color: string; n: number }) {
   return (
     <>
       {Array.from({ length: n }, (_, i) => (

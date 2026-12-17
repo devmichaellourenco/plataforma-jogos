@@ -1,6 +1,7 @@
 import type { GameKit } from '../../platform/ui/game-ui';
 import { AVATARS } from '../common/avatars';
 import { BarScene } from '../common/BarScene';
+import { CardFan } from '../common/CardFan';
 import { Face } from '../common/Face';
 import type { Action, GameState, PlayerView } from './engine';
 import { trucoMineiro, trucoPaulista } from './module';
@@ -38,7 +39,11 @@ function rulesSection(title: string, rules: string[]) {
 /** O Truco Paulista completo para a plataforma: regras e telas. */
 export const trucoKit: GameKit<GameState, Action, PlayerView> = {
   module: trucoPaulista,
-  ui: { Logo: () => <span className="logo">Pé de Mesa</span>, Hero: BarScene, HowToPlay: rulesSection('Truco Paulista', RULES), Table: TrucoTable, Avatar: Face, avatars: AVATARS },
+  ui: { Logo: () => <span className="logo">Pé de Mesa</span>, Hero: BarScene, HowToPlay: rulesSection('Truco Paulista', RULES), Table: TrucoTable, Avatar: Face, avatars: AVATARS,
+    Cover: () => <CardFan label="Uma vira e manilhas do truco paulista" cards={[{ rank: '6', suit: 0 }, { rank: '7', suit: 3 }, { rank: '7', suit: 2 }]} />,
+    tagline: 'O truco de São Paulo: a vira define a manilha e a mão vale 1. Mano a mano ou em duplas.',
+    accent: '#d5321f',
+  },
 };
 
 /** Na arte do salão, o zap, o 7 de copas e a espadilha. */
@@ -47,5 +52,10 @@ const MINEIRO_HERO = [{ rank: '4', suit: 3 }, { rank: '7', suit: 2 }, { rank: 'A
 /** O Truco Mineiro completo para a plataforma: a mesma mesa, com as regras do mineiro. */
 export const trucoMineiroKit: GameKit<GameState, Action, PlayerView> = {
   module: trucoMineiro,
-  ui: { ...trucoKit.ui, Hero: () => <BarScene cards={MINEIRO_HERO} />, HowToPlay: rulesSection('Truco Mineiro', MINEIRO_RULES) },
+  ui: {
+    ...trucoKit.ui, Hero: () => <BarScene cards={MINEIRO_HERO} />, HowToPlay: rulesSection('Truco Mineiro', MINEIRO_RULES),
+    Cover: () => <CardFan label="Zap, 7 de copas e espadilha" cards={MINEIRO_HERO} />,
+    tagline: 'O truco de Minas: manilhas fixas, do zap ao pica-fumo, e a mão vale 2. Mano a mano ou em duplas.',
+    accent: '#0d8a80',
+  },
 };

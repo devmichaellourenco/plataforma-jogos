@@ -36,6 +36,6 @@ server/main.ts         liga o servidor: quais jogos, banco SQLite, e-mail
 - O `RoomServer` recebe a lista de jogos. Cada mesa guarda o seu jogo, e `RoomInfo.gameId` diz qual é. O convite por código não precisa dizer o jogo.
 - `create` e `queue` levam `game`. Sem ele vale o primeiro da lista (site antigo aberto no navegador).
 - A fila da mesa de fichas é por jogo e sala: `queueKey` dá `poker/balcao`. `queueCounts` e o salão usam essa chave.
-- O salão escolhe o jogo (`?jogo=poker` no endereço ou o último escolhido no aparelho). O aviso de fila leva ao jogo certo.
+- A página inicial (`/`, `ui/Home.tsx`) mostra um cartão para cada jogo (`ui.Cover`, `ui.tagline`, `ui.accent` do kit). Cada jogo tem a sua página (`?jogo=poker`), com o salão daquele jogo. O "voltar" do navegador troca de página. Convite e aviso de fila levam ao jogo certo; links antigos sem `jogo` caem no primeiro.
 - Partidas guardadas têm `gameId`: rever uma partida abre a mesa do jogo dela.
 - Ranking e fichas da conta são os mesmos para todos os jogos.

@@ -46,6 +46,12 @@ export interface GameUI<V, A> {
   Hero: ComponentType;
   /** "Como se joga". */
   HowToPlay: ComponentType;
+  /** Desenho pequeno do jogo no cartão da página inicial. */
+  Cover?: ComponentType;
+  /** Uma frase sobre o jogo, no cartão da página inicial e na página do jogo. */
+  tagline?: string;
+  /** Cor do cartão do jogo na página inicial. */
+  accent?: string;
   Table: ComponentType<TableProps<V, A>>;
   /** Desenho de um avatar e os ids que o jogador pode escolher. */
   Avatar?: ComponentType<{ id: string; size?: number }>;
