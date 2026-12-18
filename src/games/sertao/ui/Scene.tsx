@@ -222,6 +222,9 @@ const RIDGE = (() => {
   return `M-3000 200 ${side(-3000)} L0 216 L70 176 L150 200 L250 152 L350 196 L460 164 L560 204 L680 142 L790 190 L880 162 L1000 200 ${side(1100)}`;
 })();
 
+/** Quanto o horizonte sobe em relação ao desenho original dos morros. */
+const HORIZON_UP = 72;
+
 function Sky({ hour, lush }: { hour: number; lush: number }) {
   const phase = phaseOf(hour);
   const [top, bottom] = SKY[phase];
@@ -229,7 +232,7 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
   // Sol das 5h às 19h, lua das 19h às 5h, num arco.
   const p = night ? ((hour - 19 + 24) % 24) / 10 : (hour - 5) / 14;
   const cx = 90 + p * 820;
-  const cy = 190 - Math.sin(p * Math.PI) * 150;
+  const cy = 190 - HORIZON_UP - Math.sin(p * Math.PI) * 75;
   return (
     <>
       <defs>
@@ -268,11 +271,14 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
         </g>
       ))}
       {!night && <Bird />}
-      <path d={`${RIDGE} V260 H-3000 Z`} fill={mix('#8f9c5c', '#62a65c', lush)} />
-      <path d={RIDGE} fill="none" stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
-      <path d="M-3000 230 L0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 L4000 230 V250 H-3000 Z" fill={mix('#aebb68', '#8fd066', lush)} />
-      <FarTrees from={-600} to={3000} y={228} back={mix('#6c9154', '#3f9650', lush)} front={mix('#86a85e', '#58b058', lush)} />
-      <rect x="-3000" y="232" width="7000" height="368" fill="url(#sertao-plain)" />
+      {/* O horizonte fica acima da casa, da cerca e das árvores: tudo o que está no chão pisa no gramado, não no morro. */}
+      <g transform={`translate(0 ${-HORIZON_UP})`}>
+        <path d={`${RIDGE} V260 H-3000 Z`} fill={mix('#8f9c5c', '#62a65c', lush)} />
+        <path d={RIDGE} fill="none" stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
+        <path d="M-3000 230 L0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 L4000 230 V250 H-3000 Z" fill={mix('#aebb68', '#8fd066', lush)} />
+        <FarTrees from={-600} to={3000} y={228} back={mix('#6c9154', '#3f9650', lush)} front={mix('#86a85e', '#58b058', lush)} />
+      </g>
+      <rect x="-3000" y={232 - HORIZON_UP} width="7000" height={368 + HORIZON_UP} fill="url(#sertao-plain)" />
       <rect x="-3000" y="599" width="7000" height="3000" fill={mix('#a3c463', '#7fcb55', lush)} />
     </>
   );
