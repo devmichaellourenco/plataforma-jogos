@@ -9,13 +9,16 @@ export type Tool = 'mao' | 'enxada' | 'regador' | 'catar' | 'colher' | 'semente'
 
 export const TOOLS: { id: Tool; name: string; hint: string }[] = [
   { id: 'mao', name: 'Mão', hint: 'Faz o que o canteiro pede: colhe, cuida ou mostra como está.' },
+  { id: 'semente', name: 'Sementes', hint: 'Planta a semente escolhida nos canteiros vazios.' },
+  { id: 'adubo', name: 'Adubo', hint: 'Corta pela metade o tempo que falta para a planta ficar madura.' },
   { id: 'enxada', name: 'Enxada', hint: 'Capina o mato.' },
   { id: 'regador', name: 'Regador', hint: 'Molha a terra seca.' },
   { id: 'catar', name: 'Catar', hint: 'Tira a lagarta.' },
   { id: 'colher', name: 'Cesto', hint: 'Colhe o que está maduro.' },
-  { id: 'semente', name: 'Sementes', hint: 'Planta a semente escolhida nos canteiros vazios.' },
-  { id: 'adubo', name: 'Adubo', hint: 'Corta pela metade o tempo que falta para a planta ficar madura.' },
 ];
+
+/** As que ficam sempre à vista: a Mão já resolve mato, seca, lagarta e colheita. As outras abrem em "Mais". */
+export const MAIN_TOOLS: readonly Tool[] = ['mao', 'semente', 'adubo'];
 
 /** Problema que cada ferramenta resolve. */
 const FIXES: Partial<Record<Tool, ProblemKind>> = { enxada: 'mato', regador: 'seca', catar: 'praga' };

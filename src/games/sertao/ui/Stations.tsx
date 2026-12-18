@@ -132,9 +132,15 @@ function Lot({ sign }: { sign: string }) {
 }
 
 /** Balão de aviso: o produto e quantos estão prontos. */
-function Bubble({ id, ready }: { id: StationId; ready: number }) {
+function Bubble({ id, ready, hint }: { id: StationId; ready: number; hint?: boolean }) {
   return (
     <g className="station-bubble">
+      {hint && (
+        <g transform="translate(0 -52)">
+          <rect x="-42" y="-12" width="84" height="24" rx="12" fill="#ffe15a" stroke={OUT} strokeWidth="2.5" />
+          <text y="5" textAnchor="middle" className="station-hint" fill={OUT}>Recolher</text>
+        </g>
+      )}
       <path d="M-26 -38 H26 A10 10 0 0 1 36 -28 V-12 A10 10 0 0 1 26 -2 H6 L0 6 L-6 -2 H-26 A10 10 0 0 1 -36 -12 V-28 A10 10 0 0 1 -26 -38 Z" fill="#4f8f3a" stroke={OUT} strokeWidth="2.5" />
       <g transform="translate(-16 -10)">
         {id === 'ovo' && <ellipse cx="0" cy="-10" rx="7" ry="9" fill="#fff4dc" stroke={OUT} strokeWidth="2" />}
@@ -150,11 +156,13 @@ interface Props {
   stations: readonly Station[];
   /** Toque num lugar; sem isto (visita), é só desenho. */
   onStation?: (id: StationId, el: Element) => void;
+  /** Mostra "Recolher" em cima do balão. */
+  hint?: boolean;
   compact?: boolean;
 }
 
 /** O galinheiro fica no chão; curral e casa de farinha já são desenhados pelas melhorias. Aqui vão o resto e os balões. */
-export function Stations({ stations, onStation, compact = false }: Props) {
+export function Stations({ stations, onStation, compact = false, hint = false }: Props) {
   return (
     <g>
       {stations.map((s) => {
@@ -177,7 +185,7 @@ export function Stations({ stations, onStation, compact = false }: Props) {
               {/* área de toque */}
               {act && <ellipse cx="0" cy={s.id === 'ovo' ? -10 : -20} rx="74" ry="52" fill="transparent" />}
             </g>
-            {s.owned && s.ready > 0 && <g transform={`translate(${spot.bubble[0] + dx} ${spot.bubble[1] + dy})`}><Bubble id={s.id} ready={s.ready} /></g>}
+            {s.owned && s.ready > 0 && <g transform={`translate(${spot.bubble[0] + dx} ${spot.bubble[1] + dy})`}><Bubble id={s.id} ready={s.ready} hint={hint} /></g>}
           </g>
         );
       })}
