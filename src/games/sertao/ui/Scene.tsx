@@ -7,6 +7,7 @@
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
 import { CROP, MAX_PLOTS, PROBLEMS, stageAt, type ImprovementId, type PlotView } from '../engine';
 import { CoinIcon, Growing, ProblemArt, RipeInField } from './art';
+import { Butterflies, DirtPath, Dog, Fireflies, Wildflowers } from './Scenery';
 import { BackImprovements, FrontImprovements, Greenery, House, mix } from './Homestead';
 import { Stations, type Station, type StationId } from './Stations';
 
@@ -417,6 +418,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         </pattern>
       </defs>
       <Sky hour={hour} lush={lush} />
+      <DirtPath />
       <BackImprovements has={improvements} millBusy={stations.some((x) => x.id === 'farinha' && x.busy)} compact={compact} />
       <House tier={house} night={night} />
       <Umbuzeiro />
@@ -432,6 +434,8 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         </g>
       )}
       <Greenery lush={lush} />
+      <Wildflowers />
+      <Dog x={compact ? 290 : 78} y={compact ? 528 : 338} />
       <FrontImprovements has={improvements} compact={compact} />
       {/* No computador o mandacaru fica abaixo do curral, longe da placa e da cerca. */}
       <Mandacaru x={compact ? 920 : 985} y={compact ? 470 : 578} s={1.1} />
@@ -521,6 +525,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       </g>
 
       <Lizard />
+      {night ? <Fireflies /> : <Butterflies />}
       <g pointerEvents="none">
         {effects.map((fx) => {
           const { x, y } = plotCenter(fx.plot);
