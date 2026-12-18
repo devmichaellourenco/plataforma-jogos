@@ -623,9 +623,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
           <g key={i} transform={`translate(${x} ${y})`}>
             <g data-plot={i} data-empty={plot.crop ? undefined : ''} data-problem={!ripe && plot.problems.length ? '' : undefined} className={`iso-plot ${selected === i ? 'selected' : ''} ${ripe ? 'ripe' : ''} ${shaking.has(i) ? 'shake' : ''}`} {...keys(i)}
               aria-label={!plot.crop ? `Canteiro ${i + 1}, vazio` : `${CROP[plot.crop].name}, ${ripe ? (visiting ? (pinch ? 'madura, dá para beliscar' : 'madura') : 'madura, pronta para colher') : `pronta em ${timeLeft(plot.readyAt - now)}`}${!ripe && plot.problems.length ? `, com ${plot.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}` : ''}`}>
-              <polygon points={diamond(TILE_W - 4, TILE_H - 2, 9)} fill="#5a2a12" stroke={OUT} strokeWidth="2.5" />
-              <polygon points={diamond(TILE_W - 4, TILE_H - 2, 3)} fill="#a8703c" stroke={OUT} strokeWidth="2" />
-              <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill={dry ? '#b8783f' : SOILS[plot.soil]?.color ?? SOILS[0]!.color} stroke={OUT} strokeWidth="2.5" className="soil" />
+              <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill={dry ? '#b8783f' : SOILS[plot.soil]?.color ?? SOILS[0]!.color} stroke="#7a3d1c" strokeWidth="2" className="soil" />
               <g stroke={dry ? '#8e5426' : plot.soil ? '#2e170e' : '#6a3214'} strokeWidth="2" strokeLinecap="round">
                 {[-0.5, 0, 0.5].map((k) => <path key={k} d={`M${-TILE_W / 4 + k * 30} ${-TILE_H / 4 + k * 15 + 4} l${TILE_W / 4} ${TILE_H / 4}`} transform="translate(-6 -4)" />)}
               </g>
