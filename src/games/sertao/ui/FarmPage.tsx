@@ -12,7 +12,7 @@ import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
 import { LegalLinks } from '../../../platform/ui/Legal';
-import { CROP, CROPS, EXCHANGE, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, EXCHANGE, NEIGHBOR_GIFTS, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
@@ -177,6 +177,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   const [offset, setOffset] = useState(0);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [visit, setVisit] = useState<Visit | null>(null);
+  const [giftOpen, setGiftOpen] = useState(false);
   const [neighbors, setNeighbors] = useState<Neighbor[] | null>(null);
   const [tool, setTool] = useState<Tool>('mao');
   const [seed, setSeed] = useState<CropId | null>(null);
@@ -451,6 +452,13 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
             say(`Recolheu ${got} ${(got === 1 ? PRODUCTS[action.product].name : PRODUCTS[action.product].plural).toLowerCase()}: +${xp} XP. Está no celeiro.`);
             break;
           }
+          case 'openGifts': {
+            fly(from, barnRef.current, before.inbox.reduce((n, g) => n + g.amount, 0), before.inbox[0]?.crop);
+            sfx('harvest');
+            setTimeout(() => sfx('level'), 200);
+            say(`Abriu ${giftsText(before.inbox)}. Está no celeiro.`);
+            break;
+          }
           case 'mill':
             sfx('plant');
             say('A mandioca foi para o forno. A farinha sai na hora marcada.');
@@ -604,6 +612,24 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
     });
   }
 
+  /** Na visita a um vizinho fixo: manda um pouco da colheita do celeiro. */
+  function sendGift(crop: CropId) {
+    if (!visit) return;
+    setGiftOpen(false);
+    queue.current = queue.current.then(async () => {
+      try {
+        const r = await farmApi.sendGift(visit.accountId, crop);
+        setVisit(r);
+        show(r.me);
+        sfx('buy');
+        setTimeout(() => sfx('help'), 250);
+        say(`Mandou ${NEIGHBOR_GIFTS.amount} de ${CROP[crop].name.toLowerCase()} para ${visit.nickname}. O pacote fica esperando lá até ser aberto.`);
+      } catch (err) {
+        say((err as Error).message, true);
+      }
+    });
+  }
+
   const plotAt = (x: number, y: number): number | null => {
     const el = document.elementFromPoint(x, y)?.closest('[data-plot]');
     return el ? Number(el.getAttribute('data-plot')) : null;
@@ -692,6 +718,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   async function goVisit(n: Neighbor) {
     try {
       const v = await farmApi.visit(n.accountId);
+      setGiftOpen(false);
       setVisit(v);
       show(v.me);
       setPanel(null);
@@ -766,7 +793,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
     { id: 'producao', name: 'Produção', icon: <ProductIcon product="ovo" size={24} />, alert: madeReady },
     { id: 'metas', name: 'Metas', icon: <MedalIcon />, alert: medalReady },
     { id: 'fazenda', name: 'Fazenda', icon: <HouseIcon /> },
-    { id: 'vizinhos', name: 'Vizinhos', icon: <NeighborsIcon /> },
+    { id: 'vizinhos', name: 'Vizinhos', icon: <NeighborsIcon />, alert: view.inbox.length > 0 },
     { id: 'ajuda', name: 'Ajuda', icon: <HelpIcon /> },
   ].filter((r) => !narrow || r.id !== 'ajuda') as typeof rail;
   const zoomBy = (k: number) => {
@@ -805,6 +832,13 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           onActivate={(i) => (visit ? visitPlot(i) : touchPlot(i))}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={endPointer} onPointerCancel={endPointer} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
         />
+        {!visit && view.inbox.length > 0 && (
+          <button type="button" className="gift-parcel" onClick={(e) => run({ type: 'openGifts' }, null, e.currentTarget.getBoundingClientRect())}
+            title={giftsText(view.inbox)}>
+            <ParcelIcon />
+            <span><b>{view.inbox.length === 1 ? `Presente de ${view.inbox[0]!.fromName}` : `${view.inbox.length} presentes de vizinhos`}</b><small>Toque para abrir</small></span>
+          </button>
+        )}
         <div className="zoom-ctl" role="group" aria-label="Aproximar a roça">
           <button type="button" aria-label="Aproximar" disabled={cam.zoom >= MAX_ZOOM} onClick={() => zoomBy(1.35)}>+</button>
           <button type="button" aria-label="Afastar" disabled={cam.zoom <= 1} onClick={() => zoomBy(1 / 1.35)}>−</button>
@@ -863,9 +897,12 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
 
       <div className="farm-dock">
         {visit ? (
-          <p className="visit-note">
-            Toque nos canteiros com <b>Ajudar</b> para cuidar (a ajuda ainda rende {view.helpsLeft} vezes hoje) e nos com <b>Beliscar</b> para levar 1 (restam {view.pinchesLeft} hoje).
-          </p>
+          <>
+            <p className="visit-note">
+              Toque nos canteiros com <b>Ajudar</b> para cuidar (a ajuda ainda rende {view.helpsLeft} vezes hoje) e nos com <b>Beliscar</b> para levar 1 (restam {view.pinchesLeft} hoje).
+            </p>
+            {visit.friend && <GiftPicker visit={visit} view={view} open={giftOpen} onOpen={setGiftOpen} onSend={sendGift} />}
+          </>
         ) : (
           <>
             {sel?.crop && (
@@ -1020,6 +1057,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                   <li><b>Todo dia:</b> presente do dia, pedidos do atravessador (pagam mais que o celeiro) e os bichos da Produção.</li>
                   <li><b>Metas:</b> cada meta dá medalhas de bronze, prata e ouro, com tostões e adubo.</li>
                   <li><b>Vizinhos:</b> visite roças para ajudar (rende experiência e tostões) e beliscar um pouquinho do que está maduro. Em Vizinhos, "Mandar convite" faz de um amigo seu vizinho fixo.</li>
+                  <li><b>Presentes:</b> na roça de um vizinho fixo, "Mandar presente" leva {NEIGHBOR_GIFTS.amount} de uma colheita do seu celeiro, um por vizinho a cada dia. O que você ganha aparece como um pacote na sua roça: toque para abrir.</li>
                   <li><b>Joias:</b> só adiantam o caminho. Tudo também se consegue com tostões e tempo.</li>
                 </ul>
                 <button type="button" onClick={() => { setPanel(null); setTour(true); }}>Rever a visita guiada</button>
@@ -1241,3 +1279,56 @@ function housePerk(tier: number): string {
   const h = HOUSES[tier]!;
   return h.xpBonus ? `+${Math.round(h.xpBonus * 100)}% de XP na colheita e +${h.extraHelps} ajudas por dia que rendem.` : 'Sem ajuda ainda: troque por uma casa melhor.';
 }
+
+/** "3 de milho de Zé e 3 de feijão de Ana" */
+function giftsText(gifts: FarmView['inbox']): string {
+  const parts = gifts.map((g) => `${g.amount} de ${CROP[g.crop].name.toLowerCase()} de ${g.fromName}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}` : parts[0] ?? '';
+}
+
+/** Na roça de um vizinho fixo: escolher o que mandar de presente (do seu celeiro). */
+function GiftPicker({ visit, view, open, onOpen, onSend }: { visit: Visit; view: FarmView; open: boolean; onOpen: (open: boolean) => void; onSend: (crop: CropId) => void }) {
+  const { amount } = NEIGHBOR_GIFTS;
+  if (visit.giftSent) return <p className="gift-row done"><ParcelIcon /> Você já mandou presente para {visit.nickname} hoje. Amanhã dá de novo.</p>;
+  if (view.giftsLeft === 0) return <p className="gift-row done"><ParcelIcon /> Seus presentes de hoje acabaram. Amanhã dá de novo.</p>;
+  const crops = CROPS.filter((c) => (view.barn[c.id] ?? 0) >= amount);
+  if (!open) {
+    return (
+      <div className="gift-row">
+        <button type="button" className="primary gift-open" onClick={() => { play('tap'); onOpen(true); }}><ParcelIcon /> Mandar presente</button>
+        <small>{amount} de uma colheita do seu celeiro, uma vez por dia. Ainda dá para mandar {view.giftsLeft} hoje.</small>
+      </div>
+    );
+  }
+  return (
+    <section className="gift-pick" aria-label={`Presente para ${visit.nickname}`}>
+      <header>
+        <b>O que mandar para {visit.nickname}?</b>
+        <button type="button" className="close-x" aria-label="Fechar" onClick={() => onOpen(false)}>×</button>
+      </header>
+      {crops.length === 0 ? (
+        <p>Precisa de pelo menos {amount} de uma colheita no celeiro. Colha e volte aqui.</p>
+      ) : (
+        <Slider className="gift-list" aria-label="Colheitas para mandar">
+          {crops.map((c) => (
+            <button key={c.id} type="button" onClick={() => onSend(c.id)} title={`Mandar ${amount} de ${c.name.toLowerCase()}`}>
+              <CropIcon crop={c.id} size={34} />
+              <b>{amount} {c.name.toLowerCase()}</b>
+              <small>tem {view.barn[c.id]}</small>
+            </button>
+          ))}
+        </Slider>
+      )}
+    </section>
+  );
+}
+
+const ParcelIcon = () => (
+  <svg className="parcel-icon" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+    <path d="M4 12 L16 7 L28 12 L16 17 Z" fill="#f2c46b" stroke="#3a120d" strokeWidth="1.6" strokeLinejoin="round" />
+    <path d="M4 12 V24 L16 29 V17 Z" fill="#c98a3c" stroke="#3a120d" strokeWidth="1.6" strokeLinejoin="round" />
+    <path d="M28 12 V24 L16 29 V17 Z" fill="#a86a2a" stroke="#3a120d" strokeWidth="1.6" strokeLinejoin="round" />
+    <path d="M10 9.5 L22 14.5 V20 M22 14.5" fill="none" stroke="#d6402f" strokeWidth="2.4" />
+    <path d="M16 7 C13 2 9 4 12 7.5 M16 7 C19 2 23 4 20 7.5" fill="#d6402f" stroke="#3a120d" strokeWidth="1.2" />
+  </svg>
+);

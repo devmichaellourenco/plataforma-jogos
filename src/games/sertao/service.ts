@@ -5,7 +5,7 @@
  */
 import {
   FARM_NOTICE, FarmError, GEMS, addGems, applyFarm, creditGemPack, gemBuysLeft, gemPack, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isGoal, isProduct, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm, readyNotice,
-  pinchNeighbor, pinchRefusal, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
+  giftSentTo, pinchNeighbor, pinchRefusal, sendNeighborGift, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
 } from './engine';
 
 export interface FarmRow {
@@ -94,6 +94,9 @@ export interface Visit {
   avatar: string;
   farm: NeighborFarmView;
   me: FarmView;
+  /** Vizinho fixo (dá para mandar presente) e se já mandou hoje. */
+  friend: boolean;
+  giftSent: boolean;
 }
 
 /** Quantos estranhos (quem mexeu por último) aparecem além da vizinhança fixa. */
@@ -116,6 +119,8 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
     case 'tend':
       if (!isProblem(body.problem)) break;
       return { type: 'tend', plot, problem: body.problem };
+    case 'openGifts':
+      return { type: 'openGifts' };
     case 'harvest':
     case 'uproot':
       return { type: body.type, plot };
@@ -326,7 +331,11 @@ export class FarmService {
 
   private visitResult(accountId: string, neighborId: string, owner: FarmState, me: FarmState, now: number): Visit {
     const profile = this.deps.profile(neighborId);
-    return { accountId: neighborId, nickname: profile?.nickname ?? 'Vizinho', avatar: profile?.avatar ?? '', farm: neighborView(owner, accountId, me, now), me: farmView(me, now) };
+    return {
+      accountId: neighborId, nickname: profile?.nickname ?? 'Vizinho', avatar: profile?.avatar ?? '',
+      farm: neighborView(owner, accountId, me, now), me: farmView(me, now),
+      friend: this.deps.store.areFriends(accountId, neighborId), giftSent: giftSentTo(me, neighborId, now),
+    };
   }
 
   visit(accountId: string, neighborId: string): Visit {
@@ -352,6 +361,20 @@ export class FarmService {
       this.save(neighborId, r.owner, now);
       this.save(accountId, r.visitor, now);
       return this.visitResult(accountId, neighborId, r.owner, r.visitor, now);
+    });
+  }
+
+  /** Manda um presente (um pouco da colheita do celeiro) para um vizinho fixo. */
+  sendGift(accountId: string, neighborId: string, crop: unknown): Visit {
+    if (!isCrop(crop)) throw new FarmError('Colheita desconhecida.');
+    return this.deps.store.transaction(() => {
+      if (!this.deps.store.areFriends(accountId, neighborId)) throw new FarmError('Presente só para vizinho fixo. Chame pelo convite.');
+      const now = this.deps.now();
+      const name = this.deps.profile(accountId)?.nickname ?? 'Vizinho';
+      const r = sendNeighborGift(this.load(accountId), this.neighbor(accountId, neighborId), { id: accountId, name }, neighborId, crop, now);
+      this.save(neighborId, r.receiver, now);
+      this.save(accountId, r.sender, now);
+      return this.visitResult(accountId, neighborId, r.receiver, r.sender, now);
     });
   }
 }

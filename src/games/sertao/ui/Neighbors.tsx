@@ -60,7 +60,7 @@ export function Neighbors({ accountId, neighbors, onVisit, onChange, onError }: 
   return (
     <section className="neighbors">
       <div className="invite">
-        <p><b>Chame um amigo.</b> Quem entrar pelo seu link vira seu vizinho fixo: um aparece sempre na lista do outro, para ajudar e beliscar.</p>
+        <p><b>Chame um amigo.</b> Quem entrar pelo seu link vira seu vizinho fixo: um aparece sempre na lista do outro, para ajudar, beliscar e mandar presente.</p>
         <button type="button" className="primary" onClick={() => void invite()}>{copied ? 'Convite copiado' : 'Mandar convite'}</button>
       </div>
       {neighbors === null ? <p>Chamando a vizinhança...</p> : (

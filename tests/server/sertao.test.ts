@@ -379,3 +379,43 @@ describe('aviso de roça pronta', () => {
     expect(due()).toEqual([]);
   });
 });
+
+describe('presentes entre vizinhos no servidor', () => {
+  const giveBarn = (id: string, barn: FarmState['barn']) => store.putFarm(id, JSON.stringify({ ...farmOf(id), barn }), 1, now);
+
+  it('só para vizinho fixo; a visita mostra se já mandou', () => {
+    farms.mine('ana');
+    farms.mine('bia');
+    giveBarn('ana', { milho: 10 });
+    expect(() => farms.sendGift('ana', 'bia', 'milho')).toThrow('vizinho fixo');
+    farms.acceptInvite('bia', 'ana');
+    expect(farms.visit('ana', 'bia')).toMatchObject({ friend: true, giftSent: false });
+    const v = farms.sendGift('ana', 'bia', 'milho');
+    expect(v).toMatchObject({ friend: true, giftSent: true });
+    expect(v.me.barn.milho).toBe(7);
+    expect(() => farms.sendGift('ana', 'bia', 'milho')).toThrow('já mandou');
+    expect(() => farms.sendGift('ana', 'bia', 'ouro')).toThrow('desconhecida');
+    expect(farms.mine('bia').inbox).toEqual([{ fromName: 'Ana', crop: 'milho', amount: 3 }]);
+    const opened = farms.act('bia', { type: 'openGifts' });
+    expect(opened.barn.milho).toBe(3);
+    expect(opened.inbox).toEqual([]);
+  });
+
+  it('recusa sem colheita no celeiro e não grava nada', () => {
+    farms.mine('ana');
+    farms.acceptInvite('bia', 'ana');
+    const before = [store.getFarm('ana'), store.getFarm('bia')];
+    expect(() => farms.sendGift('ana', 'bia', 'milho')).toThrow('Precisa de 3');
+    expect([store.getFarm('ana'), store.getFarm('bia')]).toEqual(before);
+  });
+
+  it('passa pela rota', async () => {
+    farms.mine('ana');
+    farms.acceptInvite('bia', 'ana');
+    giveBarn('ana', { feijao: 4 });
+    const req = (method: string, path: string, body: Record<string, unknown> = {}): RouteRequest => ({ method, path, body: async () => body, accountId: () => 'ana' });
+    expect(await sertaoRoutes(farms)(req('POST', '/api/sertao/vizinhos/bia/presente', { crop: 'feijao' }))).toMatchObject({ giftSent: true });
+    await expect(sertaoRoutes(farms)(req('POST', '/api/sertao/vizinhos/bia/presente', { crop: 'feijao' }))).rejects.toMatchObject({ status: 400 });
+    expect(parseAction({ type: 'openGifts' })).toEqual({ type: 'openGifts' });
+  });
+});

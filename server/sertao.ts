@@ -8,6 +8,7 @@
  * - POST /api/sertao/vizinhos/:id/ajudar     cuidar de um problema na roça dele
  * - POST /api/sertao/vizinhos/:id/beliscar   levar uma unidade de um canteiro maduro
  * - POST /api/sertao/vizinhos/:id/desfazer   tirar da vizinhança fixa
+ * - POST /api/sertao/vizinhos/:id/presente   mandar presente a um vizinho fixo ({ crop })
  * - POST /api/sertao/convite                 aceitar o convite de um amigo ({ de: conta de quem convidou })
  * - POST /api/sertao/cambio                  câmbio do armazém entre tostões e fichas (fechado por enquanto)
  * - GET  /api/sertao/joias                   a loja de joias (modo, pacotes, compras que restam hoje)
@@ -47,7 +48,7 @@ export function sertaoRoutes(farms: FarmService): ApiRoutes {
         return farms.acceptInvite(me, (await body()).de);
       }
       if (method === 'GET' && path === '/api/sertao/vizinhos') return { neighbors: farms.neighbors(accountId()) };
-      const visit = /^\/api\/sertao\/vizinhos\/([\w-]{1,64})(?:\/(ajudar|beliscar|desfazer))?$/.exec(path);
+      const visit = /^\/api\/sertao\/vizinhos\/([\w-]{1,64})(?:\/(ajudar|beliscar|desfazer|presente))?$/.exec(path);
       if (visit) {
         const [, neighborId, verb] = visit as unknown as [string, string, string | undefined];
         if (method === 'GET' && !verb) return farms.visit(accountId(), neighborId);
@@ -55,6 +56,7 @@ export function sertaoRoutes(farms: FarmService): ApiRoutes {
           const me = accountId();
           const req = await body();
           if (verb === 'desfazer') return { neighbors: farms.unfriend(me, neighborId) };
+          if (verb === 'presente') return farms.sendGift(me, neighborId, req.crop);
           return verb === 'ajudar' ? farms.help(me, neighborId, int(req.plot), req.problem) : farms.pinch(me, neighborId, int(req.plot));
         }
       }
