@@ -531,7 +531,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   }
 
   /** Pomar: os cajus do dia voam do botão para o celeiro. */
-  function orchard(button: HTMLElement) {
+  function orchard(button: Element) {
     const from = button.getBoundingClientRect();
     queue.current = queue.current.then(async () => {
       try {
@@ -860,7 +860,8 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           plots={visit ? visit.farm.plots : view.plots} now={now} visiting={!!visit} compact={narrow}
           house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
           lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
-          stations={stations} onStation={visit ? undefined : onStation} viewBox={viewBoxOf(clampCamera(cam, camBox), camBox)}
+          stations={stations} onStation={visit ? undefined : onStation}
+          orchardReady={!visit && view.orchardReady} onOrchard={visit ? undefined : (el) => { if (view.orchardReady) orchard(el); else { play('tap'); say('O pomar dá cajus de novo amanhã.'); } }} viewBox={viewBoxOf(clampCamera(cam, camBox), camBox)}
           forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
           selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
           cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction="none"

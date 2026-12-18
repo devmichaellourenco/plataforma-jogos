@@ -98,6 +98,9 @@ export interface SceneProps {
   /** Lugares da produção (galinheiro, curral, casa de farinha) e o toque neles (sem toque na visita). */
   stations?: readonly Station[];
   onStation?: (id: StationId, el: Element) => void;
+  /** Pomar com caju para colher hoje, e o toque nele (sem isto, visita: só desenho). */
+  orchardReady?: boolean;
+  onOrchard?: (el: Element) => void;
   /** Teclado: Enter ou espaço num canteiro. */
   onActivate?: (plot: number) => void;
   svgRef?: Ref<SVGSVGElement>;
@@ -434,7 +437,7 @@ function NightLight() {
 }
 
 /** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
-export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
+export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, orchardReady = false, onOrchard, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
   const hour = hourOf(now);
   const night = phaseOf(hour) === 'noite';
   const k = compact ? 1.5 : 1;
@@ -458,7 +461,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       <Sky hour={hour} lush={lush} />
       <Yard />
       <DirtPath />
-      <BackImprovements has={improvements} millBusy={stations.some((x) => x.id === 'farinha' && x.busy)} compact={compact} />
+      <BackImprovements has={improvements} millBusy={stations.some((x) => x.id === 'farinha' && x.busy)} compact={compact} orchardReady={orchardReady} onOrchard={onOrchard} />
       <House tier={house} night={night} />
       <Umbuzeiro />
       <Chicken />
