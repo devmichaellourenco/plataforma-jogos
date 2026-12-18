@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  ANIMALS, GOALS, MEDALS, MILL, PRODUCTS, CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
+  ANIMALS, GOALS, MEDALS, MILL, PRODUCTS, CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, readyNotice, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
 } from '../../../src/games/sertao/engine';
 
@@ -557,5 +557,37 @@ describe('Sertão Fértil: metas e medalhas', () => {
     // Medalhas aparecem para quem visita; as joias não compram medalha.
     expect(neighborView(farm, 'v', createFarm('v'), T0).medals).toEqual({ colheita: 3 });
     expect(farm.gemsLog ?? []).toHaveLength(0);
+  });
+});
+
+describe('Sertão Fértil: lucro das sementes', () => {
+  it('lucro por hora vem das tabelas e a melhor semente depende do nível e das melhorias', async () => {
+    const { profitPerHour, bestSeed } = await import('../../../src/games/sertao/engine');
+    expect(profitPerHour([], 'coentro')).toBe(Math.round(((4 * 2 - 6) / CROP.coentro.growMs) * 3_600_000));
+    expect(bestSeed([], 1)).toBe('feijao');
+    expect(CROPS.filter((c) => c.level <= 3).every((c) => profitPerHour([], c.id) <= profitPerHour([], bestSeed([], 3)))).toBe(true);
+    // A casa de farinha deixa a mandioca mais cara: ela sobe no ranking.
+    expect(profitPerHour(['farinha'], 'mandioca')).toBeGreaterThan(profitPerHour([], 'mandioca'));
+  });
+});
+
+describe('Sertão Fértil: aviso de roça pronta', () => {
+  const planting = (readyAt: number): Planting => ({ crop: 'milho', plantedAt: T0 - 60 * MIN, readyAt, problems: [], pinchedBy: [], pinched: 0 });
+
+  it('conta só o que ficou pronto depois do último aviso', () => {
+    const farm: FarmState = { ...createFarm(1), plots: [planting(T0 + 5 * MIN), planting(T0 + 20 * MIN), planting(T0 - MIN), null] };
+    expect(readyNotice(farm, T0, T0 + 4 * MIN)).toBeNull();
+    expect(readyNotice(farm, T0, T0 + 6 * MIN)).toBe('Sua roça espera: 1 canteiro para colher.');
+    expect(readyNotice(farm, T0, T0 + 30 * MIN)).toBe('Sua roça espera: 2 canteiros para colher.');
+    // O que já estava pronto antes não avisa de novo.
+    expect(readyNotice(farm, T0 + 30 * MIN, T0 + 90 * MIN)).toBeNull();
+  });
+
+  it('avisa galinheiro cheio, curral cheio (se tiver curral) e farinha pronta', () => {
+    const fullEggs = T0 + ANIMALS.ovo.cap * ANIMALS.ovo.everyMs;
+    const base: FarmState = { ...createFarm(1), animalsAt: { ovo: T0, leite: T0 }, mill: [T0 + MILL.makeMs, T0 + 2 * MILL.makeMs] };
+    expect(readyNotice(base, T0, fullEggs)).toBe('Sua roça espera: o galinheiro cheio de ovos e 2 sacos de farinha.');
+    const withCurral: FarmState = { ...base, improvements: ['curral'], mill: [] };
+    expect(readyNotice(withCurral, T0, T0 + ANIMALS.leite.cap * ANIMALS.leite.everyMs)).toBe('Sua roça espera: o galinheiro cheio de ovos e o curral cheio de leite.');
   });
 });

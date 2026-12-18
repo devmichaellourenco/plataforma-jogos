@@ -72,7 +72,7 @@ describe('aviso de fila', () => {
     gone.add(target(2).endpoint);
     expect(await notifier.someoneWaiting('balcao', 2, 'ana')).toBe(0);
     expect(store.pushTargets('bia')).toEqual([]);
-    expect(store.pushAccounts()).toEqual([]);
+    expect(store.pushAccounts('fila')).toEqual([]);
   });
 
   it('só aceita endereço https dos serviços de aviso dos navegadores', () => {
@@ -100,5 +100,67 @@ describe('aviso de fila', () => {
     expect(notifier.isOn('ana', target(1).endpoint)).toBe(true);
     notifier.unsubscribe('ana', target(1).endpoint);
     expect(notifier.isOn('ana', target(1).endpoint)).toBe(false);
+  });
+});
+
+describe('tipos de aviso', () => {
+  it('fila e roça ficam separados: ligar a roça não entra na fila', async () => {
+    notifier.subscribe('bia', target(2), 'roca');
+    expect(await notifier.someoneWaiting('balcao', 2, 'ana')).toBe(0);
+    expect(notifier.isOn('bia', target(2).endpoint, 'roca')).toBe(true);
+    expect(notifier.isOn('bia', target(2).endpoint)).toBe(false);
+    notifier.subscribe('bia', target(2));
+    expect(await notifier.someoneWaiting('balcao', 2, 'ana')).toBe(1);
+    // Desligar a fila mantém a roça; o aparelho só sai da lista sem nenhum tipo.
+    expect(notifier.unsubscribe('bia', target(2).endpoint)).toBe(1);
+    expect(notifier.isOn('bia', target(2).endpoint, 'roca')).toBe(true);
+    expect(notifier.unsubscribe('bia', target(2).endpoint, 'roca')).toBe(0);
+    expect(store.pushTargets('bia')).toEqual([]);
+  });
+
+  it('aviso de um tipo para uma conta, no máximo um por intervalo e com intervalo próprio', async () => {
+    notifier.subscribe('bia', target(2), 'roca');
+    notifier.subscribe('bia', target(3));
+    const msg = { title: 'Sertão Fértil', body: 'Sua roça espera: 1 canteiro para colher.', url: '/?jogo=sertao' };
+    expect(await notifier.notify('bia', 'roca', msg, 60_000)).toBe(true);
+    expect(sent).toEqual([{ endpoint: target(2).endpoint, message: { ...msg, tag: 'roca' } }]);
+    now += 59_000;
+    expect(await notifier.notify('bia', 'roca', msg, 60_000)).toBe(false);
+    // O intervalo da roça não gasta o da fila.
+    expect(await notifier.someoneWaiting('balcao', 2, 'ana')).toBe(1);
+    now += 1000;
+    expect(await notifier.notify('bia', 'roca', msg, 60_000)).toBe(true);
+  });
+
+  it('tipo de aviso estranho é recusado', () => {
+    expect(() => notifier.subscribe('ana', target(1), 'Roça!')).toThrow(NotifyError);
+  });
+
+  it('banco antigo: as inscrições que já existem continuam sendo da fila', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { DatabaseSync } = await import('node:sqlite');
+    const dir = mkdtempSync(join(tmpdir(), 'pedemesa-'));
+    try {
+      const file = join(dir, 'antigo.db');
+      const old = new DatabaseSync(file);
+      old.exec(`CREATE TABLE accounts (id TEXT PRIMARY KEY, email TEXT, nickname TEXT, created_at TEXT);
+        INSERT INTO accounts (id, email, nickname, created_at) VALUES ('ana', 'ana@x.com', 'ana', '');
+        CREATE TABLE push_targets (endpoint TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts (id), p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL);
+        INSERT INTO push_targets VALUES ('${target(1).endpoint}', 'ana', '${target(1).p256dh}', '${target(1).auth}', 1);`);
+      old.close();
+      const migrated = new SqliteStore(file);
+      expect(migrated.pushAccounts('fila')).toEqual(['ana']);
+      expect(migrated.pushAccounts('roca')).toEqual([]);
+      expect(migrated.pushTarget(target(1).endpoint)).toEqual({ accountId: 'ana', topics: ['fila'] });
+      migrated.close();
+      // Abrir de novo não muda nada.
+      const again = new SqliteStore(file);
+      expect(again.pushTargets('ana', 'fila')).toHaveLength(1);
+      again.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

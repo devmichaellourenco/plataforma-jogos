@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CROP, EXCHANGE, START_COINS, type FarmState } from '../../src/games/sertao/engine';
+import { CROP, EXCHANGE, FARM_NOTICE, START_COINS, type FarmState } from '../../src/games/sertao/engine';
 import { Ledger } from '../../src/platform/ledger/ledger';
 import { STARTER_BALANCE } from '../../src/platform/wallet';
 import { FarmService, mockPayments, parseAction } from '../../src/games/sertao/service';
@@ -273,5 +273,41 @@ describe('Sertão Fértil no servidor', () => {
     expect(parseAction({ type: 'buyPlot', pay: 'gems' })).toEqual({ type: 'buyPlot', pay: 'gems' });
     expect(parseAction({ type: 'buyHouse', pay: 'fichas' })).toEqual({ type: 'buyHouse' });
     expect(parseAction({ type: 'ripen', plot: 2 })).toEqual({ type: 'ripen', plot: 2 });
+  });
+});
+
+describe('aviso de roça pronta', () => {
+  const MIN = 60_000;
+  it('avisa quem saiu da roça e tem colheita madura, sem repetir', () => {
+    farms.act('ana', { type: 'plant', plot: 0, crop: 'coentro' });
+    const ready = farmOf('ana').plots[0]!.readyAt;
+    const last = new Map<string, number>();
+    const due = () => farms.dueNotices(['ana', 'bia'], (id) => last.get(id) ?? null);
+    // Ainda crescendo: nada.
+    now = ready - MIN;
+    expect(due()).toEqual([]);
+    // Madura, mas a pessoa mexeu na roça agora há pouco: espera ela sair.
+    now = ready + MIN;
+    farms.mine('ana');
+    store.putFarm('ana', store.getFarm('ana')!, 1, ready + MIN);
+    expect(due()).toEqual([]);
+    // Fora da roça há mais de 10 minutos, mas mexeu depois de amadurecer: já viu, não avisa.
+    now = ready + MIN + FARM_NOTICE.awayMs;
+    expect(due()).toEqual([]);
+  });
+
+  it('avisa uma vez o que amadureceu depois que a pessoa saiu, sem repetir depois do intervalo', () => {
+    farms.act('ana', { type: 'plant', plot: 0, crop: 'coentro' });
+    farms.act('ana', { type: 'plant', plot: 1, crop: 'feijao' });
+    const last = new Map<string, number>();
+    const due = () => farms.dueNotices(['ana'], (id) => last.get(id) ?? null);
+    now = T0 + FARM_NOTICE.awayMs + MIN;
+    expect(due()).toEqual([{ accountId: 'ana', body: 'Sua roça espera: 2 canteiros para colher.' }]);
+    last.set('ana', now);
+    // Dentro do intervalo, nada; depois dele, também nada, porque nada novo amadureceu.
+    now += MIN;
+    expect(due()).toEqual([]);
+    now = last.get('ana')! + FARM_NOTICE.gapMs;
+    expect(due()).toEqual([]);
   });
 });

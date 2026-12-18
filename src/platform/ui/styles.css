@@ -113,3 +113,7 @@ footer { background: var(--dark); color: var(--cream); padding: 26px max(20px, c
   .app.page-full .bar button.quiet { padding-inline: 6px; }
   .app.page-full .bar button.icon { width: 38px; }
 }
+.bar-menu { position: relative; display: inline-flex; }
+.bar-menu-list { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; display: grid; gap: 6px; min-width: 200px; padding: 8px; background: var(--card); color: var(--ink); border: 3px solid var(--line); border-radius: 16px; box-shadow: 0 5px 0 var(--line); }
+.bar-menu-list > button { justify-content: flex-start; min-height: 44px; }
+.bar-menu-install { display: flex; align-items: center; gap: 8px; font-weight: 800; } .bar-menu-install:not(:has(button)) { display: none; }

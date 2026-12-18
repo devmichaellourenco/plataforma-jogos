@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { startFriendlyMatch, type Match } from '../match/match';
 import type { OnlineClient } from '../online/client';
 import { notifyHidden } from '../pwa/push';
@@ -106,6 +106,8 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
   // A página própria de um jogo (ex.: a roça) está na tela, sem nada por cima dela.
   const pageShown = !inGame && !online && !privacyOpen && !(adminOpen && me) ? page : undefined;
   const muted = useMuted();
+  // Página cheia em tela estreita: som e instalar vão para um menu, e o topo fica só com saldos e conta.
+  const compactBar = useMedia('(max-width: 480px)') && !!pageShown?.fullscreen;
 
   // A mesa de fichas formou enquanto a pessoa olhava outra aba: chama de volta.
   useEffect(() => {
@@ -174,11 +176,13 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
               ) : me === null && (
                 <button type="button" className="quiet" data-testid="login" onClick={() => { play('tap'); setLogin(''); }}><UserIcon /> Entrar</button>
               )}
-              <InstallButton />
+              {!compactBar && <InstallButton />}
             </>}
-            <button type="button" className="quiet icon" aria-pressed={muted} aria-label={muted ? 'Ligar som' : 'Desligar som'} onClick={() => setMuted(!muted)}>
-              <SoundIcon muted={muted} />
-            </button>
+            {compactBar ? <BarMenu muted={muted} /> : (
+              <button type="button" className="quiet icon" aria-pressed={muted} aria-label={muted ? 'Ligar som' : 'Desligar som'} onClick={() => setMuted(!muted)}>
+                <SoundIcon muted={muted} />
+              </button>
+            )}
           </div>
           {!inGame && !pageShown?.fullscreen && <div className="awning" aria-hidden="true" />}
         </header>
@@ -216,5 +220,42 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
         {walletOpen && wallet && <WalletPanel onClose={() => setWalletOpen(false)} />}
       </div>
     </AvatarProvider>
+  );
+}
+
+function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      const mq = matchMedia(query);
+      mq.addEventListener('change', fn);
+      return () => mq.removeEventListener('change', fn);
+    },
+    () => matchMedia(query).matches,
+  );
+}
+
+/** Menu "mais" do topo em tela estreita: som e instalar. */
+function BarMenu({ muted }: { muted: boolean }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (!(e.target as Element).closest?.('.bar-menu')) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <span className="bar-menu">
+      <button type="button" className="quiet icon" aria-expanded={open} aria-label="Mais opções" onClick={() => { play('tap'); setOpen(!open); }}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="5" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="12" cy="19" r="2.2" /></g></svg>
+      </button>
+      {open && (
+        <span className="bar-menu-list" role="group" aria-label="Mais opções">
+          <button type="button" aria-pressed={muted} onClick={() => setMuted(!muted)}><SoundIcon muted={muted} /> {muted ? 'Ligar o som' : 'Desligar o som'}</button>
+          <span className="bar-menu-install"><InstallButton /> <small>Instalar o jogo</small></span>
+        </span>
+      )}
+    </span>
   );
 }

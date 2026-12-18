@@ -11,7 +11,7 @@ import { PlayerAvatar } from '../../../platform/ui/Avatar';
 import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
-import { CROP, CROPS, EXCHANGE, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { CROP, CROPS, EXCHANGE, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
@@ -21,7 +21,10 @@ import { Production, ProductIcon } from './Production';
 import { GemIcon, GemShop } from './Gems';
 import { Exchange } from './Exchange';
 import { Tour, tourSeen } from './Tour';
+import { FarmNotice } from './Notice';
 import { House, lushOf } from './Homestead';
+import { Slider } from './Slider';
+import { clampCamera, COMPACT_BOX, COMPACT_CONTENT, fitBox, homeCamera, MAX_ZOOM, unitsPerPixel, viewBoxOf, WIDE_BOX, zoomAt, type Box, type Camera } from './camera';
 import { Scene, type Effect, type EffectKind } from './Scene';
 import type { Station, StationId } from './Stations';
 import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
@@ -151,6 +154,9 @@ function Intro({ onLogin }: { onLogin: () => void }) {
 
 type Toast = { text: string; bad?: boolean; id: number };
 type Flyer = { id: number; x: number; y: number; dx: number; dy: number; crop?: CropId; delay: number };
+/** Um "+N" que sobe do contador de tostões ou do celeiro quando algo chega lá. */
+type Pop = { id: number; x: number; y: number; text: string };
+const stock = (v: FarmView) => Object.values(v.barn).reduce((a, n) => a + (n ?? 0), 0) + Object.values(v.products).reduce((a, n) => a + (n ?? 0), 0);
 
 let ids = 0;
 const nextId = () => ++ids;
@@ -169,12 +175,20 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const [seed, setSeed] = useState<CropId | null>(null);
   /** Canteiro vazio tocado com a mão: a semente escolhida vai para ele. */
   const [seedFor, setSeedFor] = useState<number | null>(null);
+  // A dica da ferramenta aparece ao trocar de ferramenta e some sozinha depois de alguns segundos.
+  const [hintGone, setHintGone] = useState<Tool | null>('mao'); // ao abrir, sem dica: a visita guiada já explica a Mão
+  const hintOn = hintGone !== tool;
+  useEffect(() => {
+    const t = setTimeout(() => setHintGone(tool), 4500);
+    return () => clearTimeout(t);
+  }, [tool]);
   const [selected, setSelected] = useState<number | null>(null);
   const [uproot, setUproot] = useState(false);
   const [buying, setBuying] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [effects, setEffects] = useState<Effect[]>([]);
   const [flyers, setFlyers] = useState<Flyer[]>([]);
+  const [pops, setPops] = useState<Pop[]>([]);
   const [levelUp, setLevelUp] = useState<number | null>(null);
   const [tour, setTour] = useState(() => !tourSeen());
   const [gemShop, setGemShop] = useState(false);
@@ -189,6 +203,43 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const svgRef = useRef<SVGSVGElement>(null);
   const coinsRef = useRef<HTMLButtonElement>(null);
   const [fullscreen, toggleFullscreen] = useFullscreen();
+  const [cam, setCam] = useState<Camera>(() => homeCamera(matchMedia(NARROW).matches ? COMPACT_BOX : WIDE_BOX));
+  // Celular: a base da câmera segue o formato da cena, para a roça ocupar a faixa entre os botões
+  // de painel e a barra de ferramentas (com folga para Colher e Cuidar).
+  const [fit, setFit] = useState<Box | null>(null);
+  const hasView = view !== null;
+  const camBoxRef = useRef<Box>(WIDE_BOX);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const measure = () => {
+      if (!matchMedia(NARROW).matches) return;
+      const r = svg.getBoundingClientRect();
+      const rail = document.querySelector('.farm-rail')?.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      const top = Math.max(0, (rail ? rail.bottom - r.top : 0) + 6);
+      const next = fitBox(COMPACT_CONTENT, r.width, r.height, top, 62);
+      setFit((old) => (old && old.every((v, i) => Math.abs(v - next[i]!) < 0.5) ? old : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(svg);
+    return () => ro.disconnect();
+  }, [narrow, hasView]);
+  // Computador: Ctrl + roda do mouse aproxima no ponto do mouse (sem Ctrl, a roda não mexe na cena).
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const box = camBoxRef.current;
+      const rect = svg.getBoundingClientRect();
+      setCam((c) => zoomAt(clampCamera(c, box), box, rect, e.clientX, e.clientY, c.zoom * Math.exp(-e.deltaY / 300)));
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  });
   const barnRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<Set<number> | null>(null);
   const now = useClock(offset);
@@ -218,11 +269,37 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     return () => setMusic(false);
   }, [music, muted]);
 
+  /** Mostra "+N" saindo de um botão, depois que as moedas ou a colheita chegam voando até ele. */
+  // Ganhos seguidos (Colher tudo) somam num "+N" só.
+  const popSum = useRef(new Map<HTMLElement, { sum: number; timer: ReturnType<typeof setTimeout> }>());
+  const pop = useCallback((el: HTMLElement | null, n: number) => {
+    if (!el) return;
+    const pending = popSum.current.get(el);
+    if (pending) clearTimeout(pending.timer);
+    const sum = (pending?.sum ?? 0) + n;
+    const timer = setTimeout(() => {
+      popSum.current.delete(el);
+      const r = el.getBoundingClientRect();
+      if (r.width === 0) return;
+      const item = { id: nextId(), x: r.left + r.width / 2, y: r.top + r.height, text: `+${sum.toLocaleString('pt-BR')}` };
+      setPops((list) => [...list, item]);
+      setTimeout(() => setPops((list) => list.filter((x) => x !== item)), 1400);
+    }, reducedMotion() ? 200 : 650);
+    popSum.current.set(el, { sum, timer });
+  }, []);
+
   const show = useCallback((v: FarmView) => {
     setOffset(v.now - Date.now());
+    const old = viewRef.current;
+    if (old) {
+      const coins = v.coins - old.coins;
+      if (coins > 0) pop(coinsRef.current, coins);
+      const got = stock(v) - stock(old);
+      if (got > 0) pop(barnRef.current, got);
+    }
     viewRef.current = v;
     setView(v);
-  }, []);
+  }, [pop]);
   const refresh = useCallback(() => farmApi.mine().then(show, (err: Error) => say(err.message, true)), [say, show]);
 
   useEffect(() => {
@@ -513,9 +590,32 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     return el ? Number(el.getAttribute('data-plot')) : null;
   };
 
+  // Câmera: dois dedos aproximam; um dedo (ou o mouse) fora dos canteiros arrasta a cena quando ela está de perto.
+  const camBox: Box = narrow ? (fit ?? COMPACT_BOX) : WIDE_BOX;
+  useEffect(() => { camBoxRef.current = camBox; });
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ kind: 'pan'; x: number; y: number; cam: Camera } | { kind: 'pinch'; dist: number; cam: Camera } | null>(null);
+  const svgRect = () => svgRef.current?.getBoundingClientRect() ?? null;
+  const pinchDist = () => { const [a, b] = [...pointers.current.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+  const pinchMid = () => { const [a, b] = [...pointers.current.values()]; return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null; };
+
   function onDown(e: ReactPointerEvent<SVGSVGElement>) {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // Segundo dedo: vira zoom e cancela o arrasto de ferramenta.
+      endDrag();
+      gesture.current = { kind: 'pinch', dist: pinchDist(), cam };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
     const i = plotAt(e.clientX, e.clientY);
-    if (i === null) return;
+    if (i === null) {
+      if (cam.zoom > 1 && e.button === 0) {
+        gesture.current = { kind: 'pan', x: e.clientX, y: e.clientY, cam };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
     setHover(null);
     if (visit) { visitPlot(i); return; }
     touchPlot(i);
@@ -528,6 +628,19 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   }
 
   function onMove(e: ReactPointerEvent<SVGSVGElement>) {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    const rect = svgRect();
+    if (g && rect) {
+      if (g.kind === 'pinch' && pointers.current.size >= 2) {
+        const mid = pinchMid()!;
+        setCam(zoomAt(g.cam, camBox, rect, mid.x, mid.y, g.cam.zoom * (pinchDist() / Math.max(1, g.dist))));
+      } else if (g.kind === 'pan') {
+        const u = unitsPerPixel(g.cam, camBox, rect);
+        setCam(clampCamera({ ...g.cam, x: g.cam.x - (e.clientX - g.x) * u, y: g.cam.y - (e.clientY - g.y) * u }, camBox));
+      }
+      return;
+    }
     const i = plotAt(e.clientX, e.clientY);
     if (drag.current) {
       if (i !== null && !drag.current.has(i)) {
@@ -540,6 +653,12 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   }
 
   const endDrag = () => { drag.current = null; setDragging(false); };
+  const endPointer = (e: ReactPointerEvent<SVGSVGElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2 && gesture.current?.kind === 'pinch') gesture.current = null;
+    if (pointers.current.size === 0) gesture.current = null;
+    endDrag();
+  };
 
   async function openNeighbors() {
     setPanel('vizinhos');
@@ -583,7 +702,19 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
   const goods = (Object.entries(view.products) as [ProductId, number][]).filter(([, n]) => n > 0);
   const barnCount = barn.reduce((sum, [, n]) => sum + n, 0) + goods.reduce((sum, [, n]) => sum + n, 0);
   const barnValue = barn.reduce((sum, [c, n]) => sum + n * salePrice(view?.improvements, c), 0) + goods.reduce((sum, [p, n]) => sum + n * PRODUCTS[p].price, 0);
-  const anyRipe = view.plots.some((p) => ripeNow(p, now));
+  const ripeCount = view.plots.filter((p) => ripeNow(p, now)).length;
+  const anyRipe = ripeCount > 0;
+  const careCount = view.plots.filter((p) => p.crop && !ripeNow(p, now) && p.problems.length > 0).length;
+  const harvestAll = () => {
+    const v = viewRef.current;
+    if (!v) return;
+    v.plots.forEach((p, i) => { if (ripeNow(p, Date.now() + offset)) run({ type: 'harvest', plot: i }, i); });
+  };
+  const careAll = () => {
+    const v = viewRef.current;
+    if (!v) return;
+    v.plots.forEach((p, i) => { if (p.crop && !ripeNow(p, Date.now() + offset)) p.problems.forEach((problem) => run({ type: 'tend', plot: i, problem }, i)); });
+  };
   const sel = selected !== null ? view.plots[selected] : undefined;
   const hovered = hover && (visit ? visit.farm.plots : view.plots)[hover.plot];
   const showSeeds = !visit && (tool === 'semente' || seedFor !== null);
@@ -618,7 +749,11 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     { id: 'fazenda', name: 'Fazenda', icon: <HouseIcon /> },
     { id: 'vizinhos', name: 'Vizinhos', icon: <NeighborsIcon /> },
     { id: 'ajuda', name: 'Ajuda', icon: <HelpIcon /> },
-  ];
+  ].filter((r) => !narrow || r.id !== 'ajuda') as typeof rail;
+  const zoomBy = (k: number) => {
+    const rect = svgRect();
+    if (rect) setCam(zoomAt(cam, camBox, rect, rect.left + rect.width / 2, rect.top + rect.height / 2, cam.zoom * k));
+  };
   const openPanel = (id: Panel) => {
     play('tap');
     if (id === 'vizinhos') { void openNeighbors(); return; }
@@ -644,19 +779,24 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
           plots={visit ? visit.farm.plots : view.plots} now={now} visiting={!!visit} compact={narrow}
           house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
           lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
-          stations={stations} onStation={visit ? undefined : onStation}
+          stations={stations} onStation={visit ? undefined : onStation} viewBox={viewBoxOf(clampCamera(cam, camBox), camBox)}
           forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
           selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
-          cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction={visit || tool === 'mao' ? 'pan-y' : 'none'}
+          cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction="none"
           onActivate={(i) => (visit ? visitPlot(i) : touchPlot(i))}
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={endDrag} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={endPointer} onPointerCancel={endPointer} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
         />
+        <div className="zoom-ctl" role="group" aria-label="Aproximar a roça">
+          <button type="button" aria-label="Aproximar" disabled={cam.zoom >= MAX_ZOOM} onClick={() => zoomBy(1.35)}>+</button>
+          <button type="button" aria-label="Afastar" disabled={cam.zoom <= 1} onClick={() => zoomBy(1 / 1.35)}>−</button>
+          {cam.zoom > 1 && <button type="button" className="recenter" aria-label="Ver a roça inteira" title="Ver a roça inteira" onClick={() => setCam(homeCamera(camBox))}>⤢</button>}
+        </div>
       </div>
 
       <div className="farm-hud">
         {visit ? (
           <div className="hud-me">
-            <PlayerAvatar id={visit.avatar} size={42} />
+            <PlayerAvatar id={visit.avatar} size={narrow ? 30 : 42} />
             <span>
               <b>{visit.nickname}</b>
               <span className="lvl" title={`Nível ${visit.farm.level}`}><span className="lvl-badge">{visit.farm.level}</span> <MedalRow medals={visit.farm.medals} /></span>
@@ -665,7 +805,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
           </div>
         ) : (
           <div className="hud-me">
-            <PlayerAvatar id={avatar} size={42} />
+            <PlayerAvatar id={avatar} size={narrow ? 30 : 42} />
             <span>
               <b>{nickname}</b>
               <span className="lvl" title={`${view.xp} de experiência`}>
@@ -677,7 +817,8 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
           </div>
         )}
         <div className="hud-right">
-          <button type="button" className="hud-icon" title="Todos os jogos" aria-label="Voltar para todos os jogos" onClick={() => { play('tap'); onHome(); }}>&lsaquo;</button>
+          {!narrow && <button type="button" className="hud-icon" title="Todos os jogos" aria-label="Voltar para todos os jogos" onClick={() => { play('tap'); onHome(); }}>&lsaquo;</button>}
+          {narrow && <button type="button" className="hud-icon" aria-pressed={panel === 'ajuda'} title="Como se joga" aria-label="Como se joga" onClick={() => openPanel('ajuda')}><HelpIcon /></button>}
           <button type="button" className="hud-icon" aria-pressed={music} title={music ? 'Desligar a música' : 'Ligar a música'} aria-label={music ? 'Desligar a música' : 'Ligar a música'}
             onClick={() => { const on = !music; setMusicOn(on); saveMusic(on); }}>
             <MusicIcon off={!music || muted} />
@@ -693,7 +834,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
       <nav className="farm-rail" aria-label="Painéis da roça">
         {rail.map((r) => (
           <button key={r.id} type="button" aria-pressed={panel === r.id} aria-label={r.alert ? `${r.name} (tem novidade)` : r.name} title={r.name}
-            ref={r.id === 'celeiro' ? barnRef : undefined} onClick={() => openPanel(r.id)}>
+            data-rail={r.id} ref={r.id === 'celeiro' ? barnRef : undefined} onClick={() => openPanel(r.id)}>
             {r.icon}
             <span>{r.name}</span>
             {r.count ? <em className="rail-count">{r.count}</em> : r.alert ? <em className="rail-dot" aria-hidden="true" /> : null}
@@ -736,6 +877,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
 
             {showSeeds && (
               <section className="seeds" aria-label="Sementes">
+                {seedFor !== null && <p className="seeds-for">Escolha a semente para o canteiro {seedFor + 1}.</p>}
                 {seed && seedFor === null && view.plots.some((p) => !p.crop) && (
                   <button type="button" className="primary plant-all" onClick={() => {
                     const v = viewRef.current;
@@ -743,23 +885,39 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                     v.plots.forEach((p, i) => { if (!p.crop) run({ type: 'plant', plot: i, crop: seed }, i); });
                   }}>Plantar {CROP[seed].name.toLowerCase()} em todos os vazios ({view.plots.filter((p) => !p.crop).length})</button>
                 )}
-                <div className="seed-list" role="radiogroup" aria-label="Semente para plantar">
+                <Slider className="seed-list" role="radiogroup" aria-label="Semente para plantar">
                   {CROPS.map((c) => {
                     const locked = view.level < c.level;
+                    const best = !locked && c.id === bestSeed(view.improvements, view.level);
                     return (
-                      <button key={c.id} type="button" role="radio" aria-checked={seed === c.id} disabled={locked} onClick={() => pickSeed(c.id)}>
-                        <CropIcon crop={c.id} size={38} />
+                      <button key={c.id} type="button" role="radio" aria-checked={seed === c.id} disabled={locked} onClick={() => pickSeed(c.id)}
+                        className={best ? 'best' : undefined} title={best ? 'A que mais rende por hora no seu nível' : undefined}>
+                        {best && <em className="best-tag">Rende mais</em>}
+                        <CropIcon crop={c.id} size={narrow ? 30 : 38} />
                         <b>{c.name}</b>
-                        {locked ? <small>Nível {c.level}</small> : <small><CoinIcon size={13} /> {c.seed} · {timeLeft(growTime(view.improvements, c.id))}</small>}
+                        {locked ? <small>Nível {c.level}</small> : (
+                          <>
+                            <small><CoinIcon size={12} /> {c.seed} · {timeLeft(growTime(view.improvements, c.id))}</small>
+                            <small className="profit">+{profitPerHour(view.improvements, c.id)}/h</small>
+                          </>
+                        )}
                       </button>
                     );
                   })}
-                </div>
+                </Slider>
               </section>
             )}
 
-            <p className="tool-hint">{seedFor !== null ? 'Escolha a semente para este canteiro.' : TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
-            <div className="toolbar" role="toolbar" aria-label="Ferramentas">
+            {narrow && !showSeeds && !sel?.crop && (ripeCount > 0 || careCount > 0) && (
+              <div className="quick-acts">
+                {careCount > 0 && <button type="button" className="care-all" onClick={careAll}>Cuidar {careCount}</button>}
+                {ripeCount > 0 && <button type="button" className="harvest-all" onClick={harvestAll}>Colher {ripeCount}</button>}
+              </div>
+            )}
+            {!showSeeds && !sel?.crop && (
+              <p className={`tool-hint ${hintOn ? '' : 'off'}`} role="status">{TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
+            )}
+            <Slider className="toolbar" role="toolbar" aria-label="Ferramentas">
               {TOOLS.map((t) => (
                 <button key={t.id} type="button" aria-pressed={tool === t.id} title={t.hint}
                   onClick={() => { sfx('tool'); setTool(t.id); setSelected(null); setSeedFor(null); }}>
@@ -768,24 +926,14 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                   <span>{t.id === 'semente' && seed ? CROP[seed].name : t.name}</span>
                 </button>
               ))}
-              <button type="button" className="harvest-all" disabled={!anyRipe} onClick={() => {
-                const v = viewRef.current;
-                if (!v) return;
-                v.plots.forEach((p, i) => { if (ripeNow(p, Date.now() + offset)) run({ type: 'harvest', plot: i }, i); });
-              }}>Colher tudo</button>
-              {view.plots.some((p) => p.crop && !ripeNow(p, now) && p.problems.length > 0) && (
-                <button type="button" className="care-all" onClick={() => {
-                  const v = viewRef.current;
-                  if (!v) return;
-                  v.plots.forEach((p, i) => { if (p.crop && !ripeNow(p, Date.now() + offset)) p.problems.forEach((problem) => run({ type: 'tend', plot: i, problem }, i)); });
-                }}>Cuidar de tudo</button>
-              )}
+              {!narrow && <button type="button" className="harvest-all" disabled={!anyRipe} onClick={harvestAll}>Colher tudo</button>}
+              {!narrow && careCount > 0 && <button type="button" className="care-all" onClick={careAll}>Cuidar de tudo</button>}
               {view.orchardReady && (
                 <button type="button" className="orchard" onClick={(e) => orchard(e.currentTarget)}>
                   <CropIcon crop={PERKS.pomarCrop} size={26} /> Colher o pomar
                 </button>
               )}
-            </div>
+            </Slider>
           </>
         )}
       </div>
@@ -801,19 +949,19 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
               <section className="barn" id="celeiro" aria-label="Celeiro">
                 {barn.length + goods.length === 0 ? <p className="sertao-note">Vazio. O que você colhe e recolhe fica aqui até vender.</p> : (
                   <>
-                    <ul>
+                    <ul className="stock">
                       {barn.map(([c, n]) => (
                         <li key={c}>
-                          <CropIcon crop={c} size={40} />
-                          <span><b>{n}</b> {CROP[c].name} <small>· {salePrice(view.improvements, c)} cada</small></span>
-                          <button type="button" onClick={(e) => sell({ type: 'sell', crop: c, amount: n }, e.currentTarget)}>Vender</button>
+                          <span className="stock-icon"><CropIcon crop={c} size={48} /><em className="qty">{n}</em></span>
+                          <span className="stock-name">{CROP[c].name}<small><CoinIcon size={12} /> {salePrice(view.improvements, c)} cada</small></span>
+                          <button type="button" aria-label={`Vender ${n} ${CROP[c].name}`} onClick={(e) => sell({ type: 'sell', crop: c, amount: n }, e.currentTarget)}>Vender</button>
                         </li>
                       ))}
                       {goods.map(([p, n]) => (
                         <li key={p}>
-                          <ProductIcon product={p} size={40} />
-                          <span><b>{n}</b> {n === 1 ? PRODUCTS[p].name : PRODUCTS[p].plural} <small>· {PRODUCTS[p].price} cada</small></span>
-                          <button type="button" onClick={(e) => sell({ type: 'sellProduct', product: p, amount: n }, e.currentTarget)}>Vender</button>
+                          <span className="stock-icon"><ProductIcon product={p} size={48} /><em className="qty">{n}</em></span>
+                          <span className="stock-name">{n === 1 ? PRODUCTS[p].name : PRODUCTS[p].plural}<small><CoinIcon size={12} /> {PRODUCTS[p].price} cada</small></span>
+                          <button type="button" aria-label={`Vender ${n} ${n === 1 ? PRODUCTS[p].name : PRODUCTS[p].plural}`} onClick={(e) => sell({ type: 'sellProduct', product: p, amount: n }, e.currentTarget)}>Vender</button>
                         </li>
                       ))}
                     </ul>
@@ -825,6 +973,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
                 <p className="sertao-note">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. Eles ficam só na roça.</p>
               </section>
             )}
+            {panel === 'dia' && <FarmNotice onError={(text) => say(text, true)} />}
             {panel === 'dia' && <Daily view={view} now={now} onAct={act} onShop={shop} />}
             {panel === 'producao' && <Production view={view} now={now} onAct={act} onShop={shop} timeLeft={timeLeft} />}
             {panel === 'metas' && <Goals view={view} onAct={act} />}
@@ -897,6 +1046,9 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
         </div>
       )}
 
+      <div className="pops" aria-hidden="true">
+        {pops.map((x) => <span key={x.id} className="pop" style={{ left: x.x, top: x.y }}>{x.text}</span>)}
+      </div>
       <div className="flyers" aria-hidden="true">
         {flyers.map((f) => (
           <span key={f.id} className="flyer" style={{ left: f.x, top: f.y, '--dx': `${f.dx}px`, '--dy': `${f.dy}px`, animationDelay: `${f.delay}ms` } as CSSProperties}>

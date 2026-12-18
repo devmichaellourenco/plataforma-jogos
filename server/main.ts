@@ -18,7 +18,7 @@ import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AVATARS } from '../src/games/common/avatars';
 import { poker } from '../src/games/poker/module';
-import { parseFarm } from '../src/games/sertao/engine';
+import { FARM_NOTICE, parseFarm } from '../src/games/sertao/engine';
 import { FarmService, mockPayments } from '../src/games/sertao/service';
 import { trucoMineiro, trucoPaulista } from '../src/games/truco/module';
 import type { AnyGameModule } from '../src/platform/core/game';
@@ -122,7 +122,8 @@ const privacy = new PrivacyService({
       pontos: ratings.rating(accountId),
       temporadas: store.seasonResults(accountId).map(({ season, place, rating, games }) => ({ season, place, rating, games })),
       limites: limits.get(accountId),
-      avisosDeFila: { aparelhos: store.pushTargets(accountId).length },
+      avisosDeFila: { aparelhos: store.pushTargets(accountId, 'fila').length },
+      avisosDaRoca: { aparelhos: store.pushTargets(accountId, 'roca').length },
       jogos: { sertaoFertil: parseFarm(store.getFarm(accountId) ?? '') },
     };
   },
@@ -138,6 +139,16 @@ const farms = new FarmService({
     return account && { nickname: account.nickname, avatar: account.avatar };
   },
 });
+
+// Sertão Fértil: de 5 em 5 minutos, avisa no celular quem pediu e tem coisa pronta na roça.
+async function farmNotices() {
+  if (!push.publicKey) return;
+  for (const { accountId, body } of farms.dueNotices(store.pushAccounts('roca'), (id) => store.lastPushAt(id, 'roca'))) {
+    await notifier.notify(accountId, 'roca', { title: 'Sertão Fértil', body, url: '/?jogo=sertao' }, FARM_NOTICE.gapMs)
+      .catch((err) => console.error('erro no aviso da roça', err));
+  }
+}
+const farmClock = setInterval(() => void farmNotices(), FARM_NOTICE.checkMs);
 
 const api = createApi({
   accounts, ledger, records: store, ratings, challenges, limits, history: store, admin: store,
@@ -220,6 +231,7 @@ http.listen(PORT, () => console.log(`Pé de Mesa online na porta ${PORT}${mailer
 function stop() {
   clearInterval(heartbeat);
   clearInterval(seasonClock);
+  clearInterval(farmClock);
   rooms.shutdown();
   wss.close();
   http.close(() => {

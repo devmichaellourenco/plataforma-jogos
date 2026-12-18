@@ -105,7 +105,7 @@
 @keyframes sertao-fly-y { 0% { transform: translateY(0) scale(1); } 100% { transform: translateY(var(--dy)) scale(.6); opacity: .7; } }
 
 /* Ferramentas */
-.toolbar { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: thin; }
+.toolbar { display: flex; gap: 8px; padding: 4px 2px 8px; }
 .toolbar button { flex: none; display: grid; justify-items: center; gap: 2px; min-width: 76px; padding: 6px 8px; background: var(--card); color: var(--ink); border: 3px solid var(--line); border-radius: 16px; box-shadow: 0 4px 0 var(--line); font-weight: 800; font-size: 13px; }
 .toolbar button[aria-pressed=true] { background: var(--yellow); color: var(--dark); transform: translateY(2px); box-shadow: 0 2px 0 var(--line); }
 .toolbar button img { display: block; }
@@ -121,7 +121,7 @@
 
 .seeds, .barn, .exchange, .neighbors, .fazenda { background: var(--card); border: 3px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 var(--line); padding: 16px 18px; display: grid; gap: 10px; }
 .seeds { padding: 10px; animation: sertao-in .2s; }
-.seed-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.seed-list { display: flex; gap: 8px; padding-bottom: 4px; }
 .seed-list button { flex: none; width: 104px; display: grid; justify-items: center; gap: 2px; padding: 8px 4px; background: var(--field); color: var(--ink); border: 2px solid var(--line); border-radius: 14px; box-shadow: none; min-height: 0; }
 .seed-list button b { font-size: 13px; } .seed-list small { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; }
 .seed-list button[aria-checked=true] { background: var(--leaf); color: #fff; } .seed-list button:disabled { opacity: .45; }
@@ -330,3 +330,118 @@
 .station-count { font: 400 20px/1 'Lilita One', sans-serif; fill: #fff; }
 .station-bubble { animation: sertao-ripe 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .station-bubble { animation: none; } }
+
+/* Faixas que rolam de lado (sementes, ferramentas): sem a barra do navegador, com borda esmaecida e setinha. */
+.slider { position: relative; min-width: 0; }
+.slider-track { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.slider-track::-webkit-scrollbar { display: none; }
+.slider-track:active { cursor: grabbing; }
+.slider.more-left .slider-track { mask-image: linear-gradient(90deg, transparent 0, #000 48px); }
+.slider.more-right .slider-track { mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent 100%); }
+.slider.more-left.more-right .slider-track { mask-image: linear-gradient(90deg, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%); }
+.slider-arrow { position: absolute; top: 50%; translate: 0 -50%; z-index: 2; width: 36px; min-height: 36px; height: 36px; padding: 0 0 3px; border-radius: 50%;
+  border: 3px solid var(--line); background: var(--yellow); color: var(--dark); box-shadow: 0 3px 0 var(--line); font: 800 24px/1 Figtree, sans-serif; animation: sertao-fade .15s; }
+.slider-arrow.left { left: 2px; } .slider-arrow.right { right: 2px; }
+.slider-arrow:active { translate: 0 calc(-50% + 2px); box-shadow: 0 1px 0 var(--line); transform: none; }
+.seeds .slider-arrow { background: var(--cream); }
+@media (prefers-reduced-motion: reduce) { .slider-arrow { animation: none; } }
+
+/* Celular: colher e cuidar de tudo num botão que flutua acima da barra, só quando tem o que fazer. */
+.quick-acts { position: absolute; right: 10px; bottom: calc(100% + 10px); display: flex; gap: 8px; animation: sertao-fade .2s; }
+.quick-acts button { min-height: 48px; padding: 6px 18px; border: 3px solid var(--line); border-radius: 999px; box-shadow: 0 4px 0 var(--line); font: 400 19px/1 var(--display); }
+.quick-acts .harvest-all { background: var(--leaf); color: #fff; animation: sertao-ripe 1.6s ease-in-out infinite; }
+.quick-acts .care-all { background: var(--yellow); color: var(--dark); }
+@media (prefers-reduced-motion: reduce) { .quick-acts .harvest-all { animation: none; } }
+
+/* Sementes: lucro por hora e a que mais rende no nível */
+.seed-list button { position: relative; }
+.seed-list .profit { color: #2f6b22; font-weight: 800; }
+.seed-list button[aria-checked=true] .profit { color: #fff; }
+.seed-list button.best { border-color: #2f6b22; box-shadow: inset 0 0 0 2px #9fd47a; }
+.best-tag { position: absolute; top: -9px; left: 50%; translate: -50% 0; font: 800 10px/1 Figtree, sans-serif; font-style: normal; white-space: nowrap; background: var(--leaf); color: #fff; border: 2px solid var(--line); border-radius: 8px; padding: 2px 6px; }
+.seeds .seed-list { padding-top: 10px; }
+@media (max-width: 640px) {
+  .seed-list button { width: 78px; padding: 6px 2px; gap: 0; }
+  .seed-list button b { font-size: 11px; line-height: 1.15; }
+  .seed-list small { font-size: 10px; }
+  .seeds { padding: 6px; }
+}
+
+/* Celular: o quadro do jogador vira uma faixa fina; os botões de painel com letra legível. */
+@media (max-width: 640px) {
+  .sertao.full .farm-hud { align-items: center; }
+  .sertao.full .hud-me { flex: 1 1 auto; padding: 3px 8px 3px 3px; gap: 6px; border-radius: 999px; }
+  .sertao.full .hud-me > span:not(.avatar) { display: flex; align-items: center; gap: 6px; flex: 1; }
+  .sertao.full .hud-me > span:not(.avatar) > b { display: none; }
+  .sertao.full .hud-me > :first-child { flex: none; }
+  .sertao.full .hud-me .lvl { flex: 1; } .sertao.full .hud-me .xp-bar { flex: 1; width: auto; min-width: 40px; }
+  .sertao.full .hud-me .lvl small { display: inline; font-size: 11px; white-space: nowrap; }
+  .sertao.full .hud-me .lvl-badge { width: 24px; height: 24px; font-size: 13px; }
+  .sertao.full .visiting ~ .farm-hud .hud-me > span > b, .sertao.full .hud-me:has(.hud-back) > span > b { display: inline; font-size: 14px; }
+  .sertao.full .hud-right { border-radius: 999px; }
+  .sertao.full .hud-icon { width: 34px; min-height: 34px; border-radius: 50%; }
+  .sertao.full .hud-icon svg { width: 20px; height: 20px; }
+  .farm-rail { top: 54px; left: 6px; right: 6px; display: flex; gap: 4px; }
+  .farm-rail button { flex: 1 1 auto; font-size: 11px; letter-spacing: -0.3px; padding: 4px 4px 3px; }
+}
+
+/* Zoom da cena */
+.zoom-ctl { position: absolute; z-index: 3; left: 12px; bottom: 12px; display: grid; gap: 6px; }
+@media (max-width: 640px) { .zoom-ctl { left: auto; right: 8px; bottom: auto; top: 108px; grid-auto-flow: column; } .zoom-ctl button { width: 36px; min-height: 36px; } }
+.zoom-ctl button { width: 40px; min-height: 40px; padding: 0; border: 3px solid var(--line); border-radius: 50%; background: var(--cream); color: var(--dark); box-shadow: 0 3px 0 var(--line); font: 800 22px/1 Figtree, sans-serif; }
+.zoom-ctl .recenter { background: var(--yellow); font-size: 18px; }
+
+/* Dica da ferramenta: um balão curto acima da barra, que some sozinho. */
+.farm-dock .tool-hint { position: absolute; bottom: calc(100% + 10px); left: 50%; translate: -50% 0; max-width: min(560px, calc(100% - 24px)); width: max-content; white-space: normal; text-align: center; padding: 6px 14px; background: var(--cream); color: var(--dark); border: 3px solid var(--line); border-radius: 14px; box-shadow: 0 4px 0 var(--line); pointer-events: none; transition: opacity .6s, translate .6s; }
+.farm-dock .tool-hint.off { opacity: 0; translate: -50% 6px; }
+.seeds-for { margin: 0 0 6px; font-weight: 700; text-align: center; }
+@media (max-width: 640px) {
+  .farm-dock .tool-hint { bottom: calc(100% + 72px); font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .farm-dock .tool-hint { transition: none; } }
+
+/* Visita guiada: anel pulsando no alvo do passo; o cartão sobe quando o alvo está embaixo. */
+.tour-ring { position: fixed; z-index: 47; border: 4px solid var(--yellow); border-radius: 18px; box-shadow: 0 0 0 4px var(--line), 0 0 0 9999px rgba(30, 18, 8, .28); pointer-events: none; animation: tour-pulse 1.3s ease-in-out infinite; transition: left .3s, top .3s, width .3s, height .3s; }
+@keyframes tour-pulse { 50% { outline: 6px solid rgba(255, 204, 51, .55); outline-offset: 6px; } }
+.tour.top { bottom: auto; top: 70px; }
+@media (prefers-reduced-motion: reduce) { .tour-ring { animation: none; transition: none; } }
+
+/* Lampiões da noite. */
+.lamp-glow { animation: sertao-lamp 3s ease-in-out infinite; }
+@keyframes sertao-lamp { 50% { opacity: .75; } }
+@media (prefers-reduced-motion: reduce) { .lamp-glow { animation: none; } }
+
+/* "+N" que sobe do contador de tostões e do celeiro. */
+.pops { position: fixed; inset: 0; pointer-events: none; z-index: 41; }
+.pop { position: fixed; translate: -50% 0; font: 400 20px/1 var(--display); color: #fff; background: var(--leaf); border: 3px solid var(--line); border-radius: 999px; padding: 3px 10px; box-shadow: 0 3px 0 var(--line); white-space: nowrap; animation: sertao-pop 1.4s ease-out both; }
+@keyframes sertao-pop { 0% { opacity: 0; transform: translateY(-6px) scale(.6); } 15% { opacity: 1; transform: translateY(4px) scale(1.1); } 30% { transform: translateY(6px) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(26px); } }
+@media (prefers-reduced-motion: reduce) { .pop { animation: sertao-pop-still 1.4s step-end both; } }
+@keyframes sertao-pop-still { 100% { opacity: 0; } }
+
+/* Celeiro em ladrilhos e pedidos com a quantidade grande no canto de cada ícone. */
+.stock-icon { position: relative; display: inline-grid; place-items: center; }
+.stock-icon .qty { position: absolute; right: -8px; bottom: -6px; min-width: 26px; padding: 1px 6px; font: 400 17px/1.2 var(--display); font-style: normal; text-align: center; color: var(--dark); background: var(--cream); border: 2.5px solid var(--line); border-radius: 999px; }
+.barn ul.stock { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.barn ul.stock li { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 6px; padding: 12px 8px 10px; }
+.stock-name { display: grid; font-weight: 800; line-height: 1.15; }
+.stock-name small { display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-weight: 600; }
+.order-items { gap: 16px; padding: 4px 8px 4px 2px; }
+.order-items .stock-icon.got .qty { background: #cfe8b5; }
+.order-need { font-weight: 700; font-size: 14px; color: #8a3b1e; } .order-need.ok { color: #2f6b22; }
+
+/* Barra lateral no computador: letra maior para ler sem esforço. */
+@media (min-width: 641px) {
+  .farm-rail button { width: 76px; font-size: 13px; padding: 7px 2px 5px; }
+  .farm-rail button svg { width: 28px; height: 28px; }
+}
+@media (min-width: 641px) and (max-height: 740px) {
+  .farm-rail { gap: 5px; }
+  .farm-rail button { width: 70px; font-size: 12px; padding: 4px 2px 3px; }
+  .farm-rail button svg { width: 22px; height: 22px; }
+}
+
+/* Chave do aviso no celular, no alto do painel do dia. */
+.farm-notice { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 12px; background: var(--field); border: 2px solid var(--line); border-radius: 14px; }
+.farm-notice p { margin: 2px 0 0; font-size: 14px; }
+.farm-notice button { flex: none; min-width: 84px; }
+.farm-notice button.on { background: var(--leaf); color: #fff; }

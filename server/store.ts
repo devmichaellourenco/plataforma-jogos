@@ -119,6 +119,13 @@ CREATE TABLE IF NOT EXISTS push_notices (
   account_id TEXT PRIMARY KEY REFERENCES accounts (id),
   at INTEGER NOT NULL
 );
+-- Último aviso de cada tipo que não é a fila (a fila continua em push_notices).
+CREATE TABLE IF NOT EXISTS push_topic_notices (
+  account_id TEXT NOT NULL REFERENCES accounts (id),
+  topic TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, topic)
+);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -145,6 +152,8 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ['sessions', 'ip', "TEXT NOT NULL DEFAULT ''"],
   ['match_seats', 'place', 'INTEGER NOT NULL DEFAULT 0'],
   ['accounts', 'avatar', "TEXT NOT NULL DEFAULT ''"],
+  // Tipos de aviso de cada aparelho, separados por vírgula. As inscrições de antes eram só da fila.
+  ['push_targets', 'topics', "TEXT NOT NULL DEFAULT 'fila'"],
 ];
 
 type Row = Record<string, SQLInputValue>;
@@ -421,30 +430,41 @@ export class SqliteStore implements AccountStore, LedgerStore, RecordStore, Rati
 
   // Aviso de fila
 
-  putPushTarget(accountId: string, t: PushTarget, at: number): void {
-    this.run('INSERT OR REPLACE INTO push_targets (endpoint, account_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)', t.endpoint, accountId, t.p256dh, t.auth, at);
+  putPushTarget(accountId: string, t: PushTarget, topics: string[], at: number): void {
+    this.run('INSERT OR REPLACE INTO push_targets (endpoint, account_id, p256dh, auth, created_at, topics) VALUES (?, ?, ?, ?, ?, ?)',
+      t.endpoint, accountId, t.p256dh, t.auth, at, topics.join(','));
   }
 
   deletePushTarget(endpoint: string): void {
     this.run('DELETE FROM push_targets WHERE endpoint = ?', endpoint);
   }
 
-  pushTargets(accountId: string): PushTarget[] {
-    return this.all<Row>('SELECT endpoint, p256dh, auth FROM push_targets WHERE account_id = ? ORDER BY created_at', accountId)
-      .map((r) => ({ endpoint: String(r.endpoint), p256dh: String(r.p256dh), auth: String(r.auth) }));
+  pushTarget(endpoint: string): { accountId: string; topics: string[] } | null {
+    const row = this.get<Row>('SELECT account_id, topics FROM push_targets WHERE endpoint = ?', endpoint);
+    return row && { accountId: String(row.account_id), topics: String(row.topics).split(',').filter(Boolean) };
   }
 
-  pushAccounts(): string[] {
-    return this.all<Row>('SELECT DISTINCT account_id FROM push_targets').map((r) => String(r.account_id));
+  pushTargets(accountId: string, topic?: string): PushTarget[] {
+    const rows = topic === undefined
+      ? this.all<Row>('SELECT endpoint, p256dh, auth FROM push_targets WHERE account_id = ? ORDER BY created_at', accountId)
+      : this.all<Row>("SELECT endpoint, p256dh, auth FROM push_targets WHERE account_id = ? AND instr(',' || topics || ',', ',' || ? || ',') > 0 ORDER BY created_at", accountId, topic);
+    return rows.map((r) => ({ endpoint: String(r.endpoint), p256dh: String(r.p256dh), auth: String(r.auth) }));
   }
 
-  lastPushAt(accountId: string): number | null {
-    const row = this.get<Row>('SELECT at FROM push_notices WHERE account_id = ?', accountId);
+  pushAccounts(topic: string): string[] {
+    return this.all<Row>("SELECT DISTINCT account_id FROM push_targets WHERE instr(',' || topics || ',', ',' || ? || ',') > 0", topic).map((r) => String(r.account_id));
+  }
+
+  lastPushAt(accountId: string, topic = 'fila'): number | null {
+    const row = topic === 'fila'
+      ? this.get<Row>('SELECT at FROM push_notices WHERE account_id = ?', accountId)
+      : this.get<Row>('SELECT at FROM push_topic_notices WHERE account_id = ? AND topic = ?', accountId, topic);
     return row && Number(row.at);
   }
 
-  setLastPushAt(accountId: string, at: number): void {
-    this.run('INSERT INTO push_notices (account_id, at) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET at = excluded.at', accountId, at);
+  setLastPushAt(accountId: string, at: number, topic = 'fila'): void {
+    if (topic === 'fila') this.run('INSERT INTO push_notices (account_id, at) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET at = excluded.at', accountId, at);
+    else this.run('INSERT INTO push_topic_notices (account_id, topic, at) VALUES (?, ?, ?) ON CONFLICT (account_id, topic) DO UPDATE SET at = excluded.at', accountId, topic, at);
   }
 
   position(accountId: string): number | null {
@@ -552,6 +572,11 @@ export class SqliteStore implements AccountStore, LedgerStore, RecordStore, Rati
     return this.get<Row>('SELECT data FROM farms WHERE account_id = ?', accountId)?.data as string | undefined ?? null;
   }
 
+  farmUpdatedAt(accountId: string): number | null {
+    const row = this.get<Row>('SELECT updated_at FROM farms WHERE account_id = ?', accountId);
+    return row && Number(row.updated_at);
+  }
+
   putFarm(accountId: string, data: string, level: number, at: number): void {
     this.run(`INSERT INTO farms (account_id, data, level, updated_at) VALUES (?, ?, ?, ?)
       ON CONFLICT (account_id) DO UPDATE SET data = excluded.data, level = excluded.level, updated_at = excluded.updated_at`, accountId, data, level, at);
@@ -567,7 +592,7 @@ export class SqliteStore implements AccountStore, LedgerStore, RecordStore, Rati
     this.transaction(() => {
       const account = this.findAccount(accountId);
       if (!account) return;
-      for (const table of ['sessions', 'known_devices', 'login_events', 'push_targets', 'push_notices', 'account_limits', 'ratings', 'farms']) {
+      for (const table of ['sessions', 'known_devices', 'login_events', 'push_targets', 'push_notices', 'push_topic_notices', 'account_limits', 'ratings', 'farms']) {
         this.run(`DELETE FROM ${table} WHERE account_id = ?`, accountId);
       }
       this.run('DELETE FROM login_codes WHERE email = ?', account.email);

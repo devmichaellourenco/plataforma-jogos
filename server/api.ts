@@ -12,7 +12,7 @@ import { AccountError, type Account } from '../src/platform/accounts/types';
 import { suspicionReport, type AdminStore } from '../src/platform/admin/suspicions';
 import { ChallengeError, type Challenges } from '../src/platform/challenges/challenges';
 import type { Ledger } from '../src/platform/ledger/ledger';
-import { NotifyError, type Notifier } from '../src/platform/notify/notify';
+import { FILA, NotifyError, isTopic, type Notifier } from '../src/platform/notify/notify';
 import type { Ratings } from '../src/platform/rating/elo';
 import type { Seasons } from '../src/platform/rating/seasons';
 import type { MatchHistoryStore, MatchRecord, RecordStore } from '../src/platform/records/records';
@@ -116,6 +116,13 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
 function text(body: Record<string, unknown>, key: string): string {
   const value = body[key];
   return typeof value === 'string' ? value : '';
+}
+
+/** Tipo de aviso do pedido; sem tipo (telas antigas), é o aviso de fila. */
+function topicOf(body: Record<string, unknown>): string {
+  if (body.topic === undefined) return FILA;
+  if (!isTopic(body.topic)) throw new HttpError(400, 'Tipo de aviso desconhecido.');
+  return body.topic;
 }
 
 export function createApi(deps: ApiDeps) {
@@ -277,19 +284,21 @@ export function createApi(deps: ApiDeps) {
           const { account } = auth(req);
           const body = await readJson(req);
           if (!deps.pushKey) throw new HttpError(400, 'Os avisos estão desligados neste servidor.');
-          notifier.subscribe(account.id, { endpoint: text(body, 'endpoint'), p256dh: text(body, 'p256dh'), auth: text(body, 'auth') });
+          notifier.subscribe(account.id, { endpoint: text(body, 'endpoint'), p256dh: text(body, 'p256dh'), auth: text(body, 'auth') }, topicOf(body));
           send(res, 200, { on: true });
           return true;
         }
         case 'POST /api/me/push/status': {
           const { account } = auth(req);
-          send(res, 200, { on: notifier.isOn(account.id, text(await readJson(req), 'endpoint')) });
+          const body = await readJson(req);
+          send(res, 200, { on: notifier.isOn(account.id, text(body, 'endpoint'), topicOf(body)) });
           return true;
         }
         case 'DELETE /api/me/push': {
           const { account } = auth(req);
-          notifier.unsubscribe(account.id, text(await readJson(req), 'endpoint'));
-          send(res, 200, { on: false });
+          const body = await readJson(req);
+          const left = notifier.unsubscribe(account.id, text(body, 'endpoint'), topicOf(body));
+          send(res, 200, { on: false, left });
           return true;
         }
         case 'GET /api/me/export': {

@@ -265,6 +265,14 @@ export const extraYield = (improvements: readonly ImprovementId[] | undefined, c
 export const salePrice = (improvements: readonly ImprovementId[] | undefined, crop: CropId) =>
   crop === 'mandioca' && owns(improvements, 'farinha') ? Math.round(CROP[crop].price * (1 + PERKS.farinhaMandioca)) : CROP[crop].price;
 
+/** Lucro por hora de um canteiro com esta semente (venda menos semente, sem problemas), com as melhorias. */
+export const profitPerHour = (improvements: readonly ImprovementId[] | undefined, crop: CropId) =>
+  Math.round((((CROP[crop].yield + extraYield(improvements, crop)) * salePrice(improvements, crop) - CROP[crop].seed) / growTime(improvements, crop)) * 3_600_000);
+
+/** A semente que mais rende por hora entre as que o nível já planta. */
+export const bestSeed = (improvements: readonly ImprovementId[] | undefined, level: number): CropId =>
+  CROPS.filter((c) => c.level <= level).reduce((best, c) => (profitPerHour(improvements, c.id) > profitPerHour(improvements, best.id) ? c : best)).id;
+
 /** XP de um cuidado, com o jardim. */
 export const tendXp = (improvements: readonly ImprovementId[] | undefined) => 1 + (owns(improvements, 'jardim') ? PERKS.jardimTendXp : 0);
 
@@ -773,4 +781,29 @@ export function parseFarm(json: string): FarmState | null {
   } catch {
     return null;
   }
+}
+
+/** Aviso no celular: no máximo um a cada `gapMs`, e só para quem saiu da roça faz `awayMs`. */
+export const FARM_NOTICE = { gapMs: 3 * 60 * 60_000, awayMs: 10 * 60_000, checkMs: 5 * 60_000 } as const;
+
+/**
+ * O que ficou pronto na roça entre `since` e `now`: canteiros maduros, galinheiro ou curral cheios
+ * e fornadas de farinha. Devolve o texto do aviso, ou null se nada novo ficou pronto.
+ */
+export function readyNotice(farm: FarmState, since: number, now: number): string | null {
+  const fresh = (t: number) => t > since && t <= now;
+  const parts: string[] = [];
+  const ripe = farm.plots.filter((p) => p && fresh(p.readyAt)).length;
+  if (ripe) parts.push(ripe === 1 ? '1 canteiro para colher' : `${ripe} canteiros para colher`);
+  for (const product of Object.keys(ANIMALS) as AnimalProduct[]) {
+    const a = ANIMALS[product];
+    const at = farm.animalsAt?.[product];
+    if (at === undefined || (a.needs && !owns(farm.improvements, a.needs))) continue;
+    if (fresh(at + a.cap * a.everyMs)) parts.push(product === 'ovo' ? 'o galinheiro cheio de ovos' : 'o curral cheio de leite');
+  }
+  const flour = (farm.mill ?? []).filter(fresh).length;
+  if (flour) parts.push(flour === 1 ? '1 saco de farinha' : `${flour} sacos de farinha`);
+  if (!parts.length) return null;
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
+  return `Sua roça espera: ${list}.`;
 }

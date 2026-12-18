@@ -70,6 +70,8 @@ export interface SceneProps {
   effects: Effect[];
   /** Tela estreita (celular): a câmera chega perto da roça e as etiquetas crescem. */
   compact?: boolean;
+  /** viewBox da câmera (zoom e deslocamento); sem ele, a cena inteira. */
+  viewBox?: string;
   /** Lugares da produção (galinheiro, curral, casa de farinha) e o toque neles (sem toque na visita). */
   stations?: readonly Station[];
   onStation?: (id: StationId, el: Element) => void;
@@ -83,6 +85,7 @@ export interface SceneProps {
   onPointerMove?: (e: ReactPointerEvent<SVGSVGElement>) => void;
   onPointerUp?: (e: ReactPointerEvent<SVGSVGElement>) => void;
   onPointerLeave?: (e: ReactPointerEvent<SVGSVGElement>) => void;
+  onPointerCancel?: (e: ReactPointerEvent<SVGSVGElement>) => void;
 }
 
 /** Postes de cerca de um ponto a outro. */
@@ -287,6 +290,18 @@ function Pill({ text, y, tone = 'cream', k = 1 }: { text: string; y: number; ton
   );
 }
 
+/** Anel que enche conforme a planta cresce (0 a 1). */
+function ProgressRing({ value, y, k = 1 }: { value: number; y: number; k?: number }) {
+  const v = Math.max(0, Math.min(1, value));
+  return (
+    <g transform={`translate(0 ${y}) scale(${k})`} className="grow-ring">
+      <circle r="10" fill="#fff6e0" stroke={OUT} strokeWidth="2" />
+      <circle r="6" fill="none" stroke="#e3d3b0" strokeWidth="4" />
+      <circle r="6" fill="none" stroke="#5c9e40" strokeWidth="4" pathLength={100} strokeDasharray={`${v * 100} 100`} transform="rotate(-90)" />
+    </g>
+  );
+}
+
 /** Os efeitos de uma ação, no lugar do canteiro. */
 function EffectArt({ kind }: { kind: EffectKind }) {
   switch (kind) {
@@ -319,8 +334,36 @@ function EffectArt({ kind }: { kind: EffectKind }) {
 
 const WATER_CAN = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#3a120d" stroke-width="2" stroke-linejoin="round"><path fill="#4fa3c7" d="M7 13 H21 L20 27 H8 Z"/><path fill="none" d="M10 13 C10 7 18 7 18 13"/><path fill="#4fa3c7" d="M21 16 L29 9 L30 11 L22 21 Z"/></g></svg>')}`;
 
+/**
+ * A noite: um véu azul leve sobre o fundo e dois lampiões nos cantos da cerca, que deixam o
+ * terreiro numa luz quente. Os canteiros vêm depois, sem véu, para mato e lagarta ficarem claros.
+ */
+function NightLight() {
+  const mid: [number, number] = [(PT[0] + PB[0]) / 2, (PT[1] + PB[1]) / 2];
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <radialGradient id="sertao-lamp">
+          <stop offset="0" stopColor="#ffd56a" stopOpacity=".55" />
+          <stop offset="1" stopColor="#ffd56a" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect x="-3000" y="-3000" width="7000" height="7000" fill="#0a1638" opacity=".26" />
+      <ellipse cx={mid[0]} cy={mid[1]} rx="380" ry="190" fill="url(#sertao-lamp)" opacity=".6" />
+      {[[PL[0] - 14, PL[1] + 4], [PR[0] + 14, PR[1] + 4]].map(([x, y]) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <circle cy="-66" r="60" fill="url(#sertao-lamp)" className="lamp-glow" />
+          <rect x="-3" y="-56" width="6" height="56" fill="#5a3a1e" stroke={OUT} strokeWidth="2" />
+          <path d="M-9 -60 h18 l-3 -18 h-12 z" fill="#ffd56a" className="window-lit" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M-11 -78 h22 l-11 -8 z" fill="#3b2414" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
 /** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
-export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, stations = [], onStation, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
+export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
   const hour = hourOf(now);
   const night = phaseOf(hour) === 'noite';
   const k = compact ? 1.5 : 1;
@@ -334,7 +377,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
     },
   });
   return (
-    <svg ref={svgRef} viewBox={compact ? "80 110 800 490" : "0 30 1000 570"} className={`scene-svg ${night ? 'is-night' : ''}`} role="group" aria-label={sign ?? 'Sua roça'}
+    <svg ref={svgRef} viewBox={viewBox ?? (compact ? "80 110 800 490" : "0 30 1000 570")} className={`scene-svg ${night ? 'is-night' : ''}`} role="group" aria-label={sign ?? 'Sua roça'}
       style={{ cursor, touchAction }} {...handlers}>
       <defs>
         <pattern id="sertao-dots" width="22" height="22" patternUnits="userSpaceOnUse">
@@ -358,7 +401,8 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       )}
       <Greenery lush={lush} />
       <FrontImprovements has={improvements} compact={compact} />
-      <Mandacaru x={improvements.includes('curral') && !compact ? 990 : 920} y={improvements.includes('curral') && !compact ? 492 : 470} s={1.1} />
+      {/* No computador o mandacaru fica abaixo do curral, longe da placa e da cerca. */}
+      <Mandacaru x={compact ? 920 : 985} y={compact ? 470 : 578} s={1.1} />
       <Mandacaru x={70} y={520} s={0.8} />
       <g fill="#a9a29a" stroke={OUT} strokeWidth="2">
         {!improvements.includes('acude') && <ellipse cx="860" cy="545" rx="16" ry="9" />}
@@ -366,7 +410,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
       <Stations stations={stations} onStation={onStation} compact={compact} />
-      {night && <rect x="-3000" y="-3000" width="7000" height="7000" fill="#0a1638" opacity=".38" pointerEvents="none" />}
+      {night && <NightLight />}
 
       {/* Etiquetas por cima de todos os canteiros (o da frente não cobre a do de trás). */}
       {Array.from({ length: MAX_PLOTS }, (_, i) => {
@@ -398,7 +442,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         const pinch = visiting && ripe && plot.canPinch;
         return (
           <g key={i} transform={`translate(${x} ${y})`}>
-            <g data-plot={i} className={`iso-plot ${selected === i ? 'selected' : ''} ${ripe ? 'ripe' : ''} ${shaking.has(i) ? 'shake' : ''}`} {...keys(i)}
+            <g data-plot={i} data-empty={plot.crop ? undefined : ''} data-problem={!ripe && plot.problems.length ? '' : undefined} className={`iso-plot ${selected === i ? 'selected' : ''} ${ripe ? 'ripe' : ''} ${shaking.has(i) ? 'shake' : ''}`} {...keys(i)}
               aria-label={!plot.crop ? `Canteiro ${i + 1}, vazio` : `${CROP[plot.crop].name}, ${ripe ? (visiting ? (pinch ? 'madura, dá para beliscar' : 'madura') : 'madura, pronta para colher') : `pronta em ${timeLeft(plot.readyAt - now)}`}${!ripe && plot.problems.length ? `, com ${plot.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}` : ''}`}>
               <polygon points={diamond(TILE_W - 8, TILE_H - 4, 6)} fill="#6e3416" stroke={OUT} strokeWidth="2.5" />
               <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill={dry ? '#b8783f' : '#8d4720'} stroke={OUT} strokeWidth="2.5" className="soil" />
@@ -427,13 +471,10 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
           const ripe = stageAt(plot.plantedAt, plot.readyAt, now) === 3;
           return (
             <g key={i} transform={`translate(${x} ${y})`}>
-              {!ripe && <Pill text={timeLeft(plot.readyAt - now)} y={TILE_H / 2 + 2} k={k} />}
-              {!ripe && !compact && (
-                <g transform={`translate(0 ${TILE_H / 2 + 17})`} className="grow-bar">
-                  <rect x="-26" y="0" width="52" height="7" rx="3.5" fill="#fff6e0" stroke={OUT} strokeWidth="1.5" />
-                  <rect x="-24.5" y="1.5" width={Math.max(0, Math.min(1, (now - plot.plantedAt) / (plot.readyAt - plot.plantedAt))) * 49} height="4" rx="2" fill="#5c9e40" />
-                </g>
-              )}
+              {/* Tempo só no canteiro tocado; nos outros, um anel pequeno que enche conforme cresce. */}
+              {!ripe && selected === i && <Pill text={timeLeft(plot.readyAt - now)} y={TILE_H / 2 + 2} k={k} />}
+              {!ripe && selected !== i && <ProgressRing value={(now - plot.plantedAt) / (plot.readyAt - plot.plantedAt)} y={TILE_H / 2 + 2} k={k} />}
+              {!visiting && !ripe && plot.problems.length > 0 && <Pill text={PROBLEMS[plot.problems[0]!].name + (plot.problems.length > 1 ? ' +1' : '')} y={-96} tone="yellow" k={k} />}
               {visiting && ripe && plot.canPinch && <Pill text="Beliscar" y={-96} tone="green" k={k} />}
               {visiting && !ripe && plot.problems.length > 0 && <Pill text="Ajudar" y={-96} tone="yellow" k={k} />}
               {!visiting && ripe && <Pill text="Colher" y={-96} tone="green" k={k} />}

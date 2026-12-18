@@ -4,7 +4,7 @@
  * não toca nas fichas da conta.
  */
 import {
-  FarmError, GEMS, addGems, applyFarm, creditGemPack, gemBuysLeft, gemPack, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isGoal, isProduct, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm,
+  FARM_NOTICE, FarmError, GEMS, addGems, applyFarm, creditGemPack, gemBuysLeft, gemPack, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isGoal, isProduct, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm, readyNotice,
   pinchNeighbor, pinchRefusal, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
 } from './engine';
 
@@ -17,6 +17,8 @@ export interface FarmRow {
 
 export interface FarmStore {
   getFarm(accountId: string): string | null;
+  /** Quando a roça foi mexida pela última vez (null se não existe). */
+  farmUpdatedAt(accountId: string): number | null;
   putFarm(accountId: string, data: string, level: number, at: number): void;
   /** Roças mexidas por último, sem a de `exceptId`. */
   recentFarms(exceptId: string, limit: number): FarmRow[];
@@ -155,6 +157,27 @@ export class FarmService {
     const farm = data && parseFarm(data);
     if (!farm) throw new FarmError('Vizinho não encontrado.');
     return farm;
+  }
+
+  /**
+   * Avisos de "roça pronta" para as contas que pediram. `lastAt`: o último aviso da roça de cada conta.
+   * Só avisa quem saiu da roça há um tempo, no máximo um aviso a cada `FARM_NOTICE.gapMs`, e só
+   * pelo que ficou pronto depois do último aviso e da última vez que a pessoa mexeu na roça.
+   */
+  dueNotices(accountIds: string[], lastAt: (accountId: string) => number | null): { accountId: string; body: string }[] {
+    const now = this.deps.now();
+    const due: { accountId: string; body: string }[] = [];
+    for (const accountId of accountIds) {
+      const last = lastAt(accountId);
+      if (last !== null && now - last < FARM_NOTICE.gapMs) continue;
+      const touched = this.deps.store.farmUpdatedAt(accountId);
+      const data = this.deps.store.getFarm(accountId);
+      const farm = data && parseFarm(data);
+      if (!farm || touched === null || now - touched < FARM_NOTICE.awayMs) continue;
+      const body = readyNotice(farm, Math.max(last ?? 0, touched), now);
+      if (body) due.push({ accountId, body });
+    }
+    return due;
   }
 
   mine(accountId: string): FarmView {
