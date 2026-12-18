@@ -119,6 +119,36 @@ export function Ripe({ crop }: { crop: CropId }) {
   }
 }
 
+/** Rama de folhas no chão, por baixo do que dá rente à terra (jerimum, melancia). */
+function Vine({ crop }: { crop: CropId }) {
+  return (
+    <g stroke={OUT} strokeWidth="2.5" strokeLinejoin="round" fill={LEAF[crop]}>
+      <path d="M14 74 C14 62 28 58 34 66 C30 74 22 78 14 74 Z" />
+      <path d="M86 72 C88 60 74 56 68 64 C72 72 80 76 86 72 Z" />
+      <path d="M30 84 C24 78 30 70 40 74 C40 82 36 86 30 84 Z" />
+      <path d="M72 84 C78 78 72 70 62 74 C62 82 66 86 72 84 Z" />
+      <path d="M18 74 C34 82 66 82 84 72" fill="none" stroke="#3f7f2a" strokeWidth="3" />
+    </g>
+  );
+}
+
+/** Pé de caju: tronco e copa por trás da fruta. */
+function CashewTree() {
+  return (
+    <g stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+      <path d="M50 88 V40" fill="none" stroke="#7a4a2a" strokeWidth="6" />
+      <path d="M22 34 C18 18 36 6 50 12 C64 4 84 16 78 34 C84 46 66 54 50 48 C34 54 16 46 22 34 Z" fill={LEAF.caju} />
+    </g>
+  );
+}
+
+/** A planta madura como fica na roça: o fruto com a planta que dá ele. */
+export function RipeInField({ crop }: { crop: CropId }) {
+  if (crop === 'jerimum' || crop === 'melancia') return <g><Vine crop={crop} /><Ripe crop={crop} /></g>;
+  if (crop === 'caju') return <g><CashewTree /><g transform="translate(14 22) scale(0.72)"><Ripe crop={crop} /></g></g>;
+  return <Ripe crop={crop} />;
+}
+
 /** Planta em crescimento: 0 covinha com semente, 1 broto, 2 pé com folhas. */
 export function Growing({ crop, stage }: { crop: CropId; stage: 0 | 1 | 2 }) {
   const leaf = LEAF[crop];
