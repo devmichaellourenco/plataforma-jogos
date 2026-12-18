@@ -5,7 +5,7 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  ALBUM_PRIZES, ANIMALS, SOILS, CROP, CROPS, DAILY, LUCK, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  ALBUM_PRIZES, ANIMALS, ROCADO, SOILS, CROP, CROPS, DAILY, LUCK, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
   type AnimalProduct, type CropId, type GoalId, type ImprovementId, type ItemId, type ProblemKind, type ProductId,
 } from './crops';
 
@@ -144,6 +144,7 @@ export type FarmAction =
   | { type: 'sellAll' }
   | { type: 'buyPlot'; pay?: Pay }
   | { type: 'upgradeSoil'; plot: number; pay?: Pay }
+  | { type: 'buyRocado'; pay?: Pay }
   | { type: 'buyHouse'; pay?: Pay }
   | { type: 'buyImprovement'; id: ImprovementId; pay?: Pay }
   | { type: 'ripen'; plot: number }
@@ -480,6 +481,13 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       if (next === farm) throw new FarmError('O celeiro está vazio.');
       return next;
     }
+    case 'buyRocado': {
+      if (farm.plots.length > MAX_PLOTS) throw new FarmError('Você já tem o roçado.');
+      if (farm.plots.length < MAX_PLOTS) throw new FarmError(`Encha a horta primeiro: o roçado abre com os ${MAX_PLOTS} canteiros da casa.`);
+      if (levelOf(farm.xp) < ROCADO.level) throw new FarmError(`O roçado só a partir do nível ${ROCADO.level}.`);
+      const paid = charge(farm, ROCADO.price, action.pay, 'o roçado', now);
+      return { ...paid, plots: [...paid.plots, ...Array.from({ length: ROCADO.plots }, () => null)] };
+    }
     case 'upgradeSoil': {
       if (!Number.isInteger(action.plot) || action.plot < 0 || action.plot >= farm.plots.length) throw new FarmError('Canteiro não existe.');
       const tier = soilOf(farm, action.plot);
@@ -493,7 +501,7 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
     }
     case 'buyPlot': {
       const offer = nextPlot(farm);
-      if (!offer || farm.plots.length >= MAX_PLOTS) throw new FarmError('A roça já está no tamanho máximo.');
+      if (!offer || farm.plots.length >= MAX_PLOTS) throw new FarmError('A horta já está no tamanho máximo.');
       if (levelOf(farm.xp) < offer.level) throw new FarmError(`O próximo canteiro só a partir do nível ${offer.level}.`);
       const paid = charge(farm, offer.price, action.pay, 'o canteiro', now);
       return { ...paid, plots: [...paid.plots, null] };

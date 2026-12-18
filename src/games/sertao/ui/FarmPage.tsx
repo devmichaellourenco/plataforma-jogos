@@ -12,7 +12,7 @@ import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
 import { LegalLinks } from '../../../platform/ui/Legal';
-import { ALBUM_PRIZES, CROP, CROPS, SOILS, EXCHANGE, LUCK, NEIGHBOR_GIFTS, RARES, comboXp, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { ALBUM_PRIZES, CROP, CROPS, MAX_PLOTS, ROCADO, SOILS, EXCHANGE, LUCK, NEIGHBOR_GIFTS, RARES, comboXp, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
@@ -26,7 +26,7 @@ import { FarmNotice } from './Notice';
 import { House, lushOf } from './Homestead';
 import { Slider } from './Slider';
 import { clampCamera, COMPACT_BOX, COMPACT_CONTENT, fitBox, homeCamera, MAX_ZOOM, unitsPerPixel, viewBoxOf, WIDE_BOX, zoomAt, type Box, type Camera } from './camera';
-import { Scene, type Effect, type EffectKind } from './Scene';
+import { FIELD_DX, Scene, type Effect, type EffectKind } from './Scene';
 import type { Station, StationId } from './Stations';
 import { musicSaved, saveMusic, setMusic, sfx, sfxCombo, type FarmSound } from './sfx';
 import { TOOLS, toolAction, toolCursor, toolImage, type Tool } from './tools';
@@ -178,6 +178,9 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   const [panel, setPanel] = useState<Panel | null>(null);
   const [visit, setVisit] = useState<Visit | null>(null);
   const [giftOpen, setGiftOpen] = useState(false);
+  /** Qual terreno a câmera mostra: a horta da casa ou o roçado. */
+  const [area, setArea] = useState<'casa' | 'rocado'>('casa');
+  const fieldShift = useTween(area === 'rocado' ? FIELD_DX : 0);
   const [neighbors, setNeighbors] = useState<Neighbor[] | null>(null);
   const [tool, setTool] = useState<Tool>('mao');
   const [seed, setSeed] = useState<CropId | null>(null);
@@ -494,6 +497,11 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
             say(`Abriu ${giftsText(before.inbox)}. Está no celeiro.`);
             break;
           }
+          case 'buyRocado':
+            sfx('buy');
+            setTimeout(() => sfx('level'), 200);
+            setBought({ title: 'Roçado novo!', about: `${ROCADO.plots} canteiros novos esperando semente. Use os botões Horta e Roçado para ir de um terreno ao outro.` });
+            break;
           case 'upgradeSoil': {
             const soil = SOILS[after.plots[action.plot]!.soil]!;
             effect(action.plot, 'bounty', soil.name);
@@ -762,6 +770,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
     try {
       const v = await farmApi.visit(n.accountId);
       setGiftOpen(false);
+      setArea('casa');
       setVisit(v);
       show(v.me);
       setPanel(null);
@@ -839,6 +848,13 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
     { id: 'vizinhos', name: 'Vizinhos', icon: <NeighborsIcon />, alert: view.inbox.length > 0 },
     { id: 'ajuda', name: 'Ajuda', icon: <HelpIcon /> },
   ].filter((r) => !narrow || r.id !== 'ajuda') as typeof rail;
+  const goArea = (to: 'casa' | 'rocado') => {
+    play('tap');
+    setSelected(null);
+    setSeedFor(null);
+    setCam(homeCamera(camBox));
+    setArea(to);
+  };
   const zoomBy = (k: number) => {
     const rect = svgRect();
     if (rect) setCam(zoomAt(cam, camBox, rect, rect.left + rect.width / 2, rect.top + rect.height / 2, cam.zoom * k));
@@ -869,7 +885,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
           lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
           stations={stations} onStation={visit ? undefined : onStation}
-          orchardReady={!visit && view.orchardReady} onOrchard={visit ? undefined : (el) => { if (view.orchardReady) orchard(el); else { play('tap'); say('O pomar dá cajus de novo amanhã.'); } }} viewBox={viewBoxOf(clampCamera(cam, camBox), camBox)}
+          orchardReady={!visit && view.orchardReady} onOrchard={visit ? undefined : (el) => { if (view.orchardReady) orchard(el); else { play('tap'); say('O pomar dá cajus de novo amanhã.'); } }} viewBox={viewBoxOf(clampCamera(cam, camBox), camBox, fieldShift)}
           forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
           selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
           cursor={visit ? toolCursor('mao') : toolCursor(tool)} touchAction="none"
@@ -884,6 +900,11 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
             title={giftsText(view.inbox)}>
             <ParcelIcon />
             <span><b>{view.inbox.length === 1 ? `Presente de ${view.inbox[0]!.fromName}` : `${view.inbox.length} presentes de vizinhos`}</b><small>Toque para abrir</small></span>
+          </button>
+        )}
+        {(!visit || visit.farm.plots.length > MAX_PLOTS) && (
+          <button type="button" className={`area-switch ${area}`} onClick={() => goArea(area === 'casa' ? 'rocado' : 'casa')}>
+            {area === 'casa' ? <>Roçado <span aria-hidden="true">›</span></> : <><span aria-hidden="true">‹</span> Horta</>}
           </button>
         )}
         <div className="zoom-ctl" role="group" aria-label="Aproximar a roça">
@@ -952,6 +973,18 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           </>
         ) : (
           <>
+            {area === 'rocado' && view.plots.length <= MAX_PLOTS && (
+              <section className="rocado-sale">
+                <div>
+                  <b>Roçado à venda</b>
+                  <p>Mais {ROCADO.plots} canteiros, longe da casa. Abre com a horta cheia ({view.plots.length} de {MAX_PLOTS} canteiros) e a partir do nível {ROCADO.level}.</p>
+                </div>
+                <button type="button" className="primary" disabled={view.plots.length < MAX_PLOTS || view.level < ROCADO.level || view.coins < ROCADO.price}
+                  onClick={(e) => run({ type: 'buyRocado' }, null, e.currentTarget.getBoundingClientRect())}>
+                  Comprar: <CoinIcon size={14} /> {ROCADO.price.toLocaleString('pt-BR')}
+                </button>
+              </section>
+            )}
             {sel?.crop && (
               <section className="plot-info">
                 <CropIcon crop={sel.crop} size={44} />
@@ -1108,6 +1141,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                   <li><b>Todo dia:</b> presente do dia, pedidos do atravessador (pagam mais que o celeiro) e os bichos da Produção.</li>
                   <li><b>Metas:</b> cada meta dá medalhas de bronze, prata e ouro, com tostões e adubo.</li>
                   <li><b>Vizinhos:</b> visite roças para ajudar (rende experiência e tostões) e beliscar um pouquinho do que está maduro. Em Vizinhos, "Mandar convite" faz de um amigo seu vizinho fixo.</li>
+                  <li><b>Roçado:</b> com a horta cheia e nível {ROCADO.level}, compre o roçado: mais {ROCADO.plots} canteiros num terreno à parte. O botão Roçado / Horta, no canto da cena, leva de um ao outro.</li>
                   <li><b>Terra:</b> toque num canteiro com a Mão para ver a terra dele. Terra adubada e terra de massapê fazem crescer mais rápido e dar mais, para sempre naquele canteiro.</li>
                   <li><b>Pés que rebrotam:</b> caju e umbu dão 3 colheitas. Depois de colher, o pé fica e dá de novo em menos tempo.</li>
                   <li><b>Colheita caprichada:</b> às vezes um canteiro sai farto e dá o dobro. Colher um atrás do outro faz sequência e rende experiência a mais. E de vez em quando sai uma colheita rara, que vira figurinha no álbum (em Metas), com prêmio a cada tanto de figurinhas.</li>

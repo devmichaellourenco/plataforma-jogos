@@ -521,3 +521,11 @@
 .soil-next { opacity: .7; }
 .regrow-tag { background: #8a5a2e !important; color: #fff !important; }
 .soil-row > span:nth-child(2) { flex: 1 1 0; min-width: 0; } .seeds .soil-row > span:nth-child(2) { flex: 0 1 auto; }
+
+/* Roçado: botão de trocar de terreno e a venda */
+.area-switch { position: absolute; z-index: 3; right: 96px; bottom: 14px; display: inline-flex; align-items: center; gap: 6px; font: 400 20px/1 'Lilita One', sans-serif; padding: 8px 16px; background: var(--yellow); border: 3px solid var(--line); border-radius: 999px; box-shadow: 0 4px 0 var(--line); }
+.area-switch span { font-size: 26px; line-height: .6; }
+.rocado-sale { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 auto 8px; max-width: 680px; background: var(--card); border: 3px solid var(--line); border-radius: 18px; padding: 10px 16px; }
+.rocado-sale > div { flex: 1 1 260px; } .rocado-sale p { margin: 2px 0 0; font-size: 14px; }
+.rocado-sale button { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 640px) { .area-switch { right: auto; left: 6px; bottom: 12px; font-size: 17px; padding: 6px 12px; } }

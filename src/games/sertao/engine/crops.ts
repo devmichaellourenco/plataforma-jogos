@@ -84,6 +84,13 @@ export const PLOT_PRICES: readonly { price: number; level: number }[] = [
 
 export const MAX_PLOTS = START_PLOTS + PLOT_PRICES.length;
 
+/**
+ * Roçado: um segundo terreno, longe da casa, com canteiros próprios. Abre com a horta cheia,
+ * a partir do nível pedido, de uma vez. Os canteiros dele vêm depois dos da horta na lista.
+ */
+export const ROCADO = { level: 14, price: 8000, plots: 12 };
+export const ALL_PLOTS = MAX_PLOTS + ROCADO.plots;
+
 /** Vizinhança: ajuda que rende por dia, beliscadas por dia e quanto de um canteiro os vizinhos podem levar. */
 export const NEIGHBORS = {
   helpsPerDay: 20,
