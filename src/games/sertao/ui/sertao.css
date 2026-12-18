@@ -534,3 +534,24 @@
 .flag { transform-box: fill-box; transform-origin: 50% 0; animation: flag-sway 2.4s ease-in-out infinite; }
 @keyframes flag-sway { 50% { transform: rotate(7deg); } }
 @media (prefers-reduced-motion: reduce) { .flag { animation: none; } }
+
+/* Usabilidade (18/12): maduro brilha na beirada do canteiro; "Mais" guarda as ferramentas de um serviço só;
+   a barra de nível diz o que vem; no celular os painéis viram uma coluna de ícones à direita. */
+.ripe-glow { pointer-events: none; animation: sertao-ripe-glow 1.4s ease-in-out infinite; }
+@keyframes sertao-ripe-glow { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+.station-hint { font: 800 13px Figtree, sans-serif; }
+.toolbar .more-tools b { display: grid; place-items: center; width: 32px; height: 32px; font: 800 22px/1 Figtree, sans-serif; letter-spacing: -1px; }
+.hud-me .next-unlock { font: 700 12px/1.2 Figtree, sans-serif; color: #2f6b1f; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .ripe-glow { animation: none; opacity: .9; } }
+@media (max-width: 640px) {
+  .farm-rail { top: 54px; left: auto; right: 6px; display: grid; grid-auto-flow: row; grid-auto-columns: auto; gap: 5px; }
+  .farm-rail button { flex: none; width: 42px; height: 42px; padding: 0; border-radius: 50%; place-content: center; }
+  .farm-rail button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .farm-rail button svg { width: 24px; height: 24px; }
+  .zoom-ctl { right: 8px; top: auto; bottom: 132px; grid-auto-flow: row; }
+  .gift-parcel { top: 58px; }
+  .sertao.full .hud-me .lvl small.xp-num { display: none; }
+  .sertao.full .hud-me > span:not(.avatar) > .next-unlock { flex: 0 1 auto; min-width: 0; max-width: 34vw; font-size: 11px; }
+  .sertao.full .hud-me .lvl { min-width: 84px; } .sertao.full .hud-me .lvl-badge { flex: none; }
+  .hud-me .next-unlock { max-width: 150px; }
+}

@@ -112,6 +112,8 @@ export interface SceneProps {
   /** Lugares da produção (galinheiro, curral, casa de farinha) e o toque neles (sem toque na visita). */
   stations?: readonly Station[];
   onStation?: (id: StationId, el: Element) => void;
+  /** Balões da produção com a palavra "Recolher" (até a pessoa recolher pela primeira vez). */
+  stationHint?: boolean;
   /** Pomar com caju para colher hoje, e o toque nele (sem isto, visita: só desenho). */
   orchardReady?: boolean;
   onOrchard?: (el: Element) => void;
@@ -475,17 +477,6 @@ function Pill({ text, y, tone = 'cream', k = 1 }: { text: string; y: number; ton
   );
 }
 
-/** Selo de "pronta para colher", no lugar do anel quando ele enche (com muitas maduras, etiquetas iam encher a tela). */
-function RipeBadge({ y, k = 1 }: { y: number; k?: number }) {
-  return (
-    <g transform={`translate(0 ${y}) scale(${k})`} className="ripe-badge">
-      <circle r="11" fill="#4f8f3a" stroke={OUT} strokeWidth="2" />
-      <path d="M-5 0 L-1.5 4 L5.5 -4" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-    </g>
-  );
-}
-
-/** Anel que enche conforme a planta cresce (0 a 1). */
 function ProgressRing({ value, y, k = 1 }: { value: number; y: number; k?: number }) {
   const v = Math.max(0, Math.min(1, value));
   return (
@@ -592,7 +583,7 @@ function NightLight() {
 }
 
 /** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
-export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, orchardReady = false, onOrchard, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
+export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, stationHint = false, orchardReady = false, onOrchard, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
   const hour = hourOf(now);
   const night = phaseOf(hour) === 'noite';
   const k = compact ? 1.5 : 1;
@@ -645,7 +636,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         <ellipse cx="180" cy="430" rx="11" ry="7" />
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
-      <Stations stations={stations} onStation={onStation} compact={compact} />
+      <Stations stations={stations} onStation={onStation} compact={compact} hint={stationHint && !!onStation} />
       <Rocado owned={plots.length > MAX_PLOTS} sign={sign && plots.length > MAX_PLOTS ? `Roçado de ${sign.replace(/^Roça de /, '')}` : undefined} />
       {night && <NightLight />}
 
@@ -688,6 +679,8 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
               </g>
               <path d={`M${-(TILE_W - 8) / 2 + 8} -2 L0 ${-(TILE_H - 4) / 2 + 3} L${(TILE_W - 8) / 2 - 8} -2`} fill="none" stroke="#fff" strokeWidth="2" opacity=".16" strokeLinejoin="round" />
               {!dry && plot.soil > 0 && <SoilMarks tier={plot.soil} />}
+              {/* maduro: a beirada do canteiro brilha, sem selo por cima da planta */}
+              {ripe && (!visiting || pinch) && <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill="#ffe15a" fillOpacity=".12" stroke="#ffe15a" strokeWidth="3.5" strokeLinejoin="round" className="ripe-glow" />}
               {selected === i && <polygon points={diamond(TILE_W - 2, TILE_H + 2)} fill="none" stroke="#ffe15a" strokeWidth="4" className="select-ring" />}
               {plot.crop && ROW.map((spot, n) => (
                 <g key={n} transform={at(spot, stage === 3 ? 0.74 : 0.7 + stage * 0.04)}>
@@ -720,7 +713,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
               {!visiting && !ripe && plot.problems.length > 0 && <Pill text={PROBLEMS[plot.problems[0]!].name + (plot.problems.length > 1 ? ' +1' : '')} y={-96} tone="yellow" k={k} />}
               {visiting && ripe && plot.canPinch && <Pill text="Beliscar" y={-96} tone="green" k={k} />}
               {visiting && !ripe && plot.problems.length > 0 && <Pill text="Ajudar" y={-96} tone="yellow" k={k} />}
-              {!visiting && ripe && (selected === i ? <Pill text="Colher" y={-96} tone="green" k={k} /> : <RipeBadge y={TILE_H / 2 + 2} k={k} />)}
+              {!visiting && ripe && selected === i && <Pill text="Colher" y={-96} tone="green" k={k} />}
             </g>
           );
         })}

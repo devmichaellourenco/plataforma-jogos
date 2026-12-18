@@ -29,7 +29,7 @@ import { clampCamera, COMPACT_BOX, COMPACT_CONTENT, fitBox, homeCamera, MAX_ZOOM
 import { FIELD_DX, Scene, type Effect, type EffectKind } from './Scene';
 import type { Station, StationId } from './Stations';
 import { musicSaved, saveMusic, setMusic, sfx, sfxCombo, type FarmSound } from './sfx';
-import { TOOLS, toolAction, toolCursor, toolImage, type Tool } from './tools';
+import { MAIN_TOOLS, TOOLS, toolAction, toolCursor, toolImage, type Tool } from './tools';
 import { captureInvite, clearInvite, pendingInvite } from './invite';
 import { Neighbors } from './Neighbors';
 
@@ -53,6 +53,21 @@ const WRONG_TOOL: Partial<Record<Tool, string>> = {
   enxada: 'A enxada é para o mato.', regador: 'O regador é para a terra seca.', catar: 'Catar é para a lagarta.',
   colher: 'O cesto é para o que já está maduro.', semente: 'A semente vai num canteiro vazio.',
 };
+
+/** O que o próximo nível com novidade libera (plantas, casa, melhorias, terra, roçado), para a barra de nível prometer algo. */
+const UNLOCKS: readonly { level: number; name: string }[] = [
+  ...CROPS.map((c) => ({ level: c.level, name: c.name })),
+  ...HOUSES.map((h) => ({ level: h.level, name: h.name })),
+  ...IMPROVEMENTS.map((i) => ({ level: i.level, name: i.name })),
+  ...SOILS.map((t) => ({ level: t.level, name: t.name })),
+  { level: ROCADO.level, name: 'Roçado' },
+];
+function nextUnlock(level: number): { level: number; names: string[] } | null {
+  const ahead = UNLOCKS.filter((u) => u.level > level);
+  if (!ahead.length) return null;
+  const next = Math.min(...ahead.map((u) => u.level));
+  return { level: next, names: ahead.filter((u) => u.level === next).map((u) => u.name) };
+}
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -183,6 +198,10 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   const fieldShift = useTween(area === 'rocado' ? FIELD_DX : 0);
   const [neighbors, setNeighbors] = useState<Neighbor[] | null>(null);
   const [tool, setTool] = useState<Tool>('mao');
+  // Ferramentas de um serviço só (enxada, regador, catar, cesto): escondidas até a pessoa pedir.
+  const [moreTools, setMoreTools] = useState(false);
+  // Até a primeira recolhida, os balões do galinheiro e do curral dizem "Recolher".
+  const [collectHint, setCollectHint] = useState(() => { try { return localStorage.getItem('sertao-recolheu') !== '1'; } catch { return false; } });
   const [seed, setSeed] = useState<CropId | null>(null);
   /** Canteiro vazio tocado com a mão: a semente escolhida vai para ele. */
   const [seedFor, setSeedFor] = useState<number | null>(null);
@@ -227,7 +246,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
     const measure = () => {
       if (!matchMedia(NARROW).matches) return;
       const r = svg.getBoundingClientRect();
-      const rail = document.querySelector('.farm-rail')?.getBoundingClientRect();
+      const rail = document.querySelector('.farm-hud')?.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return;
       const top = Math.max(0, (rail ? rail.bottom - r.top : 0) + 6);
       const next = fitBox(COMPACT_CONTENT, r.width, r.height, top, 62);
@@ -795,6 +814,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
 
   if (!view) return <p className="sertao-wait">Abrindo a porteira...</p>;
 
+  const nextUp = nextUnlock(view.level);
   const levelPct = Math.min(100, ((view.xp - view.levelFrom) / (view.levelTo - view.levelFrom)) * 100);
   const barn = (Object.entries(view.barn) as [CropId, number][]).filter(([, n]) => n > 0);
   const goods = (Object.entries(view.products) as [ProductId, number][]).filter(([, n]) => n > 0);
@@ -831,6 +851,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
     : myStations;
   /** Toque num lugar da produção: recolhe o que está pronto; senão abre o painel com o tempo que falta. */
   const onStation = (id: StationId, el: Element) => {
+    if (collectHint) { setCollectHint(false); try { localStorage.setItem('sertao-recolheu', '1'); } catch { /* sem armazenamento, a dica volta na próxima visita */ } }
     const st = myStations.find((x) => x.id === id);
     if (st?.owned && st.ready > 0) { run({ type: 'collect', product: id }, null, el.getBoundingClientRect()); return; }
     play('tap');
@@ -884,7 +905,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           plots={visit ? visit.farm.plots : view.plots} now={now} visiting={!!visit} compact={narrow}
           house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
           lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
-          stations={stations} onStation={visit ? undefined : onStation}
+          stations={stations} onStation={visit ? undefined : onStation} stationHint={collectHint}
           orchardReady={!visit && view.orchardReady} onOrchard={visit ? undefined : (el) => { if (view.orchardReady) orchard(el); else { play('tap'); say('O pomar dá cajus de novo amanhã.'); } }} viewBox={viewBoxOf(clampCamera(cam, camBox), camBox, fieldShift)}
           forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
           selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
@@ -932,8 +953,9 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
               <span className="lvl" title={`${view.xp} de experiência`}>
                 <span className="lvl-badge">{view.level}</span>
                 <span className="xp-bar"><span style={{ width: `${levelPct}%` }} /></span>
-                <small>{view.xp - view.levelFrom}/{view.levelTo - view.levelFrom}</small>
+                <small className="xp-num">{view.xp - view.levelFrom}/{view.levelTo - view.levelFrom}</small>
               </span>
+              {nextUp && <small className="next-unlock" title={`No nível ${nextUp.level} libera: ${nextUp.names.join(', ')}`}>Nível {nextUp.level}: {nextUp.names.slice(0, 2).join(' e ')}{nextUp.names.length > 2 ? ` +${nextUp.names.length - 2}` : ''}</small>}
             </span>
           </div>
         )}
@@ -1058,7 +1080,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
               <p className={`tool-hint ${hintOn ? '' : 'off'}`} role="status">{TOOLS.find((t) => t.id === tool)!.hint}{tool !== 'mao' && ' Arraste por cima dos canteiros para fazer vários de uma vez.'}</p>
             )}
             <Slider className="toolbar" role="toolbar" aria-label="Ferramentas">
-              {TOOLS.map((t) => (
+              {TOOLS.filter((t) => moreTools || MAIN_TOOLS.includes(t.id) || t.id === tool).map((t) => (
                 <button key={t.id} type="button" aria-pressed={tool === t.id} title={t.hint}
                   onClick={() => { sfx('tool'); setTool(t.id); setSelected(null); setSeedFor(null); }}>
                   {t.id === 'semente' && seed ? <CropIcon crop={seed} size={32} /> : <img src={toolImage(t.id)} alt="" width="32" height="32" />}
@@ -1066,6 +1088,10 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                   <span>{t.id === 'semente' && seed ? CROP[seed].name : t.name}</span>
                 </button>
               ))}
+              <button type="button" className="more-tools" aria-expanded={moreTools} title={moreTools ? 'Guardar a enxada, o regador, o catar e o cesto' : 'Enxada, regador, catar e cesto'}
+                onClick={() => { sfx('tool'); setMoreTools(!moreTools); if (moreTools && !MAIN_TOOLS.includes(tool)) setTool('mao'); }}>
+                <b aria-hidden="true">{moreTools ? '‹' : '···'}</b><span>{moreTools ? 'Menos' : 'Mais'}</span>
+              </button>
               {!narrow && <button type="button" className="harvest-all" disabled={!anyRipe} onClick={harvestAll}>Colher tudo</button>}
               {!narrow && careCount > 0 && <button type="button" className="care-all" onClick={careAll}>Cuidar de tudo</button>}
               {view.orchardReady && (
