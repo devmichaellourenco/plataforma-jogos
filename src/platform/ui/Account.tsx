@@ -88,7 +88,7 @@ export function LoginModal({ onClose, reason }: { onClose: () => void; reason?: 
               {busy ? 'Mandando...' : 'Mandar código'}
             </button>
             <p className="login-privacy">
-              Ao entrar, você aceita a <a href="?privacidade" target="_blank" rel="noopener">política de privacidade</a>.
+              Ao entrar, você aceita os <a href="?termos" target="_blank" rel="noopener">termos de uso</a> e a <a href="?privacidade" target="_blank" rel="noopener">política de privacidade</a>.
             </p>
           </form>
         ) : (
@@ -138,13 +138,14 @@ const dateTime = (at: number | string) =>
   new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 /** Perfil: apelido, estatísticas, pontos, partidas para rever, aparelhos e limites. */
-export function ProfilePanel({ onClose, onWallet, onReplay, onPrivacy, gameTitle = () => '' }: {
+export function ProfilePanel({ onClose, onWallet, onReplay, onPrivacy, onTerms, gameTitle = () => '' }: {
   onClose: () => void;
   /** Nome do jogo pelo id, para a lista de partidas. */
   gameTitle?: (gameId: string) => string;
   onWallet: () => void;
   onReplay: (matchId: string) => void;
   onPrivacy: () => void;
+  onTerms: () => void;
 }) {
   const { me } = useAccount();
   const [tab, setTab] = useState<ProfileTab>('perfil');
@@ -164,7 +165,7 @@ export function ProfilePanel({ onClose, onWallet, onReplay, onPrivacy, gameTitle
         {tab === 'partidas' && <MatchesTab onReplay={onReplay} gameTitle={gameTitle} />}
         {tab === 'aparelhos' && <DevicesTab onClose={onClose} />}
         {tab === 'limites' && <LimitsTab />}
-        {tab === 'dados' && <DataTab onClose={onClose} onPrivacy={onPrivacy} />}
+        {tab === 'dados' && <DataTab onClose={onClose} onPrivacy={onPrivacy} onTerms={onTerms} />}
         <button type="button" className="link" onClick={onClose}>
           Fechar
         </button>
@@ -419,7 +420,7 @@ function LimitsTab() {
 }
 
 /** Baixar os dados e excluir a conta. */
-function DataTab({ onClose, onPrivacy }: { onClose: () => void; onPrivacy: () => void }) {
+function DataTab({ onClose, onPrivacy, onTerms }: { onClose: () => void; onPrivacy: () => void; onTerms: () => void }) {
   const { api, logout } = useAccount();
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState('');
@@ -459,6 +460,7 @@ function DataTab({ onClose, onPrivacy }: { onClose: () => void; onPrivacy: () =>
       <p className="profile-hint">Veja o que guardamos e por quanto tempo, ou baixe tudo num arquivo.</p>
       <div className="row">
         <button type="button" onClick={() => { play('tap'); onPrivacy(); }}>Política de privacidade</button>
+        <button type="button" onClick={() => { play('tap'); onTerms(); }}>Termos de uso</button>
         <button type="button" onClick={download} data-testid="export-data">Baixar meus dados</button>
       </div>
 

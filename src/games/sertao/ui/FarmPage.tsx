@@ -11,6 +11,7 @@ import { PlayerAvatar } from '../../../platform/ui/Avatar';
 import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
+import { LegalLinks } from '../../../platform/ui/Legal';
 import { CROP, CROPS, EXCHANGE, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
@@ -1018,10 +1019,12 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                   <li><b>Colher e vender:</b> o que brilha está maduro. A colheita vai para o celeiro, e lá vira tostões.</li>
                   <li><b>Todo dia:</b> presente do dia, pedidos do atravessador (pagam mais que o celeiro) e os bichos da Produção.</li>
                   <li><b>Metas:</b> cada meta dá medalhas de bronze, prata e ouro, com tostões e adubo.</li>
+                  <li><b>Vizinhos:</b> visite roças para ajudar (rende experiência e tostões) e beliscar um pouquinho do que está maduro. Em Vizinhos, "Mandar convite" faz de um amigo seu vizinho fixo.</li>
                   <li><b>Joias:</b> só adiantam o caminho. Tudo também se consegue com tostões e tempo.</li>
                 </ul>
                 <button type="button" onClick={() => { setPanel(null); setTour(true); }}>Rever a visita guiada</button>
                 <p className="sertao-note">Os tostões são do Sertão Fértil: não se compram e não viram dinheiro. As joias só valem na roça.</p>
+                <p className="sertao-note"><LegalLinks /></p>
               </section>
             )}
           </div>
