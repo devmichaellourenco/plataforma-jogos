@@ -4,6 +4,8 @@
  */
 const OUT = '#3a120d';
 
+const STEPS: readonly [number, number, number][] = [[196, 326, 11], [168, 338, 12], [140, 352, 11], [118, 374, 12], [102, 402, 11], [95, 432, 12], [96, 462, 11], [102, 494, 12], [116, 524, 11], [124, 554, 12], [118, 584, 11]];
+
 /** Caminho de terra batida que sai da porta da casa, contorna o canto da roça e desce para a frente da cena. */
 export function DirtPath() {
   const d = 'M210 318 C180 336 140 340 118 372 C96 404 92 440 96 480 C100 522 132 540 120 580 C112 612 84 636 70 664';
@@ -12,6 +14,10 @@ export function DirtPath() {
       <path d={d} stroke={OUT} strokeWidth="38" />
       <path d={d} stroke="#e6bd83" strokeWidth="33" />
       <path d={d} stroke="#d9a868" strokeWidth="12" strokeDasharray="2 26" />
+      {/* lajes de pedra ao longo do caminho (elipses 2:1, como tudo que deita no chão) */}
+      <g fill="#cdbfa6" stroke={OUT} strokeWidth="2">
+        {STEPS.map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={r} ry={r / 2} fill={i % 2 ? '#cdbfa6' : '#bfae92'} />)}
+      </g>
     </g>
   );
 }
