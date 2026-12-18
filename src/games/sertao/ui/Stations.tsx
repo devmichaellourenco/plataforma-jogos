@@ -5,6 +5,7 @@
  * Só desenho: tocar avisa a página, que envia a mesma ação do painel Produção.
  */
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { IsoHouse, P, Rails, iso, type HouseSpec } from './iso';
 
 const OUT = '#3a120d';
 
@@ -24,21 +25,22 @@ export interface Station {
 const SPOT: Record<StationId, { x: number; y: number; bubble: [number, number]; name: string; sign: string }> = {
   ovo: { x: 236, y: 525, bubble: [236, 443], name: 'Galinheiro', sign: 'Galinheiro' },
   leite: { x: 931, y: 380, bubble: [931, 300], name: 'Curral das cabras', sign: 'Curral' },
-  farinha: { x: 29, y: 290, bubble: [29, 190], name: 'Casa de farinha', sign: 'Farinha' },
+  farinha: { x: 52, y: 292, bubble: [52, 182], name: 'Casa de farinha', sign: 'Farinha' },
 };
 
 /**
  * No celular a câmera chega perto dos canteiros e corta os lados da cena; em pé, sobra chão embaixo.
  * Então, na cena compacta, o galinheiro, o curral e a casa de farinha descem para esse chão.
  */
-const COMPACT_SHIFT: Record<StationId, [number, number]> = { ovo: [-36, 125], leite: [-231, 320], farinha: [401, 416] };
+const COMPACT_SHIFT: Record<StationId, [number, number]> = { ovo: [-36, 125], leite: [-231, 320], farinha: [378, 414] };
 export const stationShift = (id: StationId, compact: boolean): [number, number] => (compact ? COMPACT_SHIFT[id] : [0, 0]);
 
-function Hen({ x, y, flip, delay }: { x: number; y: number; flip?: boolean; delay: number }) {
+function Hen({ x, y, flip, delay, k = 1 }: { x: number; y: number; flip?: boolean; delay: number; k?: number }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${flip ? -0.8 : 0.8} 0.8)`}>
+    <g transform={`translate(${x} ${y}) scale(${flip ? -k : k} ${k})`}>
       <g className="chicken" style={{ animationDelay: `${delay}s` }} stroke={OUT} strokeWidth="2" strokeLinejoin="round">
         <path d="M-14 -14 C-14 -26 4 -28 10 -20 L14 -30 C22 -32 24 -22 18 -18 C20 -6 10 0 -2 0 C-12 0 -16 -6 -14 -14 Z" fill={flip ? '#c9824a' : '#fff6e8'} />
+        <path d="M-6 -14 C-2 -8 6 -8 8 -14" fill="none" stroke={flip ? '#a86434' : '#e0d2bc'} strokeWidth="2" />
         <path d="M14 -30 L16 -36 L19 -31 L22 -35 L22 -29" fill="#e23b2a" strokeWidth="1.5" />
         <path d="M22 -25 L28 -23 L22 -21 Z" fill="#f2a524" strokeWidth="1.5" />
         <circle cx="18" cy="-26" r="1.3" fill={OUT} stroke="none" />
@@ -48,29 +50,50 @@ function Hen({ x, y, flip, delay }: { x: number; y: number; flip?: boolean; dela
   );
 }
 
-/** Galinheiro de taipa com cercado e três galinhas ciscando. */
+const COOP_HOUSE: HouseSpec = {
+  w: 38, d: 32, h: 28, ridge: 16, wall: '#e0b27a', side: '#c9955a', roof: '#c4512b', roofDark: '#a8401f',
+  front: () => (
+    <>
+      <path d="M12 0 V-12 a6 6 0 0 1 12 0 V0 Z" fill="#5a3418" />
+      <path d="M3 -21 H35" stroke="#b98a55" strokeWidth="2" />
+    </>
+  ),
+  side_: () => <rect x="10" y="-20" width="11" height="8" fill="#5a3418" />,
+};
+
+/** Galinheiro: cercado de varas, casinha de taipa com rampa, ninho, cocho e as galinhas ciscando. */
 function Coop({ ready }: { ready: number }) {
+  const B: [number, number] = [0, 42];
+  const R = iso(B, 76, 0);
+  const L = iso(B, 0, 76);
+  const T = iso(B, 76, 76);
   return (
     <g>
-      <g stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
-        {/* cercado */}
-        <path d="M-70 6 L0 -28 L70 6 L0 40 Z" fill="#d9a563" />
-        <path d="M-70 6 L0 40 L70 6" fill="none" stroke="#8a5a2e" strokeWidth="3" transform="translate(0 -12)" />
-        {([[-70, 6], [-35, 23], [0, 40], [35, 23], [70, 6]] as const).map(([x, y]) => <rect key={x} x={x - 2.5} y={y - 20} width="5" height="22" fill="#a06a36" />)}
-        {/* casinha */}
-        <path d="M-40 -14 V-48 L-18 -60 L4 -48 V-14 Z" fill="#e0b27a" />
-        <path d="M-46 -44 L-18 -70 L10 -44" fill="#c4512b" strokeWidth="3" />
-        <path d="M-24 -14 V-34 A6 6 0 0 1 -12 -34 V-14 Z" fill="#5a3418" />
-        <path d="M-12 -18 L6 -4" stroke="#8a5a2e" strokeWidth="3" />
+      <polygon points={P([B, R, T, L])} fill="#d9a563" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round" />
+      <g fill="#c48d4c">{[[-30, 14], [12, 30], [30, 4], [-6, -4]].map(([x, y]) => <ellipse key={`${x}`} cx={x} cy={y} rx="5" ry="2" />)}</g>
+      <Rails pts={[L, T, R]} h={20} />
+      <g transform="translate(-8 -14)" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+        <IsoHouse spec={COOP_HOUSE} night={false} />
+        <path d="M18 -9 L32 6" stroke={OUT} strokeWidth="7" strokeLinecap="round" />
+        <path d="M18 -9 L32 6" stroke="#a06a36" strokeWidth="4" strokeLinecap="round" />
+      </g>
+      {/* cocho de milho e vasilha d'água */}
+      <g stroke={OUT} strokeWidth="2" strokeLinejoin="round">
+        <polygon points={P([[-46, 16], [-26, 6], [-20, 9], [-40, 19]])} fill="#8a5a2e" />
+        <path d="M-44 15 L-26 7" stroke="#f3d36b" strokeWidth="3" />
+        <ellipse cx="-4" cy="30" rx="10" ry="4" fill="#8fd4f5" />
       </g>
       {/* ninho com os ovos prontos */}
-      <g transform="translate(30 2)" stroke={OUT} strokeWidth="2">
+      <g transform="translate(46 12)" stroke={OUT} strokeWidth="2">
         <ellipse cx="0" cy="0" rx="17" ry="7" fill="#c9a05a" />
+        <path d="M-15 -2 C-8 2 8 2 15 -2" stroke="#e6c27a" strokeWidth="2" fill="none" />
         {Array.from({ length: Math.min(ready, 4) }, (_, i) => <ellipse key={i} cx={-9 + i * 6} cy={-4 - (i % 2) * 2} rx="4" ry="5" fill="#fff4dc" strokeWidth="1.5" />)}
       </g>
-      <Hen x={-50} y={22} delay={0} />
-      <Hen x={14} y={30} flip delay={0.7} />
-      <Hen x={48} y={18} delay={1.3} />
+      <Hen x={-44} y={34} delay={0} />
+      <Hen x={-16} y={22} flip delay={1.9} />
+      <Hen x={14} y={40} flip delay={0.7} />
+      <Hen x={58} y={34} delay={1.3} />
+      <Rails pts={[L, B, R]} h={10} rails={1} />
     </g>
   );
 }
