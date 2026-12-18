@@ -95,6 +95,7 @@ export interface AccountDeps {
 
 export type AccountErrorCode =
   | 'INVALID_EMAIL'
+  | 'MAIL_FAILED'
   | 'TOO_SOON'
   | 'TOO_MANY'
   | 'INVALID_CODE'
@@ -106,8 +107,8 @@ export class AccountError extends Error {
   readonly code: AccountErrorCode;
   /** Quando dá para tentar de novo (TOO_SOON, TOO_MANY). */
   readonly retryInMs: number | undefined;
-  constructor(code: AccountErrorCode, message: string, retryInMs?: number) {
-    super(message);
+  constructor(code: AccountErrorCode, message: string, retryInMs?: number, cause?: unknown) {
+    super(message, cause === undefined ? undefined : { cause });
     this.name = 'AccountError';
     this.code = code;
     this.retryInMs = retryInMs;

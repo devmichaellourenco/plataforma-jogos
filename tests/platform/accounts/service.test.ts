@@ -48,6 +48,17 @@ describe('conta sem senha', () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => { t = setup(); });
 
+  it('e-mail que não sai vira erro claro (MAIL_FAILED), com a causa guardada para o log', async () => {
+    const { store } = t;
+    const failing = new AccountService({
+      store, now: () => Date.parse('2026-12-15T12:00:00Z'), randomCode: () => '111111', randomToken: () => 'tk', randomId: () => 'id',
+      hash: (x) => x, sendCode: async () => { throw new Error('Falha ao mandar e-mail: 403 recusado'); }, sendNotice: async () => {},
+    });
+    const err = await expectError(failing.requestCode('a@b.com', 'ip'), 'MAIL_FAILED');
+    expect(err.message).toBe('Não consegui mandar o código para este e-mail agora. Tente de novo em alguns minutos.');
+    expect((err.cause as Error).message).toContain('403');
+  });
+
   it('primeira entrada cria a conta, abre a sessão e dá as boas-vindas uma vez', async () => {
     await t.service.requestCode('  Maria.Souza@Exemplo.com ', '1.1.1.1');
     expect(t.sent[0]!.email).toBe('maria.souza@exemplo.com');
