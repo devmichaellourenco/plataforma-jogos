@@ -2,10 +2,10 @@
  * O que a roça vai ganhando com o tempo: a casa (da taipa à sede da fazenda), as melhorias da terra
  * e o verde, que cresce com o nível e com as melhorias. Só desenha; o que a roça tem vem da visão.
  */
-import type { ReactNode } from 'react';
 import type { ImprovementId } from '../engine';
 import { IMPROVEMENTS } from '../engine';
 
+import { Door, IsoHouse, P, Rails, Window, iso, type HouseSpec } from './iso';
 import { stationShift } from './Stations';
 
 const OUT = '#3a120d';
@@ -20,65 +20,6 @@ export function mix(a: string, b: string, t: number): string {
   const p = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
   return `#${[0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16).padStart(2, '0')).join('')}`;
 }
-
-function Window({ x, y, w = 28, h = 26, night, shutters }: { x: number; y: number; w?: number; h?: number; night: boolean; shutters?: string }) {
-  return (
-    <g>
-      {shutters && <><rect x={x - 9} y={y} width="9" height={h} fill={shutters} /><rect x={x + w} y={y} width="9" height={h} fill={shutters} /></>}
-      <rect x={x} y={y} width={w} height={h} fill={night ? '#ffd56a' : '#3b2414'} className={night ? 'window-lit' : undefined} />
-      <path d={`M${x + w / 2} ${y} V${y + h} M${x} ${y + h / 2} H${x + w}`} strokeWidth="2" />
-    </g>
-  );
-}
-
-/**
- * A casa é desenhada na mesma perspectiva dos canteiros (isométrica): parede da frente ao longo da roça,
- * empena do lado esquerdo e telhado de duas águas. Cada parede é desenhada reta e depois inclinada
- * para o plano dela, então porta e janelas são retângulos comuns.
- * Origem: a quina da frente, no chão. `w` vai para cima e para a direita, `d` para cima e para a esquerda.
- */
-interface HouseSpec {
-  w: number; d: number; h: number; ridge: number;
-  wall: string; side: string; roof: string; roofDark: string;
-  /** Desenho da parede da frente (x de 0 a w, y de -h a 0). */
-  front: (night: boolean) => ReactNode;
-  /** Desenho da parede do lado (x de 0 a d, y de -h a 0). */
-  side_?: (night: boolean) => ReactNode;
-  /** Por cima do resto, já em coordenadas da cena da casa (alpendre, sino). */
-  extra?: (night: boolean) => ReactNode;
-}
-
-const FRONT_FACE = 'matrix(1 -0.5 0 1 0 0)';
-const SIDE_FACE = 'matrix(-1 -0.5 0 1 0 0)';
-
-const P = (pts: [number, number][]) => pts.map(([x, y]) => `${x},${y}`).join(' ');
-
-function IsoHouse({ spec, night }: { spec: HouseSpec; night: boolean }) {
-  const { w, d, h, ridge } = spec;
-  const r0: [number, number] = [-d / 2, -d / 4 - h - ridge];
-  const r1: [number, number] = [r0[0] + w, r0[1] - w / 2];
-  const o = 8; // beiral
-  const f0: [number, number] = [o, -h + o / 2 + 2];
-  const f1: [number, number] = [w + o, -w / 2 - h + o / 2 + 2];
-  const b0: [number, number] = [-d - o, -d / 2 - h - o / 2 + 2];
-  const b1: [number, number] = [b0[0] + w, b0[1] - w / 2];
-  return (
-    <g>
-      <ellipse cx={w / 2 - d / 2} cy={-w / 4 - d / 4 + 4} rx={(w + d) / 2 + 14} ry={(w + d) / 4 + 8} fill="#000" opacity=".1" stroke="none" />
-      <polygon points={P([r0, r1, b1, b0])} fill={spec.roofDark} />
-      <polygon points={P([[0, 0], [-d, -d / 2], [-d, -d / 2 - h], [0, -h]])} fill={spec.side} />
-      <polygon points={P([[0, -h], [-d, -d / 2 - h], r0])} fill={spec.side} />
-      {spec.side_ && <g transform={SIDE_FACE}>{spec.side_(night)}</g>}
-      <polygon points={P([[0, 0], [w, -w / 2], [w, -w / 2 - h], [0, -h]])} fill={spec.wall} />
-      <g transform={FRONT_FACE}>{spec.front(night)}</g>
-      <polygon points={P([f0, f1, r1, r0])} fill={spec.roof} />
-      <path d={`M${(f0[0] + r0[0]) / 2} ${(f0[1] + r0[1]) / 2} L${(f1[0] + r1[0]) / 2} ${(f1[1] + r1[1]) / 2}`} stroke={spec.roofDark} strokeWidth="2" fill="none" />
-      {spec.extra?.(night)}
-    </g>
-  );
-}
-
-const Door = ({ x, w = 26, h = 46, fill }: { x: number; w?: number; h?: number; fill: string }) => <rect x={x} y={-h} width={w} height={h} fill={fill} />;
 
 /** Alpendre na frente da parede principal: chão, esteios e telhadinho, na mesma perspectiva. */
 function Porch({ w, depth, top, roof, posts, floor }: { w: number; depth: number; top: number; roof: string; posts: number; floor: string }) {
@@ -206,9 +147,9 @@ function FruitTree({ x, y, s = 1, fruit }: { x: number; y: number; s?: number; f
   );
 }
 
-function Goat({ x, y, flip, color }: { x: number; y: number; flip?: boolean; color: string }) {
+function Goat({ x, y, flip, color, k = 1 }: { x: number; y: number; flip?: boolean; color: string; k?: number }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${flip ? -1 : 1} 1)`}>
+    <g transform={`translate(${x} ${y}) scale(${flip ? -k : k} ${k})`}>
       <g className="goat" stroke={OUT} strokeWidth="2" strokeLinejoin="round">
         <path d="M-16 -10 C-16 -20 10 -22 12 -12 L12 -2 L-14 -2 Z" fill={color} />
         <path d="M-12 -2 V8 M-6 -2 V8 M4 -2 V8 M10 -2 V8" />
@@ -228,6 +169,54 @@ function Duck({ x, y, delay }: { x: number; y: number; delay: number }) {
         <path d="M-12 0 C-12 -8 6 -8 8 -2 C10 -10 18 -10 18 -4 L22 -2 L17 0 C14 4 -8 4 -12 0 Z" fill="#fff6e8" />
         <circle cx="14" cy="-6" r="1" fill={OUT} />
       </g>
+    </g>
+  );
+}
+
+/** Casa de farinha: galpão aberto de telha, com o forno de tijolo e o tacho de cobre. */
+const MILL: HouseSpec = {
+  w: 66, d: 56, h: 46, ridge: 24, wall: '#c9a97a', side: '#b98a55', roof: '#c4512b', roofDark: '#a8401f', open: true, front: () => null,
+};
+
+function MillOven({ busy }: { busy: boolean }) {
+  // Forno no meio do galpão: caixa de tijolo, com o tacho raso em cima e a boca do fogo na frente.
+  const o = iso([0, 0], 14, 12);
+  const [a, b, hh] = [36, 28, 18];
+  const top = (x: number, y: number): [number, number] => [x, y - hh];
+  const p0 = o, p1 = iso(o, a, 0), p2 = iso(o, a, b), p3 = iso(o, 0, b);
+  return (
+    <g>
+      <polygon points={P([p0, p3, top(...p3), top(...p0)])} fill="#a4512e" />
+      <polygon points={P([p0, p1, top(...p1), top(...p0)])} fill="#c8693f" />
+      <polygon points={P([top(...p0), top(...p1), top(...p2), top(...p3)])} fill="#d77a4a" />
+      <path d={`M${p0[0] + 8} ${p0[1] - 2} a6 6 0 0 1 12 -6 v8 z`} fill={busy ? '#ffb52e' : '#3b2414'} transform="translate(2 -4)" />
+      <ellipse cx={(p0[0] + p2[0]) / 2} cy={(p0[1] + p2[1]) / 2 - hh - 1} rx="22" ry="11" fill="#c77a3a" />
+      <ellipse cx={(p0[0] + p2[0]) / 2} cy={(p0[1] + p2[1]) / 2 - hh - 1} rx="16" ry="7" fill="#f4e6c0" strokeWidth="1.5" />
+      <path d={`M${(p0[0] + p2[0]) / 2 + 4} ${(p0[1] + p2[1]) / 2 - hh - 2} l26 -20`} stroke="#8a5a2e" strokeWidth="4" strokeLinecap="round" />
+    </g>
+  );
+}
+
+function Sacks() {
+  return (
+    <g strokeWidth="2">
+      {[[-40, 2], [-26, 10]].map(([x, y]) => (
+        <g key={x} transform={`translate(${x} ${y})`}>
+          <path d="M-10 0 C-12 -8 -10 -16 -6 -20 H6 C10 -16 12 -8 10 0 Z" fill="#f1e3c0" />
+          <path d="M-6 -20 C-2 -24 2 -24 6 -20" fill="#e6cf98" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** Monte de mandioca esperando a vez, ao lado do galpão. */
+function Roots() {
+  return (
+    <g transform="translate(62 -6)" strokeWidth="2">
+      {[[-14, 0, -20], [0, -4, 10], [12, 2, -6], [-4, -10, 24], [8, -12, -14]].map(([x, y, r], i) => (
+        <path key={i} d="M-12 0 C-8 -6 8 -6 12 -1 C8 3 -8 4 -12 0 Z" fill={i % 2 ? '#a8693a' : '#b97a45'} transform={`translate(${x} ${y}) rotate(${r})`} />
+      ))}
     </g>
   );
 }
@@ -260,15 +249,54 @@ export function BackImprovements({ has, millBusy = false, compact = false }: { h
         </g>
       )}
       {own.has('farinha') && (
-        <g transform={`translate(${-26 + mx} ${290 + my})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
-          <path d="M6 0 V-50 M108 0 V-50" stroke="#6e4426" strokeWidth="6" />
-          <path d="M-8 -46 L56 -82 L122 -46 Z" fill="#c4512b" />
-          <path d="M20 0 V-22 H90 V0 Z" fill="#b98a55" />
-          <ellipse cx="55" cy="-24" rx="38" ry="6" fill="#8a8f96" />
-          <path d="M30 -30 C40 -36 70 -36 80 -30" stroke="#f4e6c0" strokeWidth="4" fill="none" />
-          {millBusy && <g className="smoke" fill="#e8e2d6" stroke="none" opacity=".8"><circle cx="64" cy="-90" r="6" /><circle cx="70" cy="-104" r="8" /></g>}
+        <g transform={`translate(${55 + mx} ${312 + my})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+          <IsoHouse spec={{ ...MILL, inside: <MillOven busy={millBusy} /> }} night={false} />
+          {millBusy && <g className="smoke" fill="#e8e2d6" stroke="none" opacity=".85"><circle cx="-10" cy="-112" r="7" /><circle cx="-4" cy="-128" r="9" /></g>}
+          <Sacks />
+          <Roots />
         </g>
       )}
+    </g>
+  );
+}
+
+const SHED: HouseSpec = {
+  w: 42, d: 30, h: 34, ridge: 14, wall: '#c99a5a', side: '#a87a40', roof: '#b98a55', roofDark: '#8a5a2e', open: true, front: () => null,
+  inside: <g stroke={OUT} strokeWidth="2"><path d="M-4 -8 C2 -22 26 -28 32 -18 C36 -10 30 -4 20 -2 Z" fill="#e8c35a" /><path d="M12 -12 l8 -4 M24 -16 l8 -2" stroke="#c9a03a" /></g>,
+};
+
+/** Curral das cabras: cercado de três varas, porteira, telheiro com feno, cocho e as cabras. */
+function Corral({ dx, dy }: { dx: number; dy: number }) {
+  const B: [number, number] = [931 + dx, 428 + dy];
+  const R = iso(B, 92, 0);
+  const L = iso(B, 0, 92);
+  const T = iso(B, 92, 92);
+  const gate0 = iso(B, 0, 30);
+  const gate1 = iso(B, 0, 62);
+  const trough = iso(B, 40, 58);
+  return (
+    <g>
+      <polygon points={P([B, R, T, L])} fill="#c99a5a" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round" />
+      <g fill="#b5844a">{([[-30, 0], [10, 12], [24, -10], [-8, -20]] as const).map(([x, y]) => <ellipse key={`${x}`} cx={B[0] + x} cy={B[1] - 46 + y} rx="6" ry="2.5" />)}</g>
+      <Rails pts={[L, T, R]} h={28} rails={3} />
+      <g transform={`translate(${T[0] - 6} ${T[1] + 40})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+        <IsoHouse spec={SHED} night={false} />
+      </g>
+      <g stroke={OUT} strokeWidth="2" strokeLinejoin="round">
+        <polygon points={P([trough, iso(trough, 30, 0), iso(trough, 30, 10), iso(trough, 0, 10)])} fill="#8a5a2e" />
+        <path d={`M${trough[0] + 4} ${trough[1] - 6} l22 -11`} stroke="#9cc24a" strokeWidth="4" />
+      </g>
+      <Goat x={B[0] - 46} y={B[1] - 30} color="#fff6e8" k={1.4} />
+      <Goat x={B[0] - 2} y={B[1] - 20} flip color="#8a5a3a" k={1.4} />
+      <Goat x={B[0] + 44} y={B[1] - 30} color="#d9c2a0" k={1.25} />
+      <Rails pts={[L, gate1]} h={16} rails={2} />
+      <Rails pts={[gate0, B, R]} h={16} rails={2} />
+      {/* porteira: quadro com a trava em X */}
+      <g stroke={OUT} strokeWidth="2" strokeLinejoin="round">
+        <polygon points={P([[gate1[0], gate1[1] - 2], [gate0[0], gate0[1] - 2], [gate0[0], gate0[1] - 18], [gate1[0], gate1[1] - 18]])} fill="none" stroke="#a06a36" strokeWidth="4" />
+        <path d={`M${gate1[0]} ${gate1[1] - 2} L${gate0[0]} ${gate0[1] - 18} M${gate1[0]} ${gate1[1] - 18} L${gate0[0]} ${gate0[1] - 2}`} stroke="#a06a36" strokeWidth="3" />
+        {[gate0, gate1].map(([x, y]) => <rect key={x} x={x - 3.5} y={y - 26} width="7" height="28" fill="#a06a36" />)}
+      </g>
     </g>
   );
 }
@@ -280,11 +308,18 @@ export function FrontImprovements({ has, compact = false }: { has: readonly Impr
   return (
     <g>
       {own.has('cisterna') && (
-        <g transform="translate(58 352)" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
-          <path d="M-34 0 V-34 A34 10 0 0 1 34 -34 V0 A34 10 0 0 1 -34 0 Z" fill="#f4f1e6" />
-          <ellipse cx="0" cy="-34" rx="34" ry="10" fill="#d9d4c4" />
-          <path d="M-34 -18 A34 10 0 0 0 34 -18" fill="none" stroke="#8fd4f5" strokeWidth="4" />
-          <path d="M30 -30 h12 v18" fill="none" strokeWidth="3" stroke="#8a8f96" />
+        <g transform="translate(52 356)" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+          <ellipse cx="0" cy="2" rx="46" ry="14" fill="#000" opacity=".12" stroke="none" />
+          {/* cisterna de placas: corpo, emendas das placas, tampa em cúpula e escotilha */}
+          <path d="M-40 0 V-40 A40 13 0 0 1 40 -40 V0 A40 13 0 0 1 -40 0 Z" fill="#eeeadf" />
+          <path d="M-40 -20 A40 13 0 0 0 40 -20" fill="none" stroke="#c9c2b0" strokeWidth="2" />
+          {[-26, -9, 9, 26].map((x) => <path key={x} d={`M${x} ${11 - Math.abs(x) / 5} V${-29 - Math.abs(x) / 5}`} stroke="#c9c2b0" strokeWidth="2" />)}
+          <path d="M-40 -40 A40 13 0 0 1 40 -40 C36 -56 -36 -56 -40 -40 Z" fill="#dcd6c6" />
+          <ellipse cx="4" cy="-50" rx="10" ry="4" fill="#8a8f96" />
+          <path d="M-40 -6 A40 13 0 0 0 40 -6" fill="none" stroke="#7cc3e8" strokeWidth="5" opacity=".7" />
+          {/* torneira com lata embaixo */}
+          <path d="M30 -10 h12 v8" fill="none" strokeWidth="4" stroke="#8a8f96" />
+          <path d="M36 6 h12 l-1 10 h-10 Z" fill="#b8bec4" strokeWidth="2" />
         </g>
       )}
       {own.has('jardim') && (
@@ -299,17 +334,7 @@ export function FrontImprovements({ has, compact = false }: { has: readonly Impr
           ))}
         </g>
       )}
-      {own.has('curral') && (
-        <g transform={`translate(${cx} ${cy})`}>
-          <g stroke={OUT} strokeWidth="2.5">
-            <path d="M870 380 L930 350 L992 380 L932 410 Z" fill="#c99a5a" />
-            <path d="M870 380 L930 350 L992 380 L932 410 Z" fill="none" stroke="#8a5a2e" strokeWidth="4" transform="translate(0 -14)" />
-            {([[870, 380], [930, 350], [992, 380], [932, 410], [900, 395], [962, 395]] as const).map(([x, y]) => <rect key={`${x}${y}`} x={x - 3} y={y - 26} width="6" height="28" fill="#a06a36" />)}
-          </g>
-          <Goat x={914} y={386} color="#fff6e8" />
-          <Goat x={950} y={378} flip color="#8a5a3a" />
-        </g>
-      )}
+      {own.has('curral') && <Corral dx={cx} dy={cy} />}
       {own.has('acude') && (
         <g>
           <ellipse cx="880" cy="566" rx="104" ry="32" fill="#4fa3c7" stroke={OUT} strokeWidth="3" />
