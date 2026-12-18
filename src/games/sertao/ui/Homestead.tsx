@@ -150,7 +150,7 @@ function HangingCashew({ x, y, color }: { x: number; y: number; color: string })
 function CashewTree({ x, y, s = 1, ripe }: { x: number; y: number; s?: number; ripe: boolean }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
-      <ellipse cx="0" cy="2" rx="40" ry="9" fill="#00000022" stroke="none" />
+      <ellipse cx="0" cy="0" rx="36" ry="18" fill="#00000022" stroke="none" />
       <path d="M-4 0 C-6 -10 2 -16 -2 -26 M-2 -20 C-14 -26 -22 -30 -28 -40 M-1 -24 C10 -30 18 -34 26 -44" stroke="#6e4426" strokeWidth="7" strokeLinecap="round" fill="none" />
       <g className="canopy">
         <path d="M-52 -46 C-60 -66 -38 -82 -20 -74 C-12 -92 16 -94 26 -76 C44 -84 62 -66 54 -48 C62 -32 40 -22 24 -30 C12 -20 -12 -20 -22 -30 C-40 -22 -60 -30 -52 -46 Z" fill="#4f8f3a" />
@@ -167,7 +167,7 @@ function CashewTree({ x, y, s = 1, ripe }: { x: number; y: number; s?: number; r
 function MangoTree({ x, y, s = 1, ripe }: { x: number; y: number; s?: number; ripe: boolean }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
-      <ellipse cx="0" cy="2" rx="32" ry="8" fill="#00000022" stroke="none" />
+      <ellipse cx="0" cy="0" rx="30" ry="15" fill="#00000022" stroke="none" />
       <path d="M0 0 V-34 M0 -24 L-12 -36 M0 -28 L10 -40" stroke="#6e4426" strokeWidth="7" strokeLinecap="round" fill="none" />
       <g className="canopy">
         <circle cx="-18" cy="-52" r="22" fill="#3d7a2e" /><circle cx="18" cy="-54" r="23" fill="#457f32" /><circle cx="0" cy="-74" r="24" fill="#4f8f3a" />
@@ -179,22 +179,33 @@ function MangoTree({ x, y, s = 1, ripe }: { x: number; y: number; s?: number; ri
   );
 }
 
-/** Onde fica o pomar (atrás da cerca, entre a casa e o umbuzeiro) e onde vai o balão. */
-const ORCHARD = { x: 610, y: 238, bubble: [610, 110] as const };
+/**
+ * O pomar fica atrás da cerca, num gramado na mesma grade da horta (2:1): os lados do gramado
+ * seguem a cerca (1, 0,5) e a direção de fundo (1, −0,5), e as árvores ficam numa fila paralela à cerca.
+ */
+const ORCHARD_BACK: [number, number] = [620, 240];
+const ORCHARD_DEPTH = 80;
+const ORCHARD_LEN = 170;
+const along = ([x, y]: [number, number], t: number, d: number): [number, number] => [x + t + d, y + t / 2 - d / 2];
+const ORCHARD_FRONT = along(ORCHARD_BACK, 0, -ORCHARD_DEPTH);
+const ORCHARD_ROW = (t: number) => along(ORCHARD_FRONT, t, ORCHARD_DEPTH / 2);
+const ORCHARD = { bubble: [ORCHARD_ROW(80)[0], ORCHARD_ROW(80)[1] - 118] as const };
 
 /** O pomar: dois cajueiros e uma mangueira num gramadinho. Tocar colhe quando tem caju. */
 function Orchard({ ready, onTap }: { ready: boolean; onTap?: (el: Element) => void }) {
   const act = onTap && ((e: { currentTarget: Element }) => onTap(e.currentTarget));
+  const lawn = [ORCHARD_FRONT, along(ORCHARD_FRONT, ORCHARD_LEN, 0), along(ORCHARD_BACK, ORCHARD_LEN, 0), ORCHARD_BACK];
+  const [a, b, c] = [ORCHARD_ROW(22), ORCHARD_ROW(80), ORCHARD_ROW(140)];
   return (
     <g className={`orchard ${act ? 'station tap' : ''}`} data-station="pomar"
       {...(act && { role: 'button', tabIndex: 0, 'aria-label': ready ? 'Pomar: colher os cajus' : 'Pomar: dá cajus de novo amanhã', onClick: act,
         onKeyDown: (e: { key: string; preventDefault: () => void; currentTarget: Element }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap!(e.currentTarget); } } })}>
-      <g transform={`translate(${ORCHARD.x} ${ORCHARD.y})`}>
-        <ellipse cx="0" cy="-2" rx="170" ry="26" fill="#8fbf4f" stroke={OUT} strokeWidth="2" opacity=".9" />
-        <MangoTree x={0} y={-8} s={1.05} ripe={ready} />
-        <CashewTree x={-104} y={2} s={1} ripe={ready} />
-        <CashewTree x={106} y={0} s={0.95} ripe={ready} />
-        {act && <ellipse cx="0" cy="-50" rx="170" ry="70" fill="transparent" />}
+      <g>
+        <polygon points={P(lawn)} fill="#8fbf4f" stroke={OUT} strokeWidth="2" strokeLinejoin="round" opacity=".9" />
+        <CashewTree x={a[0]} y={a[1]} s={0.8} ripe={ready} />
+        <MangoTree x={b[0]} y={b[1]} s={0.85} ripe={ready} />
+        <CashewTree x={c[0]} y={c[1]} s={0.8} ripe={ready} />
+        {act && <polygon points={P([along(ORCHARD_FRONT, 0, 0), along(ORCHARD_FRONT, ORCHARD_LEN, 0), [along(ORCHARD_BACK, ORCHARD_LEN, 0)[0], along(ORCHARD_BACK, ORCHARD_LEN, 0)[1] - 110], [ORCHARD_BACK[0], ORCHARD_BACK[1] - 110]])} fill="transparent" />}
       </g>
       {ready && (
         <g transform={`translate(${ORCHARD.bubble[0]} ${ORCHARD.bubble[1]})`}>
@@ -364,14 +375,15 @@ export function FrontImprovements({ has, compact = false }: { has: readonly Impr
     <g>
       {own.has('cisterna') && (
         <g transform="translate(52 356)" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
-          <ellipse cx="0" cy="2" rx="46" ry="14" fill="#000" opacity=".12" stroke="none" />
-          {/* cisterna de placas: corpo, emendas das placas, tampa em cúpula e escotilha */}
-          <path d="M-40 0 V-40 A40 13 0 0 1 40 -40 V0 A40 13 0 0 1 -40 0 Z" fill="#eeeadf" />
-          <path d="M-40 -20 A40 13 0 0 0 40 -20" fill="none" stroke="#c9c2b0" strokeWidth="2" />
-          {[-26, -9, 9, 26].map((x) => <path key={x} d={`M${x} ${11 - Math.abs(x) / 5} V${-29 - Math.abs(x) / 5}`} stroke="#c9c2b0" strokeWidth="2" />)}
-          <path d="M-40 -40 A40 13 0 0 1 40 -40 C36 -56 -36 -56 -40 -40 Z" fill="#dcd6c6" />
-          <ellipse cx="4" cy="-50" rx="10" ry="4" fill="#8a8f96" />
-          <path d="M-40 -6 A40 13 0 0 0 40 -6" fill="none" stroke="#7cc3e8" strokeWidth="5" opacity=".7" />
+          <ellipse cx="0" cy="0" rx="46" ry="23" fill="#000" opacity=".12" stroke="none" />
+          {/* cisterna de placas: um cilindro na grade 2:1 (círculo do chão vira elipse com o dobro de largura) */}
+          <path d="M-40 0 V-40 A40 20 0 0 1 40 -40 V0 A40 20 0 0 1 -40 0 Z" fill="#eeeadf" />
+          <path d="M-40 -20 A40 20 0 0 0 40 -20" fill="none" stroke="#c9c2b0" strokeWidth="2" />
+          {[-26, -9, 9, 26].map((x) => <path key={x} d={`M${x} ${Math.sqrt(1 - (x / 40) ** 2) * 20} V${-40 + Math.sqrt(1 - (x / 40) ** 2) * 20}`} stroke="#c9c2b0" strokeWidth="2" />)}
+          <ellipse cx="0" cy="-40" rx="40" ry="20" fill="#dcd6c6" />
+          <path d="M-30 -42 C-20 -56 20 -56 30 -42" fill="none" stroke="#c9c2b0" strokeWidth="2" />
+          <ellipse cx="4" cy="-44" rx="10" ry="5" fill="#8a8f96" />
+          <path d="M-40 -6 A40 20 0 0 0 40 -6" fill="none" stroke="#7cc3e8" strokeWidth="5" opacity=".7" />
           {/* torneira com lata embaixo */}
           <path d="M30 -10 h12 v8" fill="none" strokeWidth="4" stroke="#8a8f96" />
           <path d="M36 6 h12 l-1 10 h-10 Z" fill="#b8bec4" strokeWidth="2" />
@@ -392,8 +404,8 @@ export function FrontImprovements({ has, compact = false }: { has: readonly Impr
       {own.has('curral') && <Corral dx={cx} dy={cy} />}
       {own.has('acude') && (
         <g>
-          <ellipse cx="880" cy="566" rx="104" ry="32" fill="#4fa3c7" stroke={OUT} strokeWidth="3" />
-          <ellipse cx="880" cy="562" rx="84" ry="22" fill="#6fc0e0" />
+          <ellipse cx="880" cy="560" rx="96" ry="48" fill="#4fa3c7" stroke={OUT} strokeWidth="3" />
+          <ellipse cx="880" cy="556" rx="80" ry="38" fill="#6fc0e0" />
           <path d="M830 560 h30 M890 572 h36 M850 576 h20" stroke="#e8f8ff" strokeWidth="2.5" strokeLinecap="round" className="ripple" />
           <Duck x={850} y={562} delay={0} />
           <Duck x={912} y={570} delay={0.8} />
