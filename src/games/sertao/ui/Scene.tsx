@@ -6,6 +6,7 @@
  */
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
 import { Bunting, Lantern, Sunflowers } from './Decor';
+import { Bush, FarTrees, FlowerPatch, Tree } from './Flora';
 import { ALL_PLOTS, CROP, MAX_PLOTS, PROBLEMS, ROCADO, SOILS, stageAt, type ImprovementId, type PlotView } from '../engine';
 import { CoinIcon, Growing, ProblemArt, RipeInField } from './art';
 import { Butterflies, DirtPath, Dog, Fireflies, Wildflowers } from './Scenery';
@@ -161,19 +162,6 @@ function Mandacaru({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
   );
 }
 
-function Umbuzeiro() {
-  return (
-    <g transform="translate(820 250)" stroke={OUT} strokeWidth="3" strokeLinejoin="round">
-      <path d="M-8 0 L-4 -40 L-26 -62 M-4 -40 L18 -66 M-2 -30 L4 -70" fill="none" stroke="#6e4426" strokeWidth="7" strokeLinecap="round" />
-      <g className="canopy">
-        <ellipse cx="-30" cy="-74" rx="40" ry="24" fill="#6f9a3a" />
-        <ellipse cx="22" cy="-80" rx="44" ry="26" fill="#7ead44" />
-        <ellipse cx="-4" cy="-98" rx="40" ry="22" fill="#8bbb4c" />
-      </g>
-    </g>
-  );
-}
-
 function Chicken() {
   return (
     <g transform="translate(250 312)">
@@ -249,7 +237,7 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
           <stop offset="0" stopColor={top} /><stop offset="1" stopColor={bottom} />
         </linearGradient>
         <linearGradient id="sertao-plain" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={mix('#e9b46a', '#c9d67e', lush)} /><stop offset="1" stopColor={mix('#d68f4c', '#94bb58', lush)} />
+          <stop offset="0" stopColor={mix('#c6d77c', '#a6dd6c', lush)} /><stop offset="1" stopColor={mix('#a3c463', '#7fcb55', lush)} />
         </linearGradient>
       </defs>
       <rect x="-3000" y="-3000" width="7000" height="3240" fill={top} />
@@ -280,11 +268,12 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
         </g>
       ))}
       {!night && <Bird />}
-      <path d={`${RIDGE} V260 H-3000 Z`} fill={mix('#b5694a', '#7f8f52', lush * 0.8)} />
+      <path d={`${RIDGE} V260 H-3000 Z`} fill={mix('#8f9c5c', '#62a65c', lush)} />
       <path d={RIDGE} fill="none" stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
-      <path d="M-3000 230 L0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 L4000 230 V250 H-3000 Z" fill={mix('#c98256', '#a4b562', lush)} />
+      <path d="M-3000 230 L0 232 L120 214 L260 226 L420 208 L600 228 L760 212 L1000 230 L4000 230 V250 H-3000 Z" fill={mix('#aebb68', '#8fd066', lush)} />
+      <FarTrees from={-600} to={3000} y={228} back={mix('#6c9154', '#3f9650', lush)} front={mix('#86a85e', '#58b058', lush)} />
       <rect x="-3000" y="232" width="7000" height="368" fill="url(#sertao-plain)" />
-      <rect x="-3000" y="599" width="7000" height="3000" fill={mix('#d68f4c', '#94bb58', lush)} />
+      <rect x="-3000" y="599" width="7000" height="3000" fill={mix('#a3c463', '#7fcb55', lush)} />
     </>
   );
 }
@@ -298,15 +287,76 @@ const CENTER: [number, number] = [(GRID_TOP[0] + GRID_BOTTOM[0] + GRID_LEFT[0] +
 const grow = ([x, y]: [number, number], k = 1.13): [number, number] => [CENTER[0] + (x - CENTER[0]) * k, CENTER[1] + (y - CENTER[1]) * k];
 const [PT, PR, PB, PL] = [grow(GRID_TOP), grow(GRID_RIGHT), grow(GRID_BOTTOM), grow(GRID_LEFT)];
 /**
- * Terreiro: o chão batido em volta de tudo (casa, canteiros, galinheiro, curral), mais claro que o mato,
- * para a casa e a roça parecerem um lugar só.
+ * Gramado: o chão verde em volta de tudo (casa, canteiros, galinheiro, curral). Manchas claras e escuras,
+ * em elipses 2:1, dão volume sem textura. Fica mais vivo conforme a terra melhora.
  */
-function Yard() {
+const LAWN_SPOTS: readonly [number, number, number, boolean][] = [
+  [90, 470, 70, true], [300, 620, 90, false], [700, 610, 80, true], [960, 440, 60, false], [-10, 360, 50, false],
+  [520, 640, 60, true], [930, 300, 70, true], [180, 560, 50, false], [820, 520, 44, false],
+];
+function Lawn({ lush, dx = 0 }: { lush: number; dx?: number }) {
+  return (
+    <g aria-hidden="true" transform={`translate(${dx} 0)`}>
+      <path d="M-40 300 C40 262 200 252 330 236 C470 222 640 236 800 262 C930 282 1050 318 1060 380 C1072 452 1010 560 900 612 C760 676 420 690 220 664 C60 642 -40 600 -60 500 C-74 420 -90 330 -40 300 Z"
+        fill={mix('#b3d468', '#8cd656', lush)} stroke={mix('#8fb552', '#5faa40', lush)} strokeWidth="3" />
+      {LAWN_SPOTS.map(([x, y, r, light], i) => <ellipse key={i} cx={x} cy={y} rx={r} ry={r / 2} fill={light ? '#f4ffb0' : '#1f6a22'} opacity={light ? 0.16 : 0.09} />)}
+    </g>
+  );
+}
+
+/** Terreiro de chão batido: uma faixa de terra em volta dos canteiros, na mesma grade 2:1. */
+function DirtBand({ corners }: { corners: readonly (readonly [number, number])[] }) {
+  const pts = corners.map(([x, y]) => `${x},${y}`).join(' ');
+  return (
+    <g aria-hidden="true" strokeLinejoin="round">
+      <polygon points={pts} fill="#b98550" stroke="#b98550" strokeWidth="62" />
+      <polygon points={pts} fill="#e2b578" stroke="#e2b578" strokeWidth="56" />
+      <polygon points={pts} fill="none" stroke="#d6a466" strokeWidth="2" strokeDasharray="3 14" strokeLinecap="round" transform="translate(0 16)" />
+    </g>
+  );
+}
+
+/** Chão da horta: gramado, terreiro em volta dos canteiros e o pátio de terra na frente da casa. */
+function Yard({ lush }: { lush: number }) {
   return (
     <g aria-hidden="true">
-      <path d="M-40 300 C40 262 200 252 330 236 C470 222 640 236 800 262 C930 282 1050 318 1060 380 C1072 452 1010 560 900 612 C760 676 420 690 220 664 C60 642 -40 600 -60 500 C-74 420 -90 330 -40 300 Z"
-        fill="#e2b578" stroke="#c99760" strokeWidth="3" />
-      <path d="M40 330 C160 290 320 270 470 262 M700 600 C820 580 940 520 990 440 M120 610 C260 640 420 650 560 640" fill="none" stroke="#d6a466" strokeWidth="2" strokeDasharray="3 14" strokeLinecap="round" />
+      <Lawn lush={lush} />
+      <ellipse cx="262" cy="322" rx="172" ry="60" fill="#e2b578" stroke="#b98550" strokeWidth="3" />
+      <DirtBand corners={[PT, PR, PB, PL]} />
+      <ellipse cx="262" cy="322" rx="169" ry="57" fill="#e2b578" />
+    </g>
+  );
+}
+
+/** Árvores do fundo e das beiradas: ficam atrás da casa e da cerca, sem cobrir canteiro nem botão. */
+function Grove() {
+  return (
+    <g>
+      <Tree x={-80} y={300} s={1.25} kind="wide" tone="deep" />
+      <Tree x={20} y={262} s={1.05} kind="round" tone="lime" fruit="#ff9a2e" />
+      <Tree x={500} y={212} s={0.85} kind="tall" tone="deep" />
+      <Tree x={830} y={252} s={1.25} kind="wide" tone="leaf" />
+      <Tree x={1060} y={300} s={1.2} kind="round" tone="deep" flip />
+      <Tree x={1130} y={430} s={1.3} kind="wide" tone="leaf" />
+      <Tree x={-120} y={470} s={1.3} kind="round" tone="leaf" flip />
+    </g>
+  );
+}
+
+const PATCHES: readonly [number, number, readonly string[], 'leaf' | 'deep' | 'lime'][] = [
+  [200, 508, ['#ff6fa3', '#fff3d6'], 'leaf'], [706, 596, ['#b26ae0', '#ffd23f'], 'deep'], [30, 466, ['#fff3d6', '#ffd23f'], 'lime'],
+  [470, 596, ['#ff8a3a', '#ff6fa3'], 'leaf'], [940, 474, ['#ff6fa3', '#b26ae0'], 'deep'], [-24, 384, ['#e23b2a', '#fff3d6'], 'leaf'],
+];
+/** Arbustos e canteirinhos de flores da frente. As flores aumentam conforme a terra melhora. */
+function Undergrowth({ lush }: { lush: number }) {
+  return (
+    <g>
+      <Bush x={1010} y={372} tone="lime" bloom="#fff3d6" />
+      <Bush x={-36} y={540} s={1.2} tone="deep" bloom="#ff6fa3" />
+      <Bush x={300} y={636} s={1.2} tone="leaf" />
+      <Bush x={560} y={640} s={1.1} tone="lime" bloom="#ffd23f" />
+      <Bush x={760} y={640} s={1.2} tone="deep" />
+      {PATCHES.slice(0, 3 + Math.round(lush * 3)).map(([x, y, colors, tone]) => <FlowerPatch key={`${x}${y}`} x={x} y={y} colors={colors} tone={tone} />)}
     </g>
   );
 }
@@ -350,13 +400,17 @@ const ROCADO_CORNERS = (() => {
  * O roçado: chão batido próprio, cerca no fundo, uma palhoça de descanso, umbuzeiro e mandacarus.
  * Sem compra, a terra aparece bruta e a placa diz o preço.
  */
-function Rocado({ owned, sign }: { owned: boolean; sign?: string }) {
+function Rocado({ owned, sign, lush }: { owned: boolean; sign?: string; lush: number }) {
   const [T, R, B, L] = ROCADO_CORNERS;
   const d = FIELD_DX;
   return (
     <g>
-      <path d={`M${d - 40} 300 C${d + 80} 262 ${d + 260} 250 ${d + 420} 238 C${d + 600} 230 ${d + 780} 246 ${d + 920} 282 C${d + 1040} 318 ${d + 1060} 420 ${d + 1010} 520 C${d + 940} 640 ${d + 640} 690 ${d + 420} 676 C${d + 180} 664 ${d - 20} 610 ${d - 60} 500 C${d - 90} 420 ${d - 100} 330 ${d - 40} 300 Z`}
-        fill="#e2b578" stroke="#c99760" strokeWidth="3" />
+      <Lawn lush={lush} dx={d} />
+      <Tree x={d + 120} y={272} s={1.2} kind="wide" tone="deep" />
+      <Tree x={d + 300} y={236} s={0.95} kind="round" tone="lime" fruit="#ff9a2e" />
+      <Tree x={d + 720} y={238} s={0.9} kind="tall" tone="deep" />
+      <Tree x={d + 1040} y={330} s={1.25} kind="round" tone="leaf" flip />
+      <DirtBand corners={[T, R, B, L]} />
       <Fence from={[T[0], T[1] - 6]} to={[R[0] + 6, R[1]]} posts={6} />
       <Fence from={[L[0] - 6, L[1]]} to={[T[0], T[1] - 6]} posts={4} />
       {/* palhoça: quatro esteios e telhado de palha, na grade 2:1 */}
@@ -370,13 +424,13 @@ function Rocado({ owned, sign }: { owned: boolean; sign?: string }) {
       </g>
       <Mandacaru x={d + 900} y={560} s={1} />
       <Mandacaru x={d + 40} y={600} s={0.85} />
-      <g transform={`translate(${d + 880} 300)`} stroke={OUT} strokeWidth="3" strokeLinejoin="round">
-        <ellipse cx="0" cy="0" rx="34" ry="17" fill="#00000022" stroke="none" />
-        <path d="M-6 0 L-2 -40 L-24 -62 M-2 -40 L18 -66" fill="none" stroke="#6e4426" strokeWidth="7" strokeLinecap="round" />
-        <g className="canopy">
-          <ellipse cx="-28" cy="-74" rx="36" ry="22" fill="#6f9a3a" /><ellipse cx="20" cy="-80" rx="40" ry="24" fill="#7ead44" /><ellipse cx="-4" cy="-96" rx="36" ry="20" fill="#8bbb4c" />
-        </g>
-      </g>
+      <Tree x={d + 880} y={300} s={1.2} kind="wide" tone="leaf" />
+      <Bush x={d + 250} y={610} s={1.2} tone="deep" bloom="#ff6fa3" />
+      <Bush x={d + 960} y={440} tone="lime" />
+      <Bush x={d + 700} y={640} s={1.1} tone="leaf" bloom="#ffd23f" />
+      <FlowerPatch x={d + 250} y={420} colors={['#ffd23f', '#fff3d6']} tone="lime" />
+      <FlowerPatch x={d + 820} y={560} colors={['#b26ae0', '#ff6fa3']} tone="deep" />
+      <FlowerPatch x={d + 520} y={650} colors={['#ff8a3a', '#fff3d6']} />
       <Plateau corners={[T, R, B, L]} />
       <g transform={`translate(${T[0] + 80} ${T[1] - 4})`} stroke={OUT} strokeWidth="2.5">
         <rect x="-4" y="-6" width="8" height="40" fill="#8a5a2e" />
@@ -556,11 +610,11 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         </pattern>
       </defs>
       <Sky hour={hour} lush={lush} />
-      <Yard />
+      <Yard lush={lush} />
+      <Grove />
       <DirtPath />
       <BackImprovements has={improvements} millBusy={stations.some((x) => x.id === 'farinha' && x.busy)} compact={compact} orchardReady={orchardReady} onOrchard={onOrchard} />
       <House tier={house} night={night} />
-      <Umbuzeiro />
       <Chicken />
       <Fence from={[PT[0], PT[1] - 6]} to={[PR[0] + 6, PR[1]]} posts={8} />
       <Plateau />
@@ -573,6 +627,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       )}
       <Greenery lush={lush} />
       <Wildflowers />
+      <Undergrowth lush={lush} />
       <Bunting from={[PT[0], PT[1] - 6]} to={[PR[0] + 6, PR[1]]} />
       <Lantern x={116} y={468} night={night} />
       <Sunflowers />
@@ -587,7 +642,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
       <Stations stations={stations} onStation={onStation} compact={compact} />
-      <Rocado owned={plots.length > MAX_PLOTS} sign={sign && plots.length > MAX_PLOTS ? `Roçado de ${sign.replace(/^Roça de /, '')}` : undefined} />
+      <Rocado lush={lush} owned={plots.length > MAX_PLOTS} sign={sign && plots.length > MAX_PLOTS ? `Roçado de ${sign.replace(/^Roça de /, '')}` : undefined} />
       {night && <NightLight />}
 
       {/* Etiquetas por cima de todos os canteiros (o da frente não cobre a do de trás). */}
