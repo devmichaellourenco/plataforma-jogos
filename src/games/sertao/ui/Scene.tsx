@@ -237,7 +237,7 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
           <stop offset="0" stopColor={top} /><stop offset="1" stopColor={bottom} />
         </linearGradient>
         <linearGradient id="sertao-plain" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={mix('#c6d77c', '#a6dd6c', lush)} /><stop offset="1" stopColor={mix('#a3c463', '#7fcb55', lush)} />
+          <stop offset="0" stopColor={mix('#b3d468', '#8cd656', lush)} /><stop offset="1" stopColor={mix('#a3c463', '#7fcb55', lush)} />
         </linearGradient>
       </defs>
       <rect x="-3000" y="-3000" width="7000" height="3240" fill={top} />
@@ -288,17 +288,15 @@ const grow = ([x, y]: [number, number], k = 1.13): [number, number] => [CENTER[0
 const [PT, PR, PB, PL] = [grow(GRID_TOP), grow(GRID_RIGHT), grow(GRID_BOTTOM), grow(GRID_LEFT)];
 /**
  * Gramado: o chão verde em volta de tudo (casa, canteiros, galinheiro, curral). Manchas claras e escuras,
- * em elipses 2:1, dão volume sem textura. Fica mais vivo conforme a terra melhora.
+ * em elipses 2:1, dão volume sem textura. Não tem borda: o verde é o mesmo do campo em volta (a cor vem do céu/chão em Sky).
  */
 const LAWN_SPOTS: readonly [number, number, number, boolean][] = [
   [90, 470, 70, true], [300, 620, 90, false], [700, 610, 80, true], [960, 440, 60, false], [-10, 360, 50, false],
   [520, 640, 60, true], [930, 300, 70, true], [180, 560, 50, false], [820, 520, 44, false],
 ];
-function Lawn({ lush, dx = 0 }: { lush: number; dx?: number }) {
+function Lawn({ dx = 0 }: { dx?: number }) {
   return (
     <g aria-hidden="true" transform={`translate(${dx} 0)`}>
-      <path d="M-40 300 C40 262 200 252 330 236 C470 222 640 236 800 262 C930 282 1050 318 1060 380 C1072 452 1010 560 900 612 C760 676 420 690 220 664 C60 642 -40 600 -60 500 C-74 420 -90 330 -40 300 Z"
-        fill={mix('#b3d468', '#8cd656', lush)} stroke={mix('#8fb552', '#5faa40', lush)} strokeWidth="3" />
       {LAWN_SPOTS.map(([x, y, r, light], i) => <ellipse key={i} cx={x} cy={y} rx={r} ry={r / 2} fill={light ? '#f4ffb0' : '#1f6a22'} opacity={light ? 0.16 : 0.09} />)}
     </g>
   );
@@ -317,10 +315,10 @@ function DirtBand({ corners }: { corners: readonly (readonly [number, number])[]
 }
 
 /** Chão da horta: gramado, terreiro em volta dos canteiros e o pátio de terra na frente da casa. */
-function Yard({ lush }: { lush: number }) {
+function Yard() {
   return (
     <g aria-hidden="true">
-      <Lawn lush={lush} />
+      <Lawn />
       <ellipse cx="262" cy="322" rx="172" ry="60" fill="#e2b578" stroke="#b98550" strokeWidth="3" />
       <DirtBand corners={[PT, PR, PB, PL]} />
       <ellipse cx="262" cy="322" rx="169" ry="57" fill="#e2b578" />
@@ -400,12 +398,12 @@ const ROCADO_CORNERS = (() => {
  * O roçado: chão batido próprio, cerca no fundo, uma palhoça de descanso, umbuzeiro e mandacarus.
  * Sem compra, a terra aparece bruta e a placa diz o preço.
  */
-function Rocado({ owned, sign, lush }: { owned: boolean; sign?: string; lush: number }) {
+function Rocado({ owned, sign }: { owned: boolean; sign?: string }) {
   const [T, R, B, L] = ROCADO_CORNERS;
   const d = FIELD_DX;
   return (
     <g>
-      <Lawn lush={lush} dx={d} />
+      <Lawn dx={d} />
       <Tree x={d + 120} y={272} s={1.2} kind="wide" tone="deep" />
       <Tree x={d + 300} y={236} s={0.95} kind="round" tone="lime" fruit="#ff9a2e" />
       <Tree x={d + 720} y={238} s={0.9} kind="tall" tone="deep" />
@@ -610,7 +608,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         </pattern>
       </defs>
       <Sky hour={hour} lush={lush} />
-      <Yard lush={lush} />
+      <Yard />
       <Grove />
       <DirtPath />
       <BackImprovements has={improvements} millBusy={stations.some((x) => x.id === 'farinha' && x.busy)} compact={compact} orchardReady={orchardReady} onOrchard={onOrchard} />
@@ -642,7 +640,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
       <Stations stations={stations} onStation={onStation} compact={compact} />
-      <Rocado lush={lush} owned={plots.length > MAX_PLOTS} sign={sign && plots.length > MAX_PLOTS ? `Roçado de ${sign.replace(/^Roça de /, '')}` : undefined} />
+      <Rocado owned={plots.length > MAX_PLOTS} sign={sign && plots.length > MAX_PLOTS ? `Roçado de ${sign.replace(/^Roça de /, '')}` : undefined} />
       {night && <NightLight />}
 
       {/* Etiquetas por cima de todos os canteiros (o da frente não cobre a do de trás). */}
