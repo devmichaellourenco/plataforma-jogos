@@ -5,6 +5,7 @@
  * Só desenha: quem diz o que tem em cada canteiro é a visão que veio do servidor.
  */
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
+import { Bunting, Lantern, Sunflowers } from './Decor';
 import { ALL_PLOTS, CROP, MAX_PLOTS, PROBLEMS, ROCADO, SOILS, stageAt, type ImprovementId, type PlotView } from '../engine';
 import { CoinIcon, Growing, ProblemArt, RipeInField } from './art';
 import { Butterflies, DirtPath, Dog, Fireflies, Wildflowers } from './Scenery';
@@ -126,14 +127,22 @@ export interface SceneProps {
   onPointerCancel?: (e: ReactPointerEvent<SVGSVGElement>) => void;
 }
 
-/** Postes de cerca de um ponto a outro. */
+/** Cerca de madeira de um ponto a outro: duas tábuas com luz em cima e mourões com topo claro. */
 function Fence({ from, to, posts }: { from: [number, number]; to: [number, number]; posts: number }) {
   const pts = Array.from({ length: posts + 1 }, (_, i) => [from[0] + ((to[0] - from[0]) * i) / posts, from[1] + ((to[1] - from[1]) * i) / posts] as const);
+  const rails = `M${from[0]} ${from[1] - 24} L${to[0]} ${to[1] - 24} M${from[0]} ${from[1] - 11} L${to[0]} ${to[1] - 11}`;
   return (
-    <g className="fence" stroke={OUT} strokeWidth="2.5" strokeLinecap="round">
-      <path d={`M${from[0]} ${from[1] - 22} L${to[0]} ${to[1] - 22} M${from[0]} ${from[1] - 10} L${to[0]} ${to[1] - 10}`} stroke="#8a5a2e" strokeWidth="5" />
-      <path d={`M${from[0]} ${from[1] - 22} L${to[0]} ${to[1] - 22} M${from[0]} ${from[1] - 10} L${to[0]} ${to[1] - 10}`} fill="none" strokeWidth="1" />
-      {pts.map(([x, y]) => <rect key={`${x}`} x={x - 3.5} y={y - 32} width="7" height="34" rx="2" fill="#a06a36" />)}
+    <g className="fence" strokeLinecap="round" strokeLinejoin="round">
+      <path d={rails} stroke={OUT} strokeWidth="9" fill="none" />
+      <path d={rails} stroke="#9a6534" strokeWidth="5.5" fill="none" />
+      <path d={rails} stroke="#c28a4e" strokeWidth="1.6" fill="none" transform="translate(0 -1.6)" />
+      {pts.map(([x, y]) => (
+        <g key={`${x}`} stroke={OUT} strokeWidth="2.5">
+          <rect x={x - 5} y={y - 36} width="10" height="38" rx="2" fill="#a06a36" />
+          <rect x={x - 5} y={y - 36} width="4" height="38" rx="2" fill="#c28a4e" stroke="none" opacity=".7" />
+          <rect x={x - 6.5} y={y - 39} width="13" height="6" rx="2" fill="#b87f45" />
+        </g>
+      ))}
     </g>
   );
 }
@@ -564,6 +573,9 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       )}
       <Greenery lush={lush} />
       <Wildflowers />
+      <Bunting from={[PT[0], PT[1] - 6]} to={[PR[0] + 6, PR[1]]} />
+      <Lantern x={116} y={468} night={night} />
+      <Sunflowers />
       <Dog x={compact ? 290 : 372} y={compact ? 528 : 588} />
       <FrontImprovements has={improvements} compact={compact} />
       {/* No computador o mandacaru fica abaixo do curral, longe da placa e da cerca. */}
@@ -611,11 +623,13 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
           <g key={i} transform={`translate(${x} ${y})`}>
             <g data-plot={i} data-empty={plot.crop ? undefined : ''} data-problem={!ripe && plot.problems.length ? '' : undefined} className={`iso-plot ${selected === i ? 'selected' : ''} ${ripe ? 'ripe' : ''} ${shaking.has(i) ? 'shake' : ''}`} {...keys(i)}
               aria-label={!plot.crop ? `Canteiro ${i + 1}, vazio` : `${CROP[plot.crop].name}, ${ripe ? (visiting ? (pinch ? 'madura, dá para beliscar' : 'madura') : 'madura, pronta para colher') : `pronta em ${timeLeft(plot.readyAt - now)}`}${!ripe && plot.problems.length ? `, com ${plot.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}` : ''}`}>
-              <polygon points={diamond(TILE_W - 8, TILE_H - 4, 6)} fill="#6e3416" stroke={OUT} strokeWidth="2.5" />
+              <polygon points={diamond(TILE_W - 4, TILE_H - 2, 9)} fill="#5a2a12" stroke={OUT} strokeWidth="2.5" />
+              <polygon points={diamond(TILE_W - 4, TILE_H - 2, 3)} fill="#a8703c" stroke={OUT} strokeWidth="2" />
               <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill={dry ? '#b8783f' : SOILS[plot.soil]?.color ?? SOILS[0]!.color} stroke={OUT} strokeWidth="2.5" className="soil" />
               <g stroke={dry ? '#8e5426' : plot.soil ? '#2e170e' : '#6a3214'} strokeWidth="2" strokeLinecap="round">
                 {[-0.5, 0, 0.5].map((k) => <path key={k} d={`M${-TILE_W / 4 + k * 30} ${-TILE_H / 4 + k * 15 + 4} l${TILE_W / 4} ${TILE_H / 4}`} transform="translate(-6 -4)" />)}
               </g>
+              <path d={`M${-(TILE_W - 8) / 2 + 8} -2 L0 ${-(TILE_H - 4) / 2 + 3} L${(TILE_W - 8) / 2 - 8} -2`} fill="none" stroke="#fff" strokeWidth="2" opacity=".16" strokeLinejoin="round" />
               {!dry && plot.soil > 0 && <SoilMarks tier={plot.soil} />}
               {selected === i && <polygon points={diamond(TILE_W - 2, TILE_H + 2)} fill="none" stroke="#ffe15a" strokeWidth="4" className="select-ring" />}
               {plot.crop && ROW.map((spot, n) => (

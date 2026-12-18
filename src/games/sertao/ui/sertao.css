@@ -529,3 +529,8 @@
 .rocado-sale > div { flex: 1 1 260px; } .rocado-sale p { margin: 2px 0 0; font-size: 14px; }
 .rocado-sale button { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 640px) { .area-switch { right: auto; left: 6px; bottom: 12px; font-size: 17px; padding: 6px 12px; } }
+
+/* Bandeirinhas balançando */
+.flag { transform-box: fill-box; transform-origin: 50% 0; animation: flag-sway 2.4s ease-in-out infinite; }
+@keyframes flag-sway { 50% { transform: rotate(7deg); } }
+@media (prefers-reduced-motion: reduce) { .flag { animation: none; } }

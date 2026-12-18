@@ -72,9 +72,31 @@ export function IsoHouse({ spec, night }: { spec: HouseSpec; night: boolean }) {
           <g transform={FRONT_FACE}>{spec.front(night)}</g>
         </>
       )}
+      {!spec.open && <polygon points={P([[0, -h], [w, -w / 2 - h], [w, -w / 2 - h + 9], [0, -h + 9]])} fill="#000" opacity=".16" stroke="none" />}
       <polygon points={P([f0, f1, r1, r0])} fill={spec.roof} />
-      <path d={`M${(f0[0] + r0[0]) / 2} ${(f0[1] + r0[1]) / 2} L${(f1[0] + r1[0]) / 2} ${(f1[1] + r1[1]) / 2}`} stroke={spec.roofDark} strokeWidth="2" fill="none" />
+      <RoofTiles f0={f0} f1={f1} r0={r0} r1={r1} dark={spec.roofDark} />
       {spec.extra?.(night)}
+    </g>
+  );
+}
+
+const lerp = (a: [number, number], b: [number, number], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+/** Telhas da água da frente: fiadas de cima a baixo, três carreiras, luz na parte alta e cumeeira. */
+function RoofTiles({ f0, f1, r0, r1, dark }: { f0: [number, number]; f1: [number, number]; r0: [number, number]; r1: [number, number]; dark: string }) {
+  const n = Math.max(6, Math.round(Math.hypot(f1[0] - f0[0], f1[1] - f0[1]) / 13));
+  const line = (a: [number, number], b: [number, number]) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+  return (
+    <g pointerEvents="none">
+      <polygon points={P([lerp(f0, r0, 0.55), lerp(f1, r1, 0.55), r1, r0])} fill="#fff" opacity=".13" stroke="none" />
+      <path d={Array.from({ length: n - 1 }, (_, i) => line(lerp(f0, f1, (i + 1) / n), lerp(r0, r1, (i + 1) / n))).join(' ')} stroke={dark} strokeWidth="1.6" fill="none" />
+      <path d={[0.34, 0.67].map((t) => line(lerp(f0, r0, t), lerp(f1, r1, t))).join(' ')} stroke={dark} strokeWidth="2" fill="none" />
+      {/* beirada ondulada: a ponta de cada telha */}
+      <g fill={dark} stroke={OUT} strokeWidth="1.5">
+        {Array.from({ length: n }, (_, i) => { const [x, y] = lerp(f0, f1, (i + 0.5) / n); return <circle key={i} cx={x} cy={y + 1} r="3.4" />; })}
+      </g>
+      <path d={line(r0, r1)} stroke={OUT} strokeWidth="8" strokeLinecap="round" />
+      <path d={line(r0, r1)} stroke={dark} strokeWidth="5" strokeLinecap="round" />
     </g>
   );
 }
