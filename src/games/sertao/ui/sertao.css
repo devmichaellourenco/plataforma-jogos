@@ -98,6 +98,25 @@
 .fx-float { animation: sertao-float 1.3s ease-out both; }
 @keyframes sertao-float { from { transform: translateY(10px); opacity: 0; } 15% { opacity: 1; transform: translateY(0); } to { transform: translateY(-50px); opacity: 0; } }
 .fx-text { font: 400 24px/1 'Lilita One', sans-serif; fill: #fff; stroke: #3a120d; stroke-width: 5px; paint-order: stroke; }
+.fx-text.fx-bounty, .fx-text.fx-rare { font-size: 30px; fill: #ffd23a; }
+.fx-burst.big circle { animation-duration: 1.1s; }
+.fx-ring { animation: sertao-ring .9s ease-out both; transform-box: fill-box; transform-origin: center; }
+@keyframes sertao-ring { from { transform: scale(.3); opacity: 1; } to { transform: scale(2.6); opacity: 0; } }
+.fx-stars path { animation: sertao-star 1.2s ease-out both; transform-box: view-box; }
+@keyframes sertao-star { from { transform: rotate(var(--a)) translateY(-10px) scale(.4) rotate(0deg); opacity: 0; } 25% { opacity: 1; } to { transform: rotate(var(--a)) translateY(-70px) scale(1.3) rotate(180deg); opacity: 0; } }
+/* Sequência de colheitas */
+.combo-pill { position: absolute; z-index: 4; left: 50%; top: 84px; translate: -50% 0; pointer-events: none; font: 400 26px/1 'Lilita One', sans-serif; color: #fff; background: linear-gradient(#ff9b2f, #e0532a); border: 3px solid var(--line); border-radius: 999px; padding: 6px 16px 7px; box-shadow: 0 4px 0 #3a120d55; animation: combo-pop .35s cubic-bezier(.3, 1.8, .5, 1) both; text-shadow: 0 2px 0 #3a120d88; white-space: nowrap; }
+.combo-pill small { font: 700 14px/1 Figtree, sans-serif; margin-left: 6px; }
+@keyframes combo-pop { from { transform: scale(.5); } }
+/* Figurinha rara */
+.sticker { display: grid; place-items: center; width: 132px; height: 160px; margin: 0 auto 6px; border-radius: 14px; border: 4px solid #3a120d; background: radial-gradient(circle at 50% 40%, #fff6c2, #ffd23a 60%, #e09a16); box-shadow: 0 0 0 4px #fff inset, 0 6px 0 #3a120d55; position: relative; overflow: hidden; }
+.sticker::after { content: ''; position: absolute; inset: -40%; background: linear-gradient(115deg, transparent 40%, #fff9 50%, transparent 60%); animation: sticker-shine 1.8s ease-in-out infinite; }
+.sticker .crop-icon { filter: drop-shadow(0 3px 0 #3a120d55); }
+.sticker b { font: 400 15px/1.1 'Lilita One', sans-serif; color: #3a120d; text-align: center; padding: 0 6px; }
+.sticker.off { background: #e9dcc4; box-shadow: 0 0 0 4px #fff inset; } .sticker.off::after { display: none; }
+.sticker.off .crop-icon { filter: brightness(0) opacity(.18); }
+@keyframes sticker-shine { from { translate: -60% 0; } to { translate: 60% 0; } }
+@media (prefers-reduced-motion: reduce) { .sticker::after, .combo-pill { animation: none; } }
 
 .flyers { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
 .flyer { position: fixed; translate: -50% -50%; animation: sertao-fly-x .9s cubic-bezier(.4, 0, .9, .6) both; }
@@ -247,7 +266,7 @@
   .sparkles path, .select-ring, .shake, .rail-dot, .confetti i, .windmill, .duck, .goat, .flower, .ripple, .hud-day, .gift.ready .gift-box, .tour { animation: none; }
   .smoke { display: none; }
   .lizard-run, .bird-glide { display: none; }
-  .fx-fall ellipse, .fx-can, .fx-drops path, .fx-scatter path, .fx-up, .fx-burst circle { animation: none; opacity: 0; }
+  .fx-fall ellipse, .fx-can, .fx-drops path, .fx-scatter path, .fx-up, .fx-burst circle, .fx-ring, .fx-stars path { animation: none; opacity: 0; }
   .fx-float { animation: sertao-fade 1.3s both; }
   .level-card, .sertao-toast, .level-up { animation: none; }
 }
@@ -481,3 +500,14 @@
 .farm-notice p { margin: 2px 0 0; font-size: 14px; }
 .farm-notice button { flex: none; min-width: 84px; }
 .farm-notice button.on { background: var(--leaf); color: #fff; }
+
+/* Álbum de raras (no painel de Metas) */
+.album { display: grid; gap: 8px; margin-top: 12px; }
+.album h3 { margin: 0; font: 400 22px/1 'Lilita One', sans-serif; } .album h3 small { font: 700 14px Figtree, sans-serif; opacity: .75; margin-left: 6px; }
+.album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.album-grid .sticker { width: auto; height: 118px; margin: 0; border-width: 3px; }
+.album-grid .sticker .crop-icon { width: 48px; height: 48px; }
+.album-grid .sticker b { font-size: 13px; }
+.sticker-count { position: absolute; z-index: 1; top: 4px; right: 6px; font: 800 13px Figtree, sans-serif; color: #3a120d; }
+.album-prize { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 640px) { .combo-pill { top: 118px; font-size: 21px; } }

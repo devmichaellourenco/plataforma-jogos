@@ -95,6 +95,46 @@ export const NEIGHBOR_GIFTS = {
   inbox: 20,
 };
 
+/**
+ * Colheita caprichada: um pouco de sorte em cada colheita (sorteio da própria roça, nada pago).
+ * - Farta: às vezes o canteiro dá o dobro.
+ * - Rara: às vezes sai uma versão rara da colheita, que vira figurinha do álbum e dá unidades a mais.
+ * - Sequência: colher um canteiro atrás do outro (até `comboMs` entre eles) soma experiência.
+ */
+export const LUCK = {
+  bountyChance: 0.12,
+  rareChance: 0.04,
+  /** Unidades a mais de uma colheita rara. */
+  rareExtra: 3,
+  rareXp: 10,
+  comboMs: 12_000,
+  /** A cada `comboStep` canteiros seguidos, +1 de experiência por canteiro, até `comboMaxXp`. */
+  comboStep: 3,
+  comboMaxXp: 3,
+};
+
+/** Versão rara de cada colheita: as figurinhas do álbum. */
+export const RARES: Record<CropId, string> = {
+  coentro: 'Coentro cheiroso',
+  feijao: 'Feijão rajado',
+  milho: 'Milho dourado',
+  jerimum: 'Jerimum gigante',
+  melancia: 'Melancia coração',
+  mandioca: 'Mandioca-rainha',
+  algodao: 'Algodão colorido',
+  pimenta: 'Pimenta arco-íris',
+  caju: 'Caju dourado',
+  umbu: 'Umbu gigante',
+};
+
+/** Prêmios do álbum: ao juntar `at` figurinhas diferentes. */
+export const ALBUM_PRIZES: readonly { at: number; coins: number; adubo: number }[] = [
+  { at: 2, coins: 150, adubo: 1 },
+  { at: 4, coins: 400, adubo: 2 },
+  { at: 7, coins: 1200, adubo: 3 },
+  { at: 10, coins: 4000, adubo: 6 },
+];
+
 /** Experiência para chegar ao nível n: 25 × n × (n − 1). */
 export const xpForLevel = (level: number) => 25 * level * (level - 1);
 

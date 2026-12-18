@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ANIMALS, GOALS, MEDALS, MILL, PRODUCTS, CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, readyNotice, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
-  NEIGHBOR_GIFTS, giftRefusal, giftSentTo, sendNeighborGift,
+  NEIGHBOR_GIFTS, giftRefusal, giftSentTo, sendNeighborGift, ALBUM_PRIZES, LUCK, RARES, albumCount, comboXp,
 } from '../../../src/games/sertao/engine';
 
 const T0 = Date.parse('2026-12-17T12:00:00Z');
@@ -631,5 +631,64 @@ describe('Sertão Fértil: presentes entre vizinhos', () => {
     expect(() => sendNeighborGift(withBarn('a', { milho: NEIGHBOR_GIFTS.amount - 1 }), createFarm('b'), ana, 'bia', 'milho', T0)).toThrow(FarmError);
     const full: FarmState = { ...createFarm('b'), inbox: Array.from({ length: NEIGHBOR_GIFTS.inbox }, () => ({ from: 'x', fromName: 'X', crop: 'milho' as const, amount: 3, at: T0 })) };
     expect(giftRefusal(withBarn('a', { milho: 9 }), full, 'bia', 'milho', T0)).toContain('cheia');
+  });
+});
+
+describe('Sertão Fértil: colheita caprichada e álbum', () => {
+  /** Planta feijão no canteiro 0 e colhe maduro; devolve como foi. */
+  const harvestOnce = (farm: FarmState, at = T0) => {
+    const planted = applyFarm(farm, { type: 'plant', plot: 0, crop: 'feijao' }, at);
+    const ready = planted.plots[0]!.readyAt;
+    return applyFarm(planted, { type: 'harvest', plot: 0 }, ready);
+  };
+  const findSeed = (ok: (f: FarmState) => boolean) => {
+    for (let seed = 0; seed < 3000; seed++) {
+      if (applyFarm(createFarm(seed), { type: 'plant', plot: 0, crop: 'feijao' }, T0).plots[0]!.problems.length) continue;
+      const f = harvestOnce(createFarm(seed));
+      if (ok(f)) return f;
+    }
+    throw new Error('nenhuma semente serve');
+  };
+
+  it('colheita farta dá o dobro e a tela fica sabendo', () => {
+    const plain = findSeed((f) => !f.lastHarvest![0]!.bounty && !f.lastHarvest![0]!.rare);
+    const lucky = findSeed((f) => f.lastHarvest![0]!.bounty && !f.lastHarvest![0]!.rare);
+    expect(lucky.barn.feijao).toBe(2 * plain.barn.feijao!);
+    expect(farmView(lucky, T0).lastHarvest[0]).toMatchObject({ plot: 0, crop: 'feijao', bounty: true });
+  });
+
+  it('colheita rara vira figurinha, dá unidades e experiência a mais', () => {
+    const plain = findSeed((f) => !f.lastHarvest![0]!.bounty && !f.lastHarvest![0]!.rare);
+    const rare = findSeed((f) => !f.lastHarvest![0]!.bounty && f.lastHarvest![0]!.rare);
+    expect(rare.barn.feijao).toBe(plain.barn.feijao! + LUCK.rareExtra);
+    expect(rare.xp).toBe(plain.xp + LUCK.rareXp);
+    expect(rare.album).toEqual({ feijao: 1 });
+    expect(albumCount(rare)).toBe(1);
+  });
+
+  it('colher em sequência soma experiência; parar zera a conta', () => {
+    expect([1, 2, 3, 6, 9, 30].map(comboXp)).toEqual([0, 0, 1, 2, 3, LUCK.comboMaxXp]);
+    let farm = createFarm('combo');
+    for (let i = 0; i < 6; i++) farm = applyFarm(farm, { type: 'plant', plot: i, crop: 'coentro' }, T0);
+    const ready = Math.max(...farm.plots.map((p) => p!.readyAt));
+    const all = applyFarm(farm, { type: 'harvestAll' }, ready);
+    expect(all.lastHarvest!.map((h) => h.combo)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(all.combo).toEqual({ n: 6, at: ready });
+    const later = harvestOnce(all, ready + LUCK.comboMs + 1);
+    expect(later.combo!.n).toBe(1);
+    expect(later.lastHarvest).toHaveLength(1);
+  });
+
+  it('prêmios do álbum saem em ordem, só com figurinhas diferentes suficientes', () => {
+    const farm: FarmState = { ...createFarm('a'), album: { feijao: 5 } };
+    expect(() => applyFarm(farm, { type: 'claimAlbum' }, T0)).toThrow(`Junte ${ALBUM_PRIZES[0]!.at}`);
+    const two = applyFarm({ ...farm, album: { feijao: 1, milho: 1 } }, { type: 'claimAlbum' }, T0);
+    expect(two.coins).toBe(START_COINS + ALBUM_PRIZES[0]!.coins);
+    expect(two.items!.adubo).toBe(ALBUM_PRIZES[0]!.adubo);
+    expect(two.albumPrizes).toBe(1);
+    expect(() => applyFarm(two, { type: 'claimAlbum' }, T0)).toThrow(`Junte ${ALBUM_PRIZES[1]!.at}`);
+    const full: FarmState = { ...createFarm('b'), album: Object.fromEntries(CROPS.map((c) => [c.id, 1])), albumPrizes: ALBUM_PRIZES.length };
+    expect(() => applyFarm(full, { type: 'claimAlbum' }, T0)).toThrow('todos os prêmios');
+    expect(Object.keys(RARES).sort()).toEqual(CROPS.map((c) => c.id).sort());
   });
 });

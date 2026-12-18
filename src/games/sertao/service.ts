@@ -120,7 +120,8 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
       if (!isProblem(body.problem)) break;
       return { type: 'tend', plot, problem: body.problem };
     case 'openGifts':
-      return { type: 'openGifts' };
+    case 'claimAlbum':
+      return { type: body.type };
     case 'harvest':
     case 'uproot':
       return { type: body.type, plot };

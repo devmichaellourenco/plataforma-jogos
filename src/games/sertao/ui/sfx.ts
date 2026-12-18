@@ -4,7 +4,7 @@
  */
 import { isMuted } from '../../../platform/ui/sound';
 
-export type FarmSound = 'plant' | 'water' | 'hoe' | 'pick' | 'harvest' | 'coin' | 'level' | 'pinch' | 'nope' | 'tool' | 'buy' | 'help';
+export type FarmSound = 'plant' | 'water' | 'hoe' | 'pick' | 'harvest' | 'coin' | 'level' | 'pinch' | 'nope' | 'tool' | 'buy' | 'help' | 'bounty' | 'rare';
 
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
@@ -124,11 +124,29 @@ export function sfx(name: FarmSound): void {
       tone(c, o, t, 220, 0.12, 0.12, 'square', 180);
       tone(c, o, t + 0.13, 180, 0.16, 0.12, 'square', 150);
       break;
+    case 'bounty': // colheita farta: o arpejo duas vezes, a segunda uma oitava acima, e moedinhas
+      [392, 494, 587, 784, 988, 1175, 1568].forEach((f, i) => tone(c, o, t + i * 0.05, f, 0.22, 0.12, 'triangle'));
+      [2093, 2637].forEach((f, i) => tone(c, o, t + 0.4 + i * 0.07, f, 0.2, 0.06, 'square'));
+      break;
+    case 'rare': // achado raro: brilhinhos subindo e um acorde aberto
+      for (let i = 0; i < 8; i++) tone(c, o, t + i * 0.06, 1046 + i * 190, 0.18, 0.06, 'sine');
+      for (const f of [523, 659, 784, 1046]) tone(c, o, t + 0.5, f, 1.1, 0.06, 'triangle');
+      hiss(c, o, t + 0.5, 0.5, 0.05, 'highpass', 6000);
+      break;
     case 'tool':
       hiss(c, o, t, 0.04, 0.2, 'highpass', 2500);
       tone(c, o, t, 1200, 0.04, 0.06, 'sine');
       break;
   }
+}
+
+/** Sequência de colheitas: um "plim" que sobe um tom a cada canteiro. */
+export function sfxCombo(n: number): void {
+  if (isMuted()) return;
+  const a = audio();
+  if (!a) return;
+  const f = 523 * 2 ** (Math.min(n, 12) / 12 * 1.5);
+  tone(a.ctx, a.out, a.ctx.currentTime + 0.12, f, 0.14, 0.08, 'sine');
 }
 
 // Música: um baião bem simples, em sol mixolídio, com zabumba, triângulo e um pífano.
