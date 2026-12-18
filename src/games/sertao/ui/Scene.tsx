@@ -6,7 +6,7 @@
  */
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
 import { CROP, MAX_PLOTS, PROBLEMS, stageAt, type ImprovementId, type PlotView } from '../engine';
-import { CoinIcon, Growing, ProblemArt, Ripe } from './art';
+import { CoinIcon, Growing, ProblemArt, RipeInField } from './art';
 import { BackImprovements, FrontImprovements, Greenery, House, mix } from './Homestead';
 import { Stations, type Station, type StationId } from './Stations';
 
@@ -22,6 +22,28 @@ export function plotCenter(i: number): { x: number; y: number } {
   const col = i % COLS;
   const row = Math.floor(i / COLS);
   return { x: OX + ((col - row) * TILE_W) / 2, y: OY + ((col + row) * TILE_H) / 2 };
+}
+
+/**
+ * Cada canteiro é uma fileira de três pés, ao longo dos sulcos (de trás para a frente).
+ * O desenho da planta tem a base em (50, 78); `at` põe essa base no ponto da fileira.
+ */
+const ROW: readonly [number, number][] = [[-28, -10], [0, 3], [28, 16]];
+const at = ([dx, dy]: [number, number], s: number) => `translate(${dx - 50 * s} ${dy - 78 * s}) scale(${s})`;
+
+/** Chão ainda sem canteiro: tufos de capim seco e pedrinhas, sempre no mesmo lugar para cada um. */
+function RoughGround({ seed }: { seed: number }) {
+  const r = (k: number) => (((seed + 1) * 9301 + k * 49297) % 233280) / 233280;
+  const spots = [0, 1, 2].map((k) => [Math.round((r(k) - 0.5) * 70), Math.round((r(k + 7) - 0.5) * 30)] as const);
+  return (
+    <g aria-hidden="true">
+      {spots.slice(0, 2).map(([x, y], k) => (
+        <path key={k} d={`M${x - 7} ${y} L${x - 4} ${y - 11} L${x - 1} ${y - 2} L${x + 2} ${y - 13} L${x + 4} ${y - 1} L${x + 8} ${y - 9} L${x + 8} ${y} Z`}
+          fill={k ? '#b39a3c' : '#a08a32'} stroke={OUT} strokeWidth="1.5" strokeLinejoin="round" />
+      ))}
+      <ellipse cx={spots[2]![0]} cy={spots[2]![1]} rx="5" ry="3" fill="#b9a58c" stroke={OUT} strokeWidth="1.5" />
+    </g>
+  );
 }
 
 const diamond = (w: number, h: number, dy = 0) => `0,${-h / 2 + dy} ${w / 2},${dy} 0,${h / 2 + dy} ${-w / 2},${dy}`;
@@ -290,6 +312,16 @@ function Pill({ text, y, tone = 'cream', k = 1 }: { text: string; y: number; ton
   );
 }
 
+/** Selo de "pronta para colher", no lugar do anel quando ele enche (com muitas maduras, etiquetas iam encher a tela). */
+function RipeBadge({ y, k = 1 }: { y: number; k?: number }) {
+  return (
+    <g transform={`translate(0 ${y}) scale(${k})`} className="ripe-badge">
+      <circle r="11" fill="#4f8f3a" stroke={OUT} strokeWidth="2" />
+      <path d="M-5 0 L-1.5 4 L5.5 -4" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
+}
+
 /** Anel que enche conforme a planta cresce (0 a 1). */
 function ProgressRing({ value, y, k = 1 }: { value: number; y: number; k?: number }) {
   const v = Math.max(0, Math.min(1, value));
@@ -422,6 +454,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
             <g key={i} transform={`translate(${x} ${y})`} data-plot={sale ? i : undefined} className={sale ? 'iso-plot for-sale' : 'iso-plot locked'}
               {...(sale ? { ...keys(i), 'aria-label': `Canteiro à venda: ${forSale.price} tostões, a partir do nível ${forSale.level}` } : { 'aria-hidden': true })}>
               <polygon points={diamond(TILE_W - 10, TILE_H - 5)} fill={sale ? '#d98a4f' : 'none'} stroke={sale ? OUT : '#a9552a'} strokeWidth={sale ? 2 : 1.5} strokeDasharray={sale ? '6 5' : '3 6'} />
+              {!sale && <RoughGround seed={i} />}
               {sale && (
                 <g>
                   <g transform="translate(0 -6)" stroke={OUT} strokeWidth="2">
@@ -450,12 +483,16 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
                 {[-0.5, 0, 0.5].map((k) => <path key={k} d={`M${-TILE_W / 4 + k * 30} ${-TILE_H / 4 + k * 15 + 4} l${TILE_W / 4} ${TILE_H / 4}`} transform="translate(-6 -4)" />)}
               </g>
               {selected === i && <polygon points={diamond(TILE_W - 2, TILE_H + 2)} fill="none" stroke="#ffe15a" strokeWidth="4" className="select-ring" />}
-              {plot.crop && (
-                <g transform="translate(-48 -76) scale(0.96)">
-                  <g className="sway" style={{ animationDelay: `${(i % 5) * 0.35}s` }}>
-                    {stage === 3 ? <Ripe crop={plot.crop} /> : <Growing crop={plot.crop} stage={stage} />}
+              {plot.crop && ROW.map((spot, n) => (
+                <g key={n} transform={at(spot, stage === 3 ? 0.74 : 0.7 + stage * 0.04)}>
+                  <g className="sway" style={{ animationDelay: `${((i + n) % 5) * 0.35}s` }}>
+                    {stage === 3 ? <RipeInField crop={plot.crop!} /> : <Growing crop={plot.crop!} stage={stage} />}
                   </g>
-                  {!ripe && plot.problems.map((p) => <ProblemArt key={p} kind={p} />)}
+                </g>
+              ))}
+              {plot.crop && !ripe && plot.problems.length > 0 && (
+                <g transform="translate(-48 -76) scale(0.96)">
+                  {plot.problems.map((p) => <ProblemArt key={p} kind={p} />)}
                 </g>
               )}
               {ripe && (!visiting || pinch) && <Sparkles />}
@@ -477,7 +514,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
               {!visiting && !ripe && plot.problems.length > 0 && <Pill text={PROBLEMS[plot.problems[0]!].name + (plot.problems.length > 1 ? ' +1' : '')} y={-96} tone="yellow" k={k} />}
               {visiting && ripe && plot.canPinch && <Pill text="Beliscar" y={-96} tone="green" k={k} />}
               {visiting && !ripe && plot.problems.length > 0 && <Pill text="Ajudar" y={-96} tone="yellow" k={k} />}
-              {!visiting && ripe && <Pill text="Colher" y={-96} tone="green" k={k} />}
+              {!visiting && ripe && (selected === i ? <Pill text="Colher" y={-96} tone="green" k={k} /> : <RipeBadge y={TILE_H / 2 + 2} k={k} />)}
             </g>
           );
         })}
