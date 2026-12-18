@@ -82,6 +82,19 @@ export const NEIGHBORS = {
   pinchShare: 0.3,
 };
 
+/**
+ * Presentes entre vizinhos fixos: um pouco da colheita de quem manda, uma vez por dia para cada vizinho.
+ * Sai do celeiro de quem manda, então não cria colheita do nada.
+ */
+export const NEIGHBOR_GIFTS = {
+  /** Unidades de uma colheita em cada presente. */
+  amount: 3,
+  /** Presentes que uma roça manda por dia (um por vizinho). */
+  perDay: 5,
+  /** Presentes esperando para abrir, no máximo. */
+  inbox: 20,
+};
+
 /** Experiência para chegar ao nível n: 25 × n × (n − 1). */
 export const xpForLevel = (level: number) => 25 * level * (level - 1);
 

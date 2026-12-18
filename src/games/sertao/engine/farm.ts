@@ -5,7 +5,7 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  ANIMALS, CROP, CROPS, DAILY, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  ANIMALS, CROP, CROPS, DAILY, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
   type AnimalProduct, type CropId, type GoalId, type ImprovementId, type ItemId, type ProblemKind, type ProductId,
 } from './crops';
 
@@ -79,6 +79,19 @@ export interface FarmState {
   /** Contas das metas e medalhas já pegas em cada uma (0 a 3). */
   stats?: Partial<Record<GoalId, number>>;
   medals?: Partial<Record<GoalId, number>>;
+  /** Vizinhos que já ganharam presente desta roça hoje. */
+  giftsSent?: string[];
+  /** Presentes de vizinhos esperando para abrir. */
+  inbox?: NeighborGift[];
+}
+
+/** Presente de um vizinho: um pouco da colheita dele. */
+export interface NeighborGift {
+  from: string;
+  fromName: string;
+  crop: CropId;
+  amount: number;
+  at: number;
 }
 
 export interface Order {
@@ -120,7 +133,8 @@ export type FarmAction =
   | { type: 'sellProduct'; product: ProductId; amount: number }
   | { type: 'mill' }
   | { type: 'millNow' }
-  | { type: 'claim'; goal: GoalId };
+  | { type: 'claim'; goal: GoalId }
+  | { type: 'openGifts' };
 
 /** Pedido recusado, com o motivo para mostrar na tela. */
 export class FarmError extends Error {
@@ -141,7 +155,7 @@ export function createFarm(seed: string | number): FarmState {
 /** Zera as contas do dia quando o dia virou e sorteia os pedidos do dia. */
 function today(state: FarmState, now: number): FarmState {
   const day = dayOf(now);
-  let farm = state.day === day ? state : { ...state, day, helpsToday: 0, pinchesToday: 0, coinsOutToday: 0, chipsInToday: 0, boughtToday: {}, gemBuysToday: 0 };
+  let farm = state.day === day ? state : { ...state, day, helpsToday: 0, pinchesToday: 0, coinsOutToday: 0, chipsInToday: 0, boughtToday: {}, gemBuysToday: 0, giftsSent: [] };
   if (farm.ordersDay !== day) {
     const [orders, rng] = rollOrders(farm.rng, levelOf(farm.xp));
     farm = { ...farm, orders, ordersDay: day, rng };
@@ -531,6 +545,13 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       const paid = addGems(farm, `compra:${(farm.gemsLog ?? []).length + 1}`, -gems, 'Farinha pronta na hora', now);
       return { ...paid, mill: queue.map((t) => Math.min(t, now)) };
     }
+    case 'openGifts': {
+      const inbox = farm.inbox ?? [];
+      if (inbox.length === 0) throw new FarmError('Nenhum presente esperando.');
+      const barn = { ...farm.barn };
+      for (const g of inbox) barn[g.crop] = (barn[g.crop] ?? 0) + g.amount;
+      return { ...farm, barn, inbox: [] };
+    }
     case 'claim': {
       const goal = GOALS.find((g) => g.id === action.goal);
       if (!goal) throw new FarmError('Meta desconhecida.');
@@ -592,6 +613,34 @@ export function pinchNeighbor(owner: FarmState, visitor: FarmState, plot: number
     owner: withPlot(owner, plot, { ...p, pinched: p.pinched + 1, pinchedBy: [...p.pinchedBy, visitorId] }),
     visitor: { ...v, pinchesToday: v.pinchesToday + 1, barn: { ...v.barn, [p.crop]: (v.barn[p.crop] ?? 0) + 1 } },
     crop: p.crop,
+  };
+}
+
+/** Por que não dá para mandar este presente agora; null se dá. */
+export function giftRefusal(sender: FarmState, receiver: FarmState, receiverId: string, crop: CropId, now: number): string | null {
+  const s = today(sender, now);
+  if (!CROP[crop]) return 'Colheita desconhecida.';
+  if ((s.giftsSent ?? []).includes(receiverId)) return 'Você já mandou presente para este vizinho hoje.';
+  if ((s.giftsSent ?? []).length >= NEIGHBOR_GIFTS.perDay) return `Até ${NEIGHBOR_GIFTS.perDay} presentes por dia. Volte amanhã.`;
+  if ((s.barn[crop] ?? 0) < NEIGHBOR_GIFTS.amount) return `Precisa de ${NEIGHBOR_GIFTS.amount} de ${CROP[crop].name.toLowerCase()} no celeiro.`;
+  if ((receiver.inbox ?? []).length >= NEIGHBOR_GIFTS.inbox) return 'A caixa de presentes deste vizinho está cheia.';
+  return null;
+}
+
+/** Quem manda já deu presente hoje para `receiverId`? */
+export function giftSentTo(sender: FarmState, receiverId: string, now: number): boolean {
+  return (today(sender, now).giftsSent ?? []).includes(receiverId);
+}
+
+/** Manda um presente: sai do celeiro de quem manda e espera fechado na roça de quem recebe. */
+export function sendNeighborGift(sender: FarmState, receiver: FarmState, from: { id: string; name: string }, receiverId: string, crop: CropId, now: number): { sender: FarmState; receiver: FarmState } {
+  const refusal = giftRefusal(sender, receiver, receiverId, crop, now);
+  if (refusal) throw new FarmError(refusal);
+  const s = today(sender, now);
+  const amount = NEIGHBOR_GIFTS.amount;
+  return {
+    sender: { ...s, barn: { ...s.barn, [crop]: (s.barn[crop] ?? 0) - amount }, giftsSent: [...(s.giftsSent ?? []), receiverId] },
+    receiver: { ...receiver, inbox: [...(receiver.inbox ?? []), { from: from.id, fromName: from.name, crop, amount, at: now }] },
   };
 }
 
@@ -684,6 +733,9 @@ export interface FarmView {
   /** Casa de farinha: tem? E a hora em que cada fornada fica pronta. */
   mill: { open: boolean; queue: number[] };
   goals: GoalView[];
+  /** Presentes de vizinhos esperando para abrir e quantos ainda dá para mandar hoje. */
+  inbox: { fromName: string; crop: CropId; amount: number }[];
+  giftsLeft: number;
 }
 
 export interface GoalView {
@@ -749,6 +801,8 @@ export function farmView(state: FarmState, now: number): FarmView {
     exchangeLeft: exchangeLeft(farm, now),
     products: farm.products ?? {}, animals: animalsView(farm, now),
     mill: { open: owns(farm.improvements, 'farinha'), queue: farm.mill ?? [] }, goals: goalsView(farm),
+    inbox: (farm.inbox ?? []).map(({ fromName, crop, amount }) => ({ fromName, crop, amount })),
+    giftsLeft: Math.max(0, NEIGHBOR_GIFTS.perDay - (farm.giftsSent ?? []).length),
   };
 }
 

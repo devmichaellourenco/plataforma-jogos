@@ -1,6 +1,6 @@
 /** Conversa da tela do Sertão Fértil com o servidor (/api/sertao). O cookie da sessão vai junto. */
 import { apiBase } from '../../platform/accounts/client';
-import type { ExchangeDirection, FarmAction, FarmView, ProblemKind } from './engine';
+import type { CropId, ExchangeDirection, FarmAction, FarmView, ProblemKind } from './engine';
 import type { InviteResult, Neighbor, Visit } from './service';
 
 export class FarmApiError extends Error {}
@@ -32,6 +32,7 @@ export const farmApi = {
   gemStore: () => call<{ mode: 'mock' | 'off'; packs: readonly { id: string; name: string; gems: number; price: string }[]; left: number }>('GET', '/joias'),
   buyGems: (pack: string) => call<FarmView>('POST', '/joias', { pack }),
   pinch: (id: string, plot: number) => call<Visit>('POST', `/vizinhos/${encodeURIComponent(id)}/beliscar`, { plot }),
+  sendGift: (id: string, crop: CropId) => call<Visit>('POST', `/vizinhos/${encodeURIComponent(id)}/presente`, { crop }),
   acceptInvite: (from: string) => call<InviteResult>('POST', '/convite', { de: from }),
   unfriend: async (id: string) => (await call<{ neighbors: Neighbor[] }>('POST', `/vizinhos/${encodeURIComponent(id)}/desfazer`)).neighbors,
 };

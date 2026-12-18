@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ANIMALS, GOALS, MEDALS, MILL, PRODUCTS, CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, readyNotice, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
+  NEIGHBOR_GIFTS, giftRefusal, giftSentTo, sendNeighborGift,
 } from '../../../src/games/sertao/engine';
 
 const T0 = Date.parse('2026-12-17T12:00:00Z');
@@ -589,5 +590,46 @@ describe('Sertão Fértil: aviso de roça pronta', () => {
     expect(readyNotice(base, T0, fullEggs)).toBe('Sua roça espera: o galinheiro cheio de ovos e 2 sacos de farinha.');
     const withCurral: FarmState = { ...base, improvements: ['curral'], mill: [] };
     expect(readyNotice(withCurral, T0, T0 + ANIMALS.leite.cap * ANIMALS.leite.everyMs)).toBe('Sua roça espera: o galinheiro cheio de ovos e o curral cheio de leite.');
+  });
+});
+
+describe('Sertão Fértil: presentes entre vizinhos', () => {
+  const withBarn = (seed: string, barn: FarmState['barn']): FarmState => ({ ...createFarm(seed), barn });
+  const ana = { id: 'ana', name: 'Ana' };
+
+  it('sai do celeiro de quem manda e espera fechado na roça de quem recebe', () => {
+    const r = sendNeighborGift(withBarn('a', { milho: 5 }), createFarm('b'), ana, 'bia', 'milho', T0);
+    expect(r.sender.barn.milho).toBe(5 - NEIGHBOR_GIFTS.amount);
+    expect(r.receiver.barn.milho ?? 0).toBe(0);
+    expect(farmView(r.receiver, T0).inbox).toEqual([{ fromName: 'Ana', crop: 'milho', amount: NEIGHBOR_GIFTS.amount }]);
+    expect(farmView(r.sender, T0).giftsLeft).toBe(NEIGHBOR_GIFTS.perDay - 1);
+    expect(giftSentTo(r.sender, 'bia', T0)).toBe(true);
+  });
+
+  it('abrir põe tudo no celeiro e esvazia a caixa', () => {
+    let bia = createFarm('b');
+    bia = sendNeighborGift(withBarn('a', { milho: 3 }), bia, ana, 'bia', 'milho', T0).receiver;
+    bia = sendNeighborGift(withBarn('c', { feijao: 9 }), bia, { id: 'caio', name: 'Caio' }, 'bia', 'feijao', T0).receiver;
+    const opened = applyFarm(bia, { type: 'openGifts' }, T0 + MIN);
+    expect(opened.barn).toMatchObject({ milho: 3, feijao: 3 });
+    expect(opened.inbox).toEqual([]);
+    expect(() => applyFarm(opened, { type: 'openGifts' }, T0 + MIN)).toThrow('Nenhum presente');
+  });
+
+  it('um por vizinho por dia, com limite diário, e volta no dia seguinte', () => {
+    let me = withBarn('a', { milho: 100 });
+    me = sendNeighborGift(me, createFarm('b'), ana, 'bia', 'milho', T0).sender;
+    expect(giftRefusal(me, createFarm('b'), 'bia', 'milho', T0)).toContain('já mandou');
+    for (let i = 1; i < NEIGHBOR_GIFTS.perDay; i++) me = sendNeighborGift(me, createFarm(`v${i}`), ana, `v${i}`, 'milho', T0).sender;
+    expect(giftRefusal(me, createFarm('z'), 'z', 'milho', T0)).toContain(`Até ${NEIGHBOR_GIFTS.perDay}`);
+    const tomorrow = T0 + 24 * 60 * MIN;
+    expect(giftRefusal(me, createFarm('b'), 'bia', 'milho', tomorrow)).toBeNull();
+    expect(giftSentTo(me, 'bia', tomorrow)).toBe(false);
+  });
+
+  it('precisa ter a colheita no celeiro e a caixa do vizinho não pode estar cheia', () => {
+    expect(() => sendNeighborGift(withBarn('a', { milho: NEIGHBOR_GIFTS.amount - 1 }), createFarm('b'), ana, 'bia', 'milho', T0)).toThrow(FarmError);
+    const full: FarmState = { ...createFarm('b'), inbox: Array.from({ length: NEIGHBOR_GIFTS.inbox }, () => ({ from: 'x', fromName: 'X', crop: 'milho' as const, amount: 3, at: T0 })) };
+    expect(giftRefusal(withBarn('a', { milho: 9 }), full, 'bia', 'milho', T0)).toContain('cheia');
   });
 });
