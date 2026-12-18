@@ -3,7 +3,7 @@
  * e o verde, que cresce com o nível e com as melhorias. Só desenha; o que a roça tem vem da visão.
  */
 import type { ImprovementId } from '../engine';
-import { IMPROVEMENTS } from '../engine';
+import { IMPROVEMENTS, PERKS } from '../engine';
 
 import { Door, IsoHouse, P, Rails, Window, iso, type HouseSpec } from './iso';
 import { stationShift } from './Stations';
@@ -135,14 +135,76 @@ export function House({ tier, night }: { tier: number; night: boolean }) {
   );
 }
 
-function FruitTree({ x, y, s = 1, fruit }: { x: number; y: number; s?: number; fruit: string }) {
+/** Um caju pendurado: a fruta (vermelha ou amarela) com a castanha em cima. */
+function HangingCashew({ x, y, color }: { x: number; y: number; color: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`} strokeWidth="1.6">
+      <path d="M0 -6 V0" fill="none" />
+      <path d="M0 0 C6 0 7 6 6 11 C5 16 -5 16 -6 11 C-7 6 -6 0 0 0 Z" fill={color} />
+      <path d="M-3 0 C-5 -5 1 -8 4 -6 C6 -4 4 -1 1 0 Z" fill="#9b8466" />
+    </g>
+  );
+}
+
+/** Cajueiro: tronco torto e baixo, copa larga. Maduro, com cajus pendurados. */
+function CashewTree({ x, y, s = 1, ripe }: { x: number; y: number; s?: number; ripe: boolean }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
-      <path d="M-3 0 L-2 -24 M-2 -18 L-12 -28 M-2 -20 L8 -30" stroke="#6e4426" strokeWidth="6" strokeLinecap="round" fill="none" />
+      <ellipse cx="0" cy="2" rx="40" ry="9" fill="#00000022" stroke="none" />
+      <path d="M-4 0 C-6 -10 2 -16 -2 -26 M-2 -20 C-14 -26 -22 -30 -28 -40 M-1 -24 C10 -30 18 -34 26 -44" stroke="#6e4426" strokeWidth="7" strokeLinecap="round" fill="none" />
       <g className="canopy">
-        <circle cx="-12" cy="-38" r="17" fill="#4f8f3a" /><circle cx="12" cy="-40" r="18" fill="#5c9e40" /><circle cx="0" cy="-54" r="17" fill="#6aad48" />
-        {[[-14, -36], [8, -46], [16, -34], [-4, -58]].map(([fx, fy]) => <circle key={`${fx}`} cx={fx} cy={fy} r="3.6" fill={fruit} strokeWidth="1.5" />)}
+        <path d="M-52 -46 C-60 -66 -38 -82 -20 -74 C-12 -92 16 -94 26 -76 C44 -84 62 -66 54 -48 C62 -32 40 -22 24 -30 C12 -20 -12 -20 -22 -30 C-40 -22 -60 -30 -52 -46 Z" fill="#4f8f3a" />
+        <path d="M-34 -58 C-28 -70 -10 -72 -4 -62 M10 -66 C18 -78 36 -74 38 -62" fill="none" stroke="#6aad48" strokeWidth="5" strokeLinecap="round" />
+        {ripe
+          ? [[-40, -40, '#e23b2a'], [-18, -32, '#f2a524'], [6, -34, '#e23b2a'], [30, -40, '#f2a524'], [44, -50, '#e23b2a'], [-30, -56, '#f2a524']].map(([fx, fy, c]) => <HangingCashew key={`${fx}`} x={fx as number} y={fy as number} color={c as string} />)
+          : [[-30, -40], [4, -36], [34, -44]].map(([fx, fy]) => <circle key={fx} cx={fx} cy={fy} r="3" fill="#9fcf5a" strokeWidth="1.4" />)}
       </g>
+    </g>
+  );
+}
+
+/** Mangueira: copa redonda e escura, mangas quando o pomar está pronto. */
+function MangoTree({ x, y, s = 1, ripe }: { x: number; y: number; s?: number; ripe: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+      <ellipse cx="0" cy="2" rx="32" ry="8" fill="#00000022" stroke="none" />
+      <path d="M0 0 V-34 M0 -24 L-12 -36 M0 -28 L10 -40" stroke="#6e4426" strokeWidth="7" strokeLinecap="round" fill="none" />
+      <g className="canopy">
+        <circle cx="-18" cy="-52" r="22" fill="#3d7a2e" /><circle cx="18" cy="-54" r="23" fill="#457f32" /><circle cx="0" cy="-74" r="24" fill="#4f8f3a" />
+        {(ripe ? [[-22, -44], [14, -40], [24, -60], [-6, -64], [-28, -62]] : [[-10, -46], [16, -50]]).map(([fx, fy]) => (
+          <ellipse key={`${fx}`} cx={fx} cy={fy} rx={ripe ? 5 : 3.5} ry={ripe ? 7 : 5} fill={ripe ? '#f2a524' : '#8dbb4a'} strokeWidth="1.5" />
+        ))}
+      </g>
+    </g>
+  );
+}
+
+/** Onde fica o pomar (atrás da cerca, entre a casa e o umbuzeiro) e onde vai o balão. */
+const ORCHARD = { x: 610, y: 238, bubble: [610, 110] as const };
+
+/** O pomar: dois cajueiros e uma mangueira num gramadinho. Tocar colhe quando tem caju. */
+function Orchard({ ready, onTap }: { ready: boolean; onTap?: (el: Element) => void }) {
+  const act = onTap && ((e: { currentTarget: Element }) => onTap(e.currentTarget));
+  return (
+    <g className={`orchard ${act ? 'station tap' : ''}`} data-station="pomar"
+      {...(act && { role: 'button', tabIndex: 0, 'aria-label': ready ? 'Pomar: colher os cajus' : 'Pomar: dá cajus de novo amanhã', onClick: act,
+        onKeyDown: (e: { key: string; preventDefault: () => void; currentTarget: Element }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap!(e.currentTarget); } } })}>
+      <g transform={`translate(${ORCHARD.x} ${ORCHARD.y})`}>
+        <ellipse cx="0" cy="-2" rx="170" ry="26" fill="#8fbf4f" stroke={OUT} strokeWidth="2" opacity=".9" />
+        <MangoTree x={0} y={-8} s={1.05} ripe={ready} />
+        <CashewTree x={-104} y={2} s={1} ripe={ready} />
+        <CashewTree x={106} y={0} s={0.95} ripe={ready} />
+        {act && <ellipse cx="0" cy="-50" rx="170" ry="70" fill="transparent" />}
+      </g>
+      {ready && (
+        <g transform={`translate(${ORCHARD.bubble[0]} ${ORCHARD.bubble[1]})`}>
+          <g className="station-bubble">
+            <path d="M-26 -38 H26 A10 10 0 0 1 36 -28 V-12 A10 10 0 0 1 26 -2 H6 L0 6 L-6 -2 H-26 A10 10 0 0 1 -36 -12 V-28 A10 10 0 0 1 -26 -38 Z" fill="#4f8f3a" stroke={OUT} strokeWidth="2.5" />
+            <g transform="translate(-16 -22) scale(1.3)" stroke={OUT}><HangingCashew x={0} y={0} color="#e23b2a" /></g>
+            <text x="10" y="-13" textAnchor="middle" className="station-count">{PERKS.pomarAmount}</text>
+          </g>
+        </g>
+      )}
     </g>
   );
 }
@@ -222,19 +284,12 @@ function Roots() {
 }
 
 /** Melhorias do fundo (atrás da cerca): casa de farinha (com fumaça enquanto tem fornada), pomar e cata-vento. */
-export function BackImprovements({ has, millBusy = false, compact = false }: { has: readonly ImprovementId[]; millBusy?: boolean; compact?: boolean }) {
+export function BackImprovements({ has, millBusy = false, compact = false, orchardReady = false, onOrchard }: { has: readonly ImprovementId[]; millBusy?: boolean; compact?: boolean; orchardReady?: boolean; onOrchard?: (el: Element) => void }) {
   const [mx, my] = stationShift('farinha', compact);
   const own = new Set(has);
   return (
     <g>
-      {own.has('pomar') && (
-        <g>
-          <FruitTree x={480} y={238} s={0.9} fruit="#f2a524" />
-          <FruitTree x={566} y={230} s={0.8} fruit="#e23b2a" />
-          <FruitTree x={650} y={240} s={0.95} fruit="#f2a524" />
-          <FruitTree x={736} y={232} s={0.8} fruit="#e23b2a" />
-        </g>
-      )}
+      {own.has('pomar') && <Orchard ready={orchardReady} onTap={onOrchard} />}
       {own.has('catavento') && (
         <g transform="translate(962 300)" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
           <path d="M-22 0 L-4 -150 M22 0 L4 -150 M-17 -40 H17 M-12 -80 H12 M-8 -116 H8" fill="none" stroke="#8a8f96" strokeWidth="4" />
