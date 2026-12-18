@@ -511,3 +511,13 @@
 .sticker-count { position: absolute; z-index: 1; top: 4px; right: 6px; font: 800 13px Figtree, sans-serif; color: #3a120d; }
 .album-prize { justify-self: start; display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 640px) { .combo-pill { top: 118px; font-size: 21px; } }
+
+/* Terra do canteiro */
+.soil-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-weight: 600; }
+.seeds .soil-row { justify-content: center; margin-bottom: 4px; }
+.soil-chip { width: 22px; height: 14px; border: 2px solid var(--line); border-radius: 4px; transform: skewX(-30deg); }
+.soil-row small { font-weight: 600; opacity: .85; }
+.soil-row button { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 4px 12px; }
+.soil-next { opacity: .7; }
+.regrow-tag { background: #8a5a2e !important; color: #fff !important; }
+.soil-row > span:nth-child(2) { flex: 1 1 0; min-width: 0; } .seeds .soil-row > span:nth-child(2) { flex: 0 1 auto; }

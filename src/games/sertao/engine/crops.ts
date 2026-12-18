@@ -20,6 +20,8 @@ export interface Crop {
   price: number;
   /** Experiência ao colher. */
   xp: number;
+  /** Pé que rebrota: colheitas ao todo e o tempo até a próxima depois de colher. */
+  regrow?: { harvests: number; ms: number };
 }
 
 const MIN = 60_000;
@@ -35,13 +37,23 @@ export const CROPS: readonly Crop[] = [
   { id: 'mandioca', name: 'Mandioca', level: 5, growMs: 4 * HOUR, seed: 80, yield: 8, price: 18, xp: 25 },
   { id: 'algodao', name: 'Algodão', level: 6, growMs: 6 * HOUR, seed: 110, yield: 8, price: 24, xp: 32 },
   { id: 'pimenta', name: 'Pimenta', level: 7, growMs: 8 * HOUR, seed: 130, yield: 10, price: 23, xp: 40 },
-  { id: 'caju', name: 'Caju', level: 8, growMs: 12 * HOUR, seed: 170, yield: 8, price: 38, xp: 52 },
-  { id: 'umbu', name: 'Umbu', level: 9, growMs: 24 * HOUR, seed: 220, yield: 10, price: 45, xp: 80 },
+  { id: 'caju', name: 'Caju', level: 8, growMs: 12 * HOUR, seed: 170, yield: 8, price: 38, xp: 52, regrow: { harvests: 3, ms: 6 * HOUR } },
+  { id: 'umbu', name: 'Umbu', level: 9, growMs: 24 * HOUR, seed: 220, yield: 10, price: 45, xp: 80, regrow: { harvests: 3, ms: 12 * HOUR } },
 ];
 
 export const CROP: Readonly<Record<CropId, Crop>> = Object.fromEntries(CROPS.map((c) => [c.id, c])) as Record<CropId, Crop>;
 
 export const isCrop = (id: unknown): id is CropId => typeof id === 'string' && Object.hasOwn(CROP, id);
+
+/**
+ * Terra de cada canteiro: começa comum e melhora (para sempre) com tostões ou joias.
+ * Vale para os próximos plantios: cresce mais rápido e dá unidades a mais.
+ */
+export const SOILS: readonly { name: string; about: string; price: number; level: number; speed: number; extra: number; color: string }[] = [
+  { name: 'Terra comum', about: 'A terra do sertão, do jeito que veio.', price: 0, level: 1, speed: 0, extra: 0, color: '#8d4720' },
+  { name: 'Terra adubada', about: 'Esterco curtido e palha: 10% mais rápido e +1 em cada colheita.', price: 400, level: 4, speed: 0.1, extra: 1, color: '#6b3519' },
+  { name: 'Terra de massapê', about: 'A terra escura e fértil: 20% mais rápido e +2 em cada colheita.', price: 1500, level: 9, speed: 0.2, extra: 2, color: '#47261a' },
+];
 
 /** O que aparece no canteiro enquanto a planta cresce. Cada um sem cuidar tira um quarto da colheita. */
 export type ProblemKind = 'mato' | 'praga' | 'seca';
