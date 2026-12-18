@@ -269,16 +269,37 @@ const GRID_LEFT: [number, number] = [OX - (2 * TILE_W) / 2 - TILE_W / 2, OY + (2
 const CENTER: [number, number] = [(GRID_TOP[0] + GRID_BOTTOM[0] + GRID_LEFT[0] + GRID_RIGHT[0]) / 4, (GRID_TOP[1] + GRID_BOTTOM[1] + GRID_LEFT[1] + GRID_RIGHT[1]) / 4];
 const grow = ([x, y]: [number, number], k = 1.13): [number, number] => [CENTER[0] + (x - CENTER[0]) * k, CENTER[1] + (y - CENTER[1]) * k];
 const [PT, PR, PB, PL] = [grow(GRID_TOP), grow(GRID_RIGHT), grow(GRID_BOTTOM), grow(GRID_LEFT)];
-const SIDE = 18;
+/**
+ * Terreiro: o chão batido em volta de tudo (casa, canteiros, galinheiro, curral), mais claro que o mato,
+ * para a casa e a roça parecerem um lugar só.
+ */
+function Yard() {
+  return (
+    <g aria-hidden="true">
+      <path d="M-40 300 C40 262 200 252 330 236 C470 222 640 236 800 262 C930 282 1050 318 1060 380 C1072 452 1010 560 900 612 C760 676 420 690 220 664 C60 642 -40 600 -60 500 C-74 420 -90 330 -40 300 Z"
+        fill="#e2b578" stroke="#c99760" strokeWidth="3" />
+      <path d="M40 330 C160 290 320 270 470 262 M700 600 C820 580 940 520 990 440 M120 610 C260 640 420 650 560 640" fill="none" stroke="#d6a466" strokeWidth="2" strokeDasharray="3 14" strokeLinecap="round" />
+    </g>
+  );
+}
 
+/** Os canteiros ficam rente ao chão do terreiro, com uma beirada de pedras em vez de um bloco levantado. */
 function Plateau() {
   const pts = (list: [number, number][]) => list.map(([x, y]) => `${x},${y}`).join(' ');
+  const edge = [PL, PB, PR] as const;
+  const stones: [number, number][] = [];
+  for (let s = 0; s < 2; s++) {
+    const [a, b] = [edge[s]!, edge[s + 1]!];
+    const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 22);
+    for (let i = 0; i <= n; i++) stones.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n + 3]);
+  }
   return (
-    <g stroke={OUT} strokeWidth="3" strokeLinejoin="round">
-      <polygon points={pts([PL, PB, [PB[0], PB[1] + SIDE], [PL[0], PL[1] + SIDE]])} fill="#8a4320" />
-      <polygon points={pts([PB, PR, [PR[0], PR[1] + SIDE], [PB[0], PB[1] + SIDE]])} fill="#733618" />
-      <polygon points={pts([PT, PR, PB, PL])} fill="#c96d36" />
+    <g stroke={OUT} strokeLinejoin="round">
+      <polygon points={pts([PT, PR, PB, PL])} fill="#c06532" strokeWidth="3" />
       <polygon points={pts([PT, PR, PB, PL])} fill="url(#sertao-dots)" stroke="none" />
+      <g fill="#b9a58c" strokeWidth="1.5">
+        {stones.map(([x, y], i) => <ellipse key={i} cx={x} cy={y} rx={i % 3 ? 9 : 11} ry={i % 3 ? 5 : 6} fill={i % 2 ? '#b9a58c' : '#a89580'} />)}
+      </g>
     </g>
   );
 }
@@ -418,12 +439,12 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         </pattern>
       </defs>
       <Sky hour={hour} lush={lush} />
+      <Yard />
       <DirtPath />
       <BackImprovements has={improvements} millBusy={stations.some((x) => x.id === 'farinha' && x.busy)} compact={compact} />
       <House tier={house} night={night} />
       <Umbuzeiro />
       <Chicken />
-      <Fence from={[PL[0] - 6, PL[1]]} to={[PT[0], PT[1] - 6]} posts={7} />
       <Fence from={[PT[0], PT[1] - 6]} to={[PR[0] + 6, PR[1]]} posts={8} />
       <Plateau />
       {sign && (
@@ -435,7 +456,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       )}
       <Greenery lush={lush} />
       <Wildflowers />
-      <Dog x={compact ? 290 : 78} y={compact ? 528 : 338} />
+      <Dog x={compact ? 290 : 372} y={compact ? 528 : 588} />
       <FrontImprovements has={improvements} compact={compact} />
       {/* No computador o mandacaru fica abaixo do curral, longe da placa e da cerca. */}
       <Mandacaru x={compact ? 920 : 985} y={compact ? 470 : 578} s={1.1} />

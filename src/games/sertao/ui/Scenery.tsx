@@ -4,9 +4,9 @@
  */
 const OUT = '#3a120d';
 
-/** Caminho de terra batida que sai da porta da casa e desce para a frente da cena. */
+/** Caminho de terra batida que sai da porta da casa, contorna o canto da roça e desce para a frente da cena. */
 export function DirtPath() {
-  const d = 'M150 318 C130 360 96 392 92 440 C88 492 132 520 120 572 C112 606 84 630 70 660';
+  const d = 'M210 318 C180 336 140 340 118 372 C96 404 92 440 96 480 C100 522 132 540 120 580 C112 612 84 636 70 664';
   return (
     <g aria-hidden="true" fill="none" strokeLinecap="round">
       <path d={d} stroke={OUT} strokeWidth="38" />
