@@ -22,6 +22,13 @@ export interface FarmStore {
   putFarm(accountId: string, data: string, level: number, at: number): void;
   /** Roças mexidas por último, sem a de `exceptId`. */
   recentFarms(exceptId: string, limit: number): FarmRow[];
+  /** Vizinhança fixa (quem entrou pelo convite), mexidas por último primeiro. */
+  friendFarms(accountId: string): FarmRow[];
+  friendCount(accountId: string): number;
+  areFriends(a: string, b: string): boolean;
+  /** Junta os dois na vizinhança fixa um do outro (sem repetir). */
+  addFriends(a: string, b: string, at: number): void;
+  removeFriends(a: string, b: string): void;
   transaction<T>(fn: () => T): T;
 }
 
@@ -69,6 +76,16 @@ export interface Neighbor {
   chores: number;
   /** Canteiros maduros que dá para beliscar agora. */
   ripe: number;
+  /** Vizinhança fixa (convite aceito); senão, só alguém que mexeu na roça há pouco. */
+  friend: boolean;
+}
+
+/** Resultado de abrir um convite. */
+export interface InviteResult {
+  nickname: string;
+  avatar: string;
+  /** false: os dois já eram vizinhos. */
+  added: boolean;
 }
 
 export interface Visit {
@@ -79,7 +96,10 @@ export interface Visit {
   me: FarmView;
 }
 
+/** Quantos estranhos (quem mexeu por último) aparecem além da vizinhança fixa. */
 const NEIGHBOR_LIMIT = 12;
+/** Tamanho máximo da vizinhança fixa de uma conta. */
+export const FRIEND_LIMIT = 50;
 
 /** Pagamento em joias só quando pedido; qualquer outro valor é tostão. */
 const payOf = (body: Record<string, unknown>): { pay?: 'gems' } => (body.pay === 'gems' ? { pay: 'gems' } : {});
@@ -259,7 +279,12 @@ export class FarmService {
   neighbors(accountId: string): Neighbor[] {
     const now = this.deps.now();
     const me = this.load(accountId);
-    return this.deps.store.recentFarms(accountId, NEIGHBOR_LIMIT).flatMap(({ accountId: id, nickname, avatar, data }) => {
+    const friends = this.deps.store.friendFarms(accountId);
+    const known = new Set(friends.map((f) => f.accountId));
+    // Pede alguns a mais porque os amigos que mexeram por último também aparecem aqui.
+    const strangers = this.deps.store.recentFarms(accountId, NEIGHBOR_LIMIT + known.size)
+      .filter((f) => !known.has(f.accountId)).slice(0, NEIGHBOR_LIMIT);
+    const toNeighbor = (friend: boolean) => ({ accountId: id, nickname, avatar, data }: FarmRow): Neighbor[] => {
       const farm = parseFarm(data);
       if (!farm) return [];
       const planted = farm.plots.filter((p) => p !== null);
@@ -267,8 +292,36 @@ export class FarmService {
         accountId: id, nickname, avatar, level: levelOf(farm.xp),
         chores: planted.filter((p) => !isReady(p, now) && openProblems(p, now).length > 0).length,
         ripe: planted.filter((p) => pinchRefusal(p, accountId, me, now) === null).length,
+        friend,
       }];
+    };
+    return [...friends.flatMap(toNeighbor(true)), ...strangers.flatMap(toNeighbor(false))];
+  }
+
+  /**
+   * Abre o convite de `inviterId`: os dois viram vizinhos fixos. O código do convite é a própria conta
+   * de quem convidou (a mesma que já aparece na visita). Quem abre ganha a roça se ainda não tinha.
+   */
+  acceptInvite(accountId: string, inviterId: unknown): InviteResult {
+    if (typeof inviterId !== 'string' || !/^[\w-]{1,64}$/.test(inviterId)) throw new FarmError('Convite inválido.');
+    if (inviterId === accountId) throw new FarmError('Esse convite é seu: mande para um amigo.');
+    return this.deps.store.transaction(() => {
+      const now = this.deps.now();
+      const profile = this.deps.profile(inviterId);
+      if (!profile || this.deps.store.getFarm(inviterId) === null) throw new FarmError('Convite não encontrado.');
+      if (this.deps.store.getFarm(accountId) === null) this.save(accountId, this.load(accountId), now);
+      if (this.deps.store.areFriends(accountId, inviterId)) return { ...profile, added: false };
+      if (this.deps.store.friendCount(accountId) >= FRIEND_LIMIT) throw new FarmError(`Sua vizinhança já tem ${FRIEND_LIMIT} amigos. Desfaça uma para chamar outra.`);
+      if (this.deps.store.friendCount(inviterId) >= FRIEND_LIMIT) throw new FarmError(`A vizinhança de ${profile.nickname} já está cheia.`);
+      this.deps.store.addFriends(accountId, inviterId, now);
+      return { ...profile, added: true };
     });
+  }
+
+  /** Tira o vizinho da vizinhança fixa (dos dois lados). A roça dele continua igual. */
+  unfriend(accountId: string, neighborId: string): Neighbor[] {
+    this.deps.store.removeFriends(accountId, neighborId);
+    return this.neighbors(accountId);
   }
 
   private visitResult(accountId: string, neighborId: string, owner: FarmState, me: FarmState, now: number): Visit {

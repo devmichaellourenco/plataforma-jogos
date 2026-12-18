@@ -131,6 +131,13 @@
 .neighbors li button { width: 100%; display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; align-items: center; background: var(--field); color: var(--ink); border: 2px solid var(--line); border-radius: 16px; box-shadow: 0 3px 0 var(--line); padding: 8px 12px; text-align: left; }
 .neighbors .who { display: grid; } .neighbors .who b { font: 400 19px/1.1 var(--display); } .neighbors .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .neighbors em { font: 800 13px Figtree; border-radius: 8px; padding: 1px 8px; } .neighbors em.need { background: var(--yellow); color: var(--dark); } .neighbors em.ripe { background: var(--leaf); color: #fff; }
+.neighbors h3 { margin: 6px 0 0; font: 400 20px/1.1 var(--display); }
+.neighbors .invite { display: grid; gap: 8px; background: var(--field); border: 2px dashed var(--line); border-radius: 16px; padding: 10px 12px; }
+.neighbors .invite p { margin: 0; } .neighbors .invite .primary { justify-self: start; }
+.neighbors li.friend > button:first-child { border-color: var(--leaf); }
+.neighbors li .unfriend { justify-self: end; width: auto; background: none; border: 0; box-shadow: none; border-radius: 0; color: var(--ink); opacity: .75; font: 700 13px Figtree; text-decoration: underline; padding: 2px 4px; }
+.neighbors li { display: grid; gap: 2px; }
+.sertao-intro .invited { background: var(--yellow); color: var(--dark); border-radius: 12px; padding: 8px 12px; font-weight: 700; }
 .neighbors .go { background: var(--red); color: #fff; border: 2px solid var(--line); border-radius: 10px; padding: 4px 12px; font: 400 16px/1.2 var(--display); }
 .visit-note { margin: 0; font-weight: 600; background: var(--card); border: 3px solid var(--line); border-radius: 16px; padding: 10px 14px; }
 

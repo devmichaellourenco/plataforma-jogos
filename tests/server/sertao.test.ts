@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CROP, EXCHANGE, FARM_NOTICE, START_COINS, type FarmState } from '../../src/games/sertao/engine';
 import { Ledger } from '../../src/platform/ledger/ledger';
 import { STARTER_BALANCE } from '../../src/platform/wallet';
-import { FarmService, mockPayments, parseAction } from '../../src/games/sertao/service';
+import { FRIEND_LIMIT, FarmService, mockPayments, parseAction } from '../../src/games/sertao/service';
 import { HttpError, type RouteRequest } from '../../server/api';
 import { sertaoRoutes } from '../../server/sertao';
 import { SqliteStore } from '../../server/store';
@@ -61,7 +61,7 @@ describe('Sertão Fértil no servidor', () => {
   it('vizinhos: lista, visita sem ver tostões, ajuda e belisca', () => {
     farms.mine('bia');
     const p = plantWith('ana', 1);
-    expect(farms.neighbors('bia')).toEqual([{ accountId: 'ana', nickname: 'Ana', avatar: 'rosto-ana', level: 1, chores: 0, ripe: 0 }]);
+    expect(farms.neighbors('bia')).toEqual([{ accountId: 'ana', nickname: 'Ana', avatar: 'rosto-ana', level: 1, chores: 0, ripe: 0, friend: false }]);
     now = p.problems[0]!.at;
     expect(farms.neighbors('bia')[0]!.chores).toBe(1);
     const visit = farms.visit('bia', 'ana');
@@ -200,6 +200,65 @@ describe('Sertão Fértil no servidor', () => {
     });
   });
 
+  describe('convite para a vizinhança', () => {
+    it('quem abre o convite vira vizinho fixo dos dois lados, antes dos estranhos', () => {
+      account('caio', 'Caio');
+      farms.mine('ana');
+      farms.mine('caio');
+      now += 1000;
+      farms.mine('bia');
+      expect(farms.acceptInvite('bia', 'ana')).toEqual({ nickname: 'Ana', avatar: 'rosto-ana', added: true });
+      expect(farms.acceptInvite('bia', 'ana').added).toBe(false);
+      now += 1000;
+      farms.act('caio', { type: 'plant', plot: 0, crop: 'coentro' });
+      expect(farms.neighbors('bia').map((n) => [n.accountId, n.friend])).toEqual([['ana', true], ['caio', false]]);
+      expect(farms.neighbors('ana').map((n) => [n.accountId, n.friend])).toEqual([['bia', true], ['caio', false]]);
+    });
+
+    it('cria a roça de quem chega pelo convite', () => {
+      farms.mine('ana');
+      expect(store.getFarm('bia')).toBeNull();
+      farms.acceptInvite('bia', 'ana');
+      expect(store.getFarm('bia')).not.toBeNull();
+    });
+
+    it('recusa convite próprio, de conta sem roça e código estranho', () => {
+      farms.mine('ana');
+      expect(() => farms.acceptInvite('ana', 'ana')).toThrow('Esse convite é seu');
+      expect(() => farms.acceptInvite('ana', 'bia')).toThrow('Convite não encontrado');
+      expect(() => farms.acceptInvite('ana', 'ninguem')).toThrow('Convite não encontrado');
+      expect(() => farms.acceptInvite('ana', '../x')).toThrow('Convite inválido');
+      expect(() => farms.acceptInvite('ana', 42)).toThrow('Convite inválido');
+      expect(store.friendCount('ana')).toBe(0);
+    });
+
+    it('vizinhança tem limite', () => {
+      farms.mine('ana');
+      for (let i = 0; i < FRIEND_LIMIT; i++) {
+        account(`v${i}`, `V${i}`);
+        farms.acceptInvite(`v${i}`, 'ana');
+      }
+      expect(() => farms.acceptInvite('bia', 'ana')).toThrow('já está cheia');
+      expect(store.friendCount('bia')).toBe(0);
+    });
+
+    it('desfazer tira dos dois lados e a roça continua lá', () => {
+      farms.mine('ana');
+      farms.acceptInvite('bia', 'ana');
+      const left = farms.unfriend('ana', 'bia');
+      expect(left).toEqual([expect.objectContaining({ accountId: 'bia', friend: false })]);
+      expect(farms.neighbors('bia')[0]).toMatchObject({ accountId: 'ana', friend: false });
+      expect(store.getFarm('bia')).not.toBeNull();
+    });
+
+    it('apagar a conta apaga a vizinhança dela', () => {
+      farms.mine('ana');
+      farms.acceptInvite('bia', 'ana');
+      store.eraseAccount('bia', now);
+      expect(store.friendCount('ana')).toBe(0);
+    });
+  });
+
   describe('rotas /api/sertao', () => {
     const routes = () => sertaoRoutes(farms);
     const req = (method: string, path: string, body: Record<string, unknown> = {}, who: string | null = 'ana'): RouteRequest => ({
@@ -216,6 +275,15 @@ describe('Sertão Fértil no servidor', () => {
       expect(await routes()(req('GET', '/api/sertao/vizinhos/bia'))).toMatchObject({ nickname: 'Bia' });
       await expect(routes()(req('POST', '/api/sertao/cambio', { direction: 'toChips', amount: 10 }))).rejects.toMatchObject({ status: 400 });
       await expect(routes()(req('POST', '/api/sertao/cambio', { direction: 'toCoins', amount: 1 }))).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('convite e desfazer passam pela rota', async () => {
+      farms.mine('bia');
+      expect(await routes()(req('POST', '/api/sertao/convite', { de: 'bia' }))).toMatchObject({ nickname: 'Bia', added: true });
+      expect(await routes()(req('GET', '/api/sertao/vizinhos'))).toMatchObject({ neighbors: [{ accountId: 'bia', friend: true }] });
+      expect(await routes()(req('POST', '/api/sertao/vizinhos/bia/desfazer'))).toMatchObject({ neighbors: [{ accountId: 'bia', friend: false }] });
+      await expect(routes()(req('POST', '/api/sertao/convite', { de: 'ana' }))).rejects.toMatchObject({ status: 400 });
+      await expect(routes()(req('POST', '/api/sertao/convite', { de: 'bia' }, null))).rejects.toMatchObject({ status: 401 });
     });
 
     it('sem conta é 401 e recusa do jogo é 400', async () => {

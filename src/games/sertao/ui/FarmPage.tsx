@@ -29,6 +29,11 @@ import { Scene, type Effect, type EffectKind } from './Scene';
 import type { Station, StationId } from './Stations';
 import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
 import { TOOLS, toolAction, toolCursor, toolImage, type Tool } from './tools';
+import { captureInvite, clearInvite, pendingInvite } from './invite';
+import { Neighbors } from './Neighbors';
+
+// O convite vem no endereço; guarda já, antes que o site troque o endereço.
+captureInvite();
 
 /** "45 s", "12 min", "3 h 20 min". */
 export function timeLeft(ms: number): string {
@@ -120,7 +125,7 @@ export function FarmPage({ onHome, onLogin, topbarSlot }: PageProps) {
     return (
       <main className="sertao full">
         <h1 className="sr-only">Sertão Fértil</h1>
-        <Farm key={me.account.id} nickname={me.account.nickname} avatar={me.account.avatar} onHome={onHome} topbarSlot={topbarSlot ?? null} />
+        <Farm key={me.account.id} accountId={me.account.id} nickname={me.account.nickname} avatar={me.account.avatar} onHome={onHome} topbarSlot={topbarSlot ?? null} />
       </main>
     );
   }
@@ -131,18 +136,19 @@ export function FarmPage({ onHome, onLogin, topbarSlot }: PageProps) {
         <h1>Sertão Fértil</h1>
       </div>
       {me === undefined ? <p className="sertao-wait">Abrindo a porteira...</p>
-        : me === null ? <Intro onLogin={() => onLogin('Para ter a sua roça no Sertão Fértil')} />
+        : me === null ? <Intro invited={pendingInvite() !== null} onLogin={() => onLogin('Para ter a sua roça no Sertão Fértil')} />
         : null}
     </main>
   );
 }
 
-function Intro({ onLogin }: { onLogin: () => void }) {
+function Intro({ invited, onLogin }: { invited: boolean; onLogin: () => void }) {
   return (
     <section className="sertao-intro">
       <div className="sertao-intro-art"><SertaoCover /></div>
       <div className="ticket">
         <h2>Uma roça só sua</h2>
+        {invited && <p className="invited">Um amigo chamou você para ser vizinho. Entre na conta e as duas roças ficam lado a lado.</p>}
         <p>Plante coentro, milho, jerimum, algodão e umbu. Cuide do mato, da lagarta e da terra seca, colha e venda no celeiro. Os tostões compram sementes e canteiros novos.</p>
         <p>Visite a vizinhança: ajude a cuidar da roça dos outros e belisque um pouquinho do que já está maduro.</p>
         <p className="sertao-note">Os tostões são do jogo: não se compram e não viram dinheiro. Eles ficam só na roça.</p>
@@ -164,7 +170,7 @@ const nextId = () => ++ids;
 /** Painéis que abrem por cima da cena. */
 type Panel = 'celeiro' | 'dia' | 'producao' | 'metas' | 'fazenda' | 'vizinhos' | 'ajuda';
 
-function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avatar: string; onHome: () => void; topbarSlot: HTMLElement | null }) {
+function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: string; nickname: string; avatar: string; onHome: () => void; topbarSlot: HTMLElement | null }) {
   const [view, setView] = useState<FarmView | null>(null);
   const viewRef = useRef<FarmView | null>(null);
   const [offset, setOffset] = useState(0);
@@ -307,6 +313,18 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
     const id = setInterval(() => { if (!document.hidden && !drag.current) void refresh(); }, 20_000);
     return () => { clearTimeout(first); clearInterval(id); };
   }, [refresh]);
+
+  // Convite de um amigo guardado no aparelho: aceita assim que a roça abre (uma vez só).
+  const inviteSent = useRef(false);
+  useEffect(() => {
+    const from = pendingInvite();
+    if (!hasView || !from || inviteSent.current) return;
+    inviteSent.current = true;
+    farmApi.acceptInvite(from).then(
+      (r) => { clearInvite(); say(r.added ? `Agora você e ${r.nickname} são vizinhos. Veja em Vizinhos.` : `Você e ${r.nickname} já eram vizinhos.`); },
+      (err: Error) => { if (err.message !== 'Sem conexão com o servidor.') clearInvite(); say(err.message, true); },
+    );
+  }, [hasView, say]);
 
   // Uma planta amadureceu no relógio da tela: pergunta ao servidor quanto ela dá.
   const ripening = view?.plots.some((p) => p.crop && p.amount === null && now >= p.readyAt);
@@ -990,26 +1008,7 @@ function Farm({ nickname, avatar, onHome, topbarSlot }: { nickname: string; avat
               </>
             )}
             {panel === 'vizinhos' && (
-              <section className="neighbors">
-                <p className="sertao-note">Quem mexeu na roça por último. Ajudar rende experiência e tostões; beliscar leva um pouquinho do que está maduro, sem deixar o dono com menos de 70%.</p>
-                {neighbors === null ? <p>Chamando a vizinhança...</p> : neighbors.length === 0 ? <p>Ninguém por perto ainda. Chame os amigos para o Sertão Fértil.</p> : (
-                  <ul>
-                    {neighbors.map((n) => (
-                      <li key={n.accountId}>
-                        <button type="button" onClick={() => void goVisit(n)}>
-                          <PlayerAvatar id={n.avatar} size={44} />
-                          <span className="who"><b>{n.nickname}</b><small>nível {n.level}</small></span>
-                          <span className="tags">
-                            {n.chores > 0 && <em className="need">{n.chores} para ajudar</em>}
-                            {n.ripe > 0 && <em className="ripe">{n.ripe} para beliscar</em>}
-                          </span>
-                          <span className="go">Visitar</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+              <Neighbors accountId={accountId} neighbors={neighbors} onVisit={(n) => void goVisit(n)} onChange={setNeighbors} onError={(text) => say(text, true)} />
             )}
             {panel === 'ajuda' && (
               <section className="help">

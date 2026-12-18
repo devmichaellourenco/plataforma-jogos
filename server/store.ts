@@ -145,6 +145,13 @@ CREATE TABLE IF NOT EXISTS farms (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS farms_updated ON farms (updated_at);
+-- Vizinhança fixa do Sertão Fértil: quem entrou pelo convite de quem. Guardada nos dois sentidos.
+CREATE TABLE IF NOT EXISTS farm_friends (
+  account_id TEXT NOT NULL REFERENCES accounts (id),
+  friend_id TEXT NOT NULL REFERENCES accounts (id),
+  at INTEGER NOT NULL,
+  PRIMARY KEY (account_id, friend_id)
+);
 `;
 
 /** Colunas que chegaram depois da primeira versão do banco: (tabela, coluna, definição). */
@@ -588,10 +595,37 @@ export class SqliteStore implements AccountStore, LedgerStore, RecordStore, Rati
       .map((r) => ({ accountId: String(r.account_id), nickname: String(r.nickname), avatar: String(r.avatar ?? ''), data: String(r.data) }));
   }
 
+  friendFarms(accountId: string): FarmRow[] {
+    return this.all<Row>(`SELECT f.account_id, a.nickname, a.avatar, f.data FROM farm_friends ff
+      JOIN farms f ON f.account_id = ff.friend_id JOIN accounts a ON a.id = ff.friend_id
+      WHERE ff.account_id = ? ORDER BY f.updated_at DESC`, accountId)
+      .map((r) => ({ accountId: String(r.account_id), nickname: String(r.nickname), avatar: String(r.avatar ?? ''), data: String(r.data) }));
+  }
+
+  friendCount(accountId: string): number {
+    return Number(this.get<Row>('SELECT COUNT(*) AS n FROM farm_friends WHERE account_id = ?', accountId)?.n ?? 0);
+  }
+
+  areFriends(a: string, b: string): boolean {
+    return this.get<Row>('SELECT 1 AS ok FROM farm_friends WHERE account_id = ? AND friend_id = ?', a, b) !== null;
+  }
+
+  addFriends(a: string, b: string, at: number): void {
+    this.transaction(() => {
+      this.run('INSERT OR IGNORE INTO farm_friends (account_id, friend_id, at) VALUES (?, ?, ?)', a, b, at);
+      this.run('INSERT OR IGNORE INTO farm_friends (account_id, friend_id, at) VALUES (?, ?, ?)', b, a, at);
+    });
+  }
+
+  removeFriends(a: string, b: string): void {
+    this.run('DELETE FROM farm_friends WHERE (account_id = ? AND friend_id = ?) OR (account_id = ? AND friend_id = ?)', a, b, b, a);
+  }
+
   eraseAccount(accountId: string, at: number): void {
     this.transaction(() => {
       const account = this.findAccount(accountId);
       if (!account) return;
+      this.run('DELETE FROM farm_friends WHERE account_id = ? OR friend_id = ?', accountId, accountId);
       for (const table of ['sessions', 'known_devices', 'login_events', 'push_targets', 'push_notices', 'push_topic_notices', 'account_limits', 'ratings', 'farms']) {
         this.run(`DELETE FROM ${table} WHERE account_id = ?`, accountId);
       }
