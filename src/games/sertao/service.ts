@@ -139,6 +139,8 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
     case 'buyImprovement':
       if (!isImprovement(body.id)) break;
       return { type: 'buyImprovement', id: body.id, ...payOf(body) };
+    case 'upgradeSoil':
+      return { type: 'upgradeSoil', plot, ...payOf(body) };
     case 'buyPlot':
     case 'buyHouse':
       return { type: body.type, ...payOf(body) };

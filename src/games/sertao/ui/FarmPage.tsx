@@ -12,7 +12,7 @@ import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
 import { LegalLinks } from '../../../platform/ui/Legal';
-import { ALBUM_PRIZES, CROP, CROPS, EXCHANGE, LUCK, NEIGHBOR_GIFTS, RARES, comboXp, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { ALBUM_PRIZES, CROP, CROPS, SOILS, EXCHANGE, LUCK, NEIGHBOR_GIFTS, RARES, comboXp, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
@@ -494,6 +494,14 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
             say(`Abriu ${giftsText(before.inbox)}. Está no celeiro.`);
             break;
           }
+          case 'upgradeSoil': {
+            const soil = SOILS[after.plots[action.plot]!.soil]!;
+            effect(action.plot, 'bounty', soil.name);
+            sfx('buy');
+            setTimeout(() => sfx('level'), 200);
+            say(`${soil.name} no canteiro ${action.plot + 1}: ${soil.about.split(': ')[1] ?? soil.about}`);
+            break;
+          }
           case 'mill':
             sfx('plant');
             say('A mandioca foi para o forno. A farinha sai na hora marcada.');
@@ -950,9 +958,11 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                 <div>
                   <b>{CROP[sel.crop].name}</b> · canteiro {selected! + 1}
                   <p>{ripeNow(sel, now) ? `Madura: dá ${sel.amount ?? '...'}.` : `Fica pronta em ${timeLeft(sel.readyAt - now)}.`}
+                    {sel.harvestsLeft !== undefined && (sel.harvestsLeft > 1 ? ` O pé ainda dá ${sel.harvestsLeft} colheitas.` : ' Última colheita deste pé.')}
                     {sel.problems.length > 0 && ` Precisa: ${sel.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}. Cada problema sem cuidado até amadurecer tira um quarto da colheita.`}</p>
                 </div>
                 <button type="button" className="close-x" aria-label="Fechar" onClick={() => setSelected(null)}>×</button>
+                <SoilRow plot={selected!} view={view} onUpgrade={(plot) => run({ type: 'upgradeSoil', plot }, plot)} />
                 {!ripeNow(sel, now) && (
                   <div className="row">
                     <button type="button" className="gem-btn" onClick={() => {
@@ -973,6 +983,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
             {showSeeds && (
               <section className="seeds" aria-label="Sementes">
                 {seedFor !== null && <p className="seeds-for">Escolha a semente para o canteiro {seedFor + 1}.</p>}
+                {seedFor !== null && <SoilRow plot={seedFor} view={view} onUpgrade={(plot) => run({ type: 'upgradeSoil', plot }, plot)} />}
                 {seed && seedFor === null && view.plots.some((p) => !p.crop) && (
                   <button type="button" className="primary plant-all" onClick={() => {
                     const v = viewRef.current;
@@ -988,6 +999,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                       <button key={c.id} type="button" role="radio" aria-checked={seed === c.id} disabled={locked} onClick={() => pickSeed(c.id)}
                         className={best ? 'best' : undefined} title={best ? 'A que mais rende por hora no seu nível' : undefined}>
                         {best && <em className="best-tag">Rende mais</em>}
+                        {!best && c.regrow && <em className="best-tag regrow-tag">{c.regrow.harvests} colheitas</em>}
                         <CropIcon crop={c.id} size={narrow ? 30 : 38} />
                         <b>{c.name}</b>
                         {locked ? <small>Nível {c.level}</small> : (
@@ -1096,6 +1108,8 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                   <li><b>Todo dia:</b> presente do dia, pedidos do atravessador (pagam mais que o celeiro) e os bichos da Produção.</li>
                   <li><b>Metas:</b> cada meta dá medalhas de bronze, prata e ouro, com tostões e adubo.</li>
                   <li><b>Vizinhos:</b> visite roças para ajudar (rende experiência e tostões) e beliscar um pouquinho do que está maduro. Em Vizinhos, "Mandar convite" faz de um amigo seu vizinho fixo.</li>
+                  <li><b>Terra:</b> toque num canteiro com a Mão para ver a terra dele. Terra adubada e terra de massapê fazem crescer mais rápido e dar mais, para sempre naquele canteiro.</li>
+                  <li><b>Pés que rebrotam:</b> caju e umbu dão 3 colheitas. Depois de colher, o pé fica e dá de novo em menos tempo.</li>
                   <li><b>Colheita caprichada:</b> às vezes um canteiro sai farto e dá o dobro. Colher um atrás do outro faz sequência e rende experiência a mais. E de vez em quando sai uma colheita rara, que vira figurinha no álbum (em Metas), com prêmio a cada tanto de figurinhas.</li>
                   <li><b>Presentes:</b> na roça de um vizinho fixo, "Mandar presente" leva {NEIGHBOR_GIFTS.amount} de uma colheita do seu celeiro, um por vizinho a cada dia. O que você ganha aparece como um pacote na sua roça: toque para abrir.</li>
                   <li><b>Joias:</b> só adiantam o caminho. Tudo também se consegue com tostões e tempo.</li>
@@ -1373,3 +1387,21 @@ const ParcelIcon = () => (
     <path d="M16 7 C13 2 9 4 12 7.5 M16 7 C19 2 23 4 20 7.5" fill="#d6402f" stroke="#3a120d" strokeWidth="1.2" />
   </svg>
 );
+
+/** A terra de um canteiro e o botão de melhorar para a próxima. */
+function SoilRow({ plot, view, onUpgrade }: { plot: number; view: FarmView; onUpgrade: (plot: number) => void }) {
+  const tier = view.plots[plot]?.soil ?? 0;
+  const soil = SOILS[tier]!;
+  const next = SOILS[tier + 1];
+  return (
+    <div className="soil-row">
+      <span className="soil-chip" style={{ background: soil.color }} aria-hidden="true" />
+      <span><b>{soil.name}</b>{tier > 0 && <small> · {soil.about.split(': ')[1] ?? soil.about}</small>}</span>
+      {next && (view.level < next.level
+        ? <small className="soil-next">{next.name} no nível {next.level}</small>
+        : <button type="button" disabled={view.coins < next.price} onClick={() => onUpgrade(plot)} title={next.about}>
+            Virar {next.name.toLowerCase()}: <CoinIcon size={13} /> {next.price}
+          </button>)}
+    </div>
+  );
+}

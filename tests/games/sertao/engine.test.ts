@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ANIMALS, GOALS, MEDALS, MILL, PRODUCTS, CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, readyNotice, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
-  NEIGHBOR_GIFTS, giftRefusal, giftSentTo, sendNeighborGift, ALBUM_PRIZES, LUCK, RARES, albumCount, comboXp,
+  NEIGHBOR_GIFTS, giftRefusal, giftSentTo, sendNeighborGift, ALBUM_PRIZES, LUCK, RARES, albumCount, comboXp, SOILS, soilOf,
 } from '../../../src/games/sertao/engine';
 
 const T0 = Date.parse('2026-12-17T12:00:00Z');
@@ -690,5 +690,47 @@ describe('Sertão Fértil: colheita caprichada e álbum', () => {
     const full: FarmState = { ...createFarm('b'), album: Object.fromEntries(CROPS.map((c) => [c.id, 1])), albumPrizes: ALBUM_PRIZES.length };
     expect(() => applyFarm(full, { type: 'claimAlbum' }, T0)).toThrow('todos os prêmios');
     expect(Object.keys(RARES).sort()).toEqual(CROPS.map((c) => c.id).sort());
+  });
+});
+
+describe('Sertão Fértil: terra melhorada e pés que rebrotam', () => {
+  const rich = (seed: string, xp = 100_000): FarmState => ({ ...createFarm(seed), coins: 50_000, xp });
+
+  it('melhorar a terra cobra, pede nível e vai até a última', () => {
+    expect(() => applyFarm({ ...createFarm('a'), coins: 50_000 }, { type: 'upgradeSoil', plot: 0 }, T0)).toThrow(`nível ${SOILS[1]!.level}`);
+    let farm = applyFarm(rich('a'), { type: 'upgradeSoil', plot: 2 }, T0);
+    expect(farm.coins).toBe(50_000 - SOILS[1]!.price);
+    expect(farmView(farm, T0).plots.map((p) => p.soil)).toEqual([0, 0, 1, 0, 0, 0]);
+    farm = applyFarm(farm, { type: 'upgradeSoil', plot: 2 }, T0);
+    expect(soilOf(farm, 2)).toBe(2);
+    expect(() => applyFarm(farm, { type: 'upgradeSoil', plot: 2 }, T0)).toThrow('já é a melhor');
+    expect(() => applyFarm(farm, { type: 'upgradeSoil', plot: 99 }, T0)).toThrow('não existe');
+    expect(() => applyFarm({ ...rich('b'), coins: 10 }, { type: 'upgradeSoil', plot: 0 }, T0)).toThrow('Faltam tostões');
+  });
+
+  it('terra melhor cresce mais rápido e dá mais', () => {
+    let farm = rich('c');
+    farm = applyFarm(applyFarm(farm, { type: 'upgradeSoil', plot: 1 }, T0), { type: 'upgradeSoil', plot: 1 }, T0);
+    farm = applyFarm(farm, { type: 'plant', plot: 0, crop: 'feijao' }, T0);
+    farm = applyFarm(farm, { type: 'plant', plot: 1, crop: 'feijao' }, T0);
+    const [plain, best] = [farm.plots[0]!, farm.plots[1]!];
+    expect(best.readyAt - T0).toBe(Math.round((plain.readyAt - T0) * (1 - SOILS[2]!.speed)));
+    expect((best.extra ?? 0) - (plain.extra ?? 0)).toBe(SOILS[2]!.extra);
+  });
+
+  it('caju dá três colheitas: rebrota já crescido e some na última', () => {
+    let farm = applyFarm(rich('d'), { type: 'plant', plot: 0, crop: 'caju' }, T0);
+    expect(farm.plots[0]!.harvestsLeft).toBe(3);
+    let at = farm.plots[0]!.readyAt;
+    farm = applyFarm(farm, { type: 'harvest', plot: 0 }, at);
+    const again = farm.plots[0]!;
+    expect(again).toMatchObject({ crop: 'caju', harvestsLeft: 2, readyAt: at + CROP.caju.regrow!.ms });
+    expect(farmView(farm, at).plots[0]).toMatchObject({ stage: 2, harvestsLeft: 2 });
+    at = again.readyAt;
+    farm = applyFarm(farm, { type: 'harvest', plot: 0 }, at);
+    expect(farm.plots[0]!.harvestsLeft).toBe(1);
+    farm = applyFarm(farm, { type: 'harvest', plot: 0 }, farm.plots[0]!.readyAt);
+    expect(farm.plots[0]).toBeNull();
+    expect(farm.stats!.colheita).toBe(3);
   });
 });

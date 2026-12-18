@@ -5,7 +5,7 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  ALBUM_PRIZES, ANIMALS, CROP, CROPS, DAILY, LUCK, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  ALBUM_PRIZES, ANIMALS, SOILS, CROP, CROPS, DAILY, LUCK, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
   type AnimalProduct, type CropId, type GoalId, type ImprovementId, type ItemId, type ProblemKind, type ProductId,
 } from './crops';
 
@@ -28,6 +28,8 @@ export interface Planting {
   pinched: number;
   /** Unidades a mais na colheita, das melhorias que a roça tinha ao plantar (curral). Plantios antigos não têm. */
   extra?: number;
+  /** Pé que rebrota: colheitas que ainda dá, contando a que está crescendo. */
+  harvestsLeft?: number;
 }
 
 export interface FarmState {
@@ -83,6 +85,8 @@ export interface FarmState {
   giftsSent?: string[];
   /** Presentes de vizinhos esperando para abrir. */
   inbox?: NeighborGift[];
+  /** Nível da terra de cada canteiro (índice em SOILS); faltando, terra comum. */
+  soil?: number[];
   /** Sequência de colheitas: quantas seguidas e a hora da última. */
   combo?: { n: number; at: number };
   /** Álbum: figurinhas raras achadas de cada colheita e prêmios já pegos. */
@@ -139,6 +143,7 @@ export type FarmAction =
   | { type: 'sell'; crop: CropId; amount: number }
   | { type: 'sellAll' }
   | { type: 'buyPlot'; pay?: Pay }
+  | { type: 'upgradeSoil'; plot: number; pay?: Pay }
   | { type: 'buyHouse'; pay?: Pay }
   | { type: 'buyImprovement'; id: ImprovementId; pay?: Pay }
   | { type: 'ripen'; plot: number }
@@ -385,6 +390,9 @@ function store(farm: FarmState, product: ProductId, amount: number): FarmState {
   return count({ ...farm, xp: farm.xp + amount * PRODUCTS[product].xp, products: { ...farm.products, [product]: (farm.products?.[product] ?? 0) + amount } }, 'producao', amount);
 }
 
+/** Nível da terra de um canteiro. */
+export const soilOf = (farm: FarmState, plot: number) => Math.max(0, Math.min(SOILS.length - 1, farm.soil?.[plot] ?? 0));
+
 /** Experiência a mais por estar na n-ésima colheita seguida. */
 export const comboXp = (n: number) => Math.min(LUCK.comboMaxXp, Math.floor(n / LUCK.comboStep));
 
@@ -401,7 +409,15 @@ function harvestPlot(farm: FarmState, plot: number, now: number): FarmState {
   const amount = base * (bounty ? 2 : 1) + (rare ? LUCK.rareExtra : 0);
   const combo = farm.combo && now - farm.combo.at <= LUCK.comboMs ? farm.combo.n + 1 : 1;
   const xp = harvestXp(farm.house, p.crop) + comboXp(combo) + (rare ? LUCK.rareXp : 0);
-  const next = withPlot(farm, plot, null);
+  let next = withPlot(farm, plot, null);
+  const regrow = CROP[p.crop].regrow;
+  if (regrow && (p.harvestsLeft ?? 1) > 1) {
+    // O pé fica: rebrota já crescido (meio do caminho) e dá de novo depois de `regrow.ms`.
+    const ms = Math.round(regrow.ms * (1 - SOILS[soilOf(farm, plot)]!.speed));
+    let problems: Problem[];
+    [problems, rng] = rollProblems(rng, now, ms, farm.improvements);
+    next = withPlot(farm, plot, helped({ ...p, plantedAt: now - ms, readyAt: now + ms, problems, pinchedBy: [], pinched: 0, harvestsLeft: p.harvestsLeft! - 1 }, farm.helperUntil && farm.helperUntil > now ? farm.helperUntil : undefined));
+  }
   const album = rare ? { ...farm.album, [p.crop]: (farm.album?.[p.crop] ?? 0) + 1 } : farm.album;
   return count({
     ...next, rng, xp: farm.xp + xp, barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount },
@@ -424,10 +440,12 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       if (farm.plots[action.plot]) throw new FarmError('O canteiro já está plantado.');
       if (levelOf(farm.xp) < crop.level) throw new FarmError(`${crop.name} só a partir do nível ${crop.level}.`);
       if (farm.coins < crop.seed) throw new FarmError('Faltam tostões para a semente.');
-      const growMs = growTime(farm.improvements, crop.id);
+      const soil = SOILS[soilOf(farm, action.plot)]!;
+      const growMs = Math.round(growTime(farm.improvements, crop.id) * (1 - soil.speed));
       const [problems, rng] = rollProblems(farm.rng, now, growMs, farm.improvements);
-      const extra = extraYield(farm.improvements, crop.id);
-      const p = helped({ crop: crop.id, plantedAt: now, readyAt: now + growMs, problems, pinchedBy: [], pinched: 0, ...(extra && { extra }) }, farm.helperUntil && farm.helperUntil > now ? farm.helperUntil : undefined);
+      const extra = extraYield(farm.improvements, crop.id) + soil.extra;
+      const harvestsLeft = crop.regrow?.harvests;
+      const p = helped({ crop: crop.id, plantedAt: now, readyAt: now + growMs, problems, pinchedBy: [], pinched: 0, ...(extra && { extra }), ...(harvestsLeft && { harvestsLeft }) }, farm.helperUntil && farm.helperUntil > now ? farm.helperUntil : undefined);
       return { ...withPlot(farm, action.plot, p), coins: farm.coins - crop.seed, rng };
     }
     case 'tend': {
@@ -461,6 +479,17 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       for (const [product, amount] of Object.entries(farm.products ?? {}) as [ProductId, number][]) if (amount > 0) next = sellProduct(next, product, amount);
       if (next === farm) throw new FarmError('O celeiro está vazio.');
       return next;
+    }
+    case 'upgradeSoil': {
+      if (!Number.isInteger(action.plot) || action.plot < 0 || action.plot >= farm.plots.length) throw new FarmError('Canteiro não existe.');
+      const tier = soilOf(farm, action.plot);
+      const next = SOILS[tier + 1];
+      if (!next) throw new FarmError('Esta terra já é a melhor.');
+      if (levelOf(farm.xp) < next.level) throw new FarmError(`${next.name} só a partir do nível ${next.level}.`);
+      const paid = charge(farm, next.price, action.pay, next.name.toLowerCase(), now);
+      const soil = Array.from({ length: farm.plots.length }, (_, i) => soilOf(farm, i));
+      soil[action.plot] = tier + 1;
+      return { ...paid, soil };
     }
     case 'buyPlot': {
       const offer = nextPlot(farm);
@@ -742,6 +771,10 @@ export interface PlotView {
   amount: number | null;
   /** Para o vizinho: pode beliscar? */
   canPinch?: boolean;
+  /** Nível da terra (índice em SOILS). */
+  soil: number;
+  /** Pé que rebrota: colheitas que ainda dá. */
+  harvestsLeft?: number;
 }
 
 export interface FarmView {
@@ -826,10 +859,11 @@ export function stageAt(plantedAt: number, readyAt: number, now: number): PlotVi
 
 const stageOf = (p: Planting, now: number) => stageAt(p.plantedAt, p.readyAt, now);
 
-function plotView(p: Planting | null, now: number, visitor?: { id: string; farm: FarmState }): PlotView {
-  if (!p) return { crop: null, stage: 0, plantedAt: 0, readyAt: 0, problems: [], amount: null };
+function plotView(p: Planting | null, now: number, soil: number, visitor?: { id: string; farm: FarmState }): PlotView {
+  if (!p) return { crop: null, stage: 0, plantedAt: 0, readyAt: 0, problems: [], amount: null, soil };
   const ready = isReady(p, now);
   return {
+    soil, ...(p.harvestsLeft !== undefined && { harvestsLeft: p.harvestsLeft }),
     crop: p.crop, stage: stageOf(p, now), plantedAt: p.plantedAt, readyAt: p.readyAt,
     problems: ready ? [] : openProblems(p, now).map((x) => x.kind),
     amount: ready ? harvestAmount(p) : null,
@@ -842,7 +876,7 @@ export function farmView(state: FarmState, now: number): FarmView {
   const level = levelOf(farm.xp);
   return {
     now, coins: farm.coins, xp: farm.xp, level, levelFrom: xpForLevel(level), levelTo: xpForLevel(level + 1),
-    plots: farm.plots.map((p) => plotView(p, now)), barn: farm.barn, nextPlot: nextPlot(farm),
+    plots: farm.plots.map((p, i) => plotView(p, now, soilOf(farm, i))), barn: farm.barn, nextPlot: nextPlot(farm),
     house: farm.house ?? 0, improvements: farm.improvements ?? [],
     helpsLeft: Math.max(0, helpLimit(farm.house) - farm.helpsToday), orchardReady: owns(farm.improvements, 'pomar') && farm.orchardDay !== farm.day,
     orders: farm.orders ?? [], giftReady: farm.giftDay !== farm.day,
@@ -870,7 +904,7 @@ export interface NeighborFarmView {
 }
 
 export function neighborView(owner: FarmState, visitorId: string, visitor: FarmState, now: number): NeighborFarmView {
-  return { now, level: levelOf(owner.xp), house: owner.house ?? 0, improvements: owner.improvements ?? [], medals: owner.medals ?? {}, plots: owner.plots.map((p) => plotView(p, now, { id: visitorId, farm: visitor })) };
+  return { now, level: levelOf(owner.xp), house: owner.house ?? 0, improvements: owner.improvements ?? [], medals: owner.medals ?? {}, plots: owner.plots.map((p, i) => plotView(p, now, soilOf(owner, i), { id: visitorId, farm: visitor })) };
 }
 
 /** Confere uma roça lida do banco (JSON): se o formato não bate, é null. */

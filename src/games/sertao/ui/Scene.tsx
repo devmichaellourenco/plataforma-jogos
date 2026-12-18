@@ -5,7 +5,7 @@
  * Só desenha: quem diz o que tem em cada canteiro é a visão que veio do servidor.
  */
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
-import { CROP, MAX_PLOTS, PROBLEMS, stageAt, type ImprovementId, type PlotView } from '../engine';
+import { CROP, MAX_PLOTS, PROBLEMS, SOILS, stageAt, type ImprovementId, type PlotView } from '../engine';
 import { CoinIcon, Growing, ProblemArt, RipeInField } from './art';
 import { Butterflies, DirtPath, Dog, Fireflies, Wildflowers } from './Scenery';
 import { BackImprovements, FrontImprovements, Greenery, House, mix } from './Homestead';
@@ -360,6 +360,23 @@ function ProgressRing({ value, y, k = 1 }: { value: number; y: number; k?: numbe
 }
 
 /** Os efeitos de uma ação, no lugar do canteiro. */
+/** Marcas da terra melhorada: palha da terra adubada; no massapê, palha e um brilho úmido. */
+function SoilMarks({ tier }: { tier: number }) {
+  const straw: [number, number, number][] = [[-38, -2, 20], [-10, -14, -30], [22, 4, 10], [40, -8, -20], [-20, 12, 35], [6, 18, -10]];
+  return (
+    <g pointerEvents="none">
+      <g stroke="#e8c46a" strokeWidth="2.2" strokeLinecap="round" opacity=".85">
+        {straw.map(([x, y, r]) => <path key={`${x}${y}`} d="M-5 0 H5" transform={`translate(${x} ${y}) rotate(${r})`} />)}
+      </g>
+      {tier >= 2 && (
+        <g fill="#fff" opacity=".18" stroke="none">
+          <ellipse cx="-24" cy="-8" rx="14" ry="5" /><ellipse cx="26" cy="10" rx="12" ry="4" />
+        </g>
+      )}
+    </g>
+  );
+}
+
 function EffectArt({ kind }: { kind: EffectKind }) {
   switch (kind) {
     case 'plant':
@@ -523,10 +540,11 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
             <g data-plot={i} data-empty={plot.crop ? undefined : ''} data-problem={!ripe && plot.problems.length ? '' : undefined} className={`iso-plot ${selected === i ? 'selected' : ''} ${ripe ? 'ripe' : ''} ${shaking.has(i) ? 'shake' : ''}`} {...keys(i)}
               aria-label={!plot.crop ? `Canteiro ${i + 1}, vazio` : `${CROP[plot.crop].name}, ${ripe ? (visiting ? (pinch ? 'madura, dá para beliscar' : 'madura') : 'madura, pronta para colher') : `pronta em ${timeLeft(plot.readyAt - now)}`}${!ripe && plot.problems.length ? `, com ${plot.problems.map((p) => PROBLEMS[p].name.toLowerCase()).join(' e ')}` : ''}`}>
               <polygon points={diamond(TILE_W - 8, TILE_H - 4, 6)} fill="#6e3416" stroke={OUT} strokeWidth="2.5" />
-              <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill={dry ? '#b8783f' : '#8d4720'} stroke={OUT} strokeWidth="2.5" className="soil" />
-              <g stroke={dry ? '#8e5426' : '#6a3214'} strokeWidth="2" strokeLinecap="round">
+              <polygon points={diamond(TILE_W - 8, TILE_H - 4)} fill={dry ? '#b8783f' : SOILS[plot.soil]?.color ?? SOILS[0]!.color} stroke={OUT} strokeWidth="2.5" className="soil" />
+              <g stroke={dry ? '#8e5426' : plot.soil ? '#2e170e' : '#6a3214'} strokeWidth="2" strokeLinecap="round">
                 {[-0.5, 0, 0.5].map((k) => <path key={k} d={`M${-TILE_W / 4 + k * 30} ${-TILE_H / 4 + k * 15 + 4} l${TILE_W / 4} ${TILE_H / 4}`} transform="translate(-6 -4)" />)}
               </g>
+              {!dry && plot.soil > 0 && <SoilMarks tier={plot.soil} />}
               {selected === i && <polygon points={diamond(TILE_W - 2, TILE_H + 2)} fill="none" stroke="#ffe15a" strokeWidth="4" className="select-ring" />}
               {plot.crop && ROW.map((spot, n) => (
                 <g key={n} transform={at(spot, stage === 3 ? 0.74 : 0.7 + stage * 0.04)}>
