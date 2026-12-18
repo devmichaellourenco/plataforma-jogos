@@ -5,7 +5,7 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  ANIMALS, CROP, CROPS, DAILY, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  ALBUM_PRIZES, ANIMALS, CROP, CROPS, DAILY, LUCK, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
   type AnimalProduct, type CropId, type GoalId, type ImprovementId, type ItemId, type ProblemKind, type ProductId,
 } from './crops';
 
@@ -83,6 +83,24 @@ export interface FarmState {
   giftsSent?: string[];
   /** Presentes de vizinhos esperando para abrir. */
   inbox?: NeighborGift[];
+  /** Sequência de colheitas: quantas seguidas e a hora da última. */
+  combo?: { n: number; at: number };
+  /** Álbum: figurinhas raras achadas de cada colheita e prêmios já pegos. */
+  album?: Partial<Record<CropId, number>>;
+  albumPrizes?: number;
+  /** O que saiu na última colheita (para a tela comemorar). */
+  lastHarvest?: HarvestLuck[];
+}
+
+/** Como foi a colheita de um canteiro. */
+export interface HarvestLuck {
+  plot: number;
+  crop: CropId;
+  amount: number;
+  bounty: boolean;
+  rare: boolean;
+  combo: number;
+  xp: number;
 }
 
 /** Presente de um vizinho: um pouco da colheita dele. */
@@ -134,7 +152,8 @@ export type FarmAction =
   | { type: 'mill' }
   | { type: 'millNow' }
   | { type: 'claim'; goal: GoalId }
-  | { type: 'openGifts' };
+  | { type: 'openGifts' }
+  | { type: 'claimAlbum' };
 
 /** Pedido recusado, com o motivo para mostrar na tela. */
 export class FarmError extends Error {
@@ -366,13 +385,33 @@ function store(farm: FarmState, product: ProductId, amount: number): FarmState {
   return count({ ...farm, xp: farm.xp + amount * PRODUCTS[product].xp, products: { ...farm.products, [product]: (farm.products?.[product] ?? 0) + amount } }, 'producao', amount);
 }
 
+/** Experiência a mais por estar na n-ésima colheita seguida. */
+export const comboXp = (n: number) => Math.min(LUCK.comboMaxXp, Math.floor(n / LUCK.comboStep));
+
 function harvestPlot(farm: FarmState, plot: number, now: number): FarmState {
   const p = planting(farm, plot);
   if (!isReady(p, now)) throw new FarmError('Ainda não está no ponto.');
-  const amount = harvestAmount(p);
+  let rng = farm.rng;
+  let r: number;
+  [r, rng] = nextRandom(rng);
+  const bounty = r < LUCK.bountyChance;
+  [r, rng] = nextRandom(rng);
+  const rare = r < LUCK.rareChance;
+  const base = harvestAmount(p);
+  const amount = base * (bounty ? 2 : 1) + (rare ? LUCK.rareExtra : 0);
+  const combo = farm.combo && now - farm.combo.at <= LUCK.comboMs ? farm.combo.n + 1 : 1;
+  const xp = harvestXp(farm.house, p.crop) + comboXp(combo) + (rare ? LUCK.rareXp : 0);
   const next = withPlot(farm, plot, null);
-  return count({ ...next, xp: farm.xp + harvestXp(farm.house, p.crop), barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount } }, 'colheita');
+  const album = rare ? { ...farm.album, [p.crop]: (farm.album?.[p.crop] ?? 0) + 1 } : farm.album;
+  return count({
+    ...next, rng, xp: farm.xp + xp, barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount },
+    combo: { n: combo, at: now }, ...(album && { album }),
+    lastHarvest: [...(farm.lastHarvest ?? []), { plot, crop: p.crop, amount, bounty, rare, combo, xp }],
+  }, 'colheita');
 }
+
+/** Figurinhas diferentes no álbum. */
+export const albumCount = (farm: FarmState) => Object.values(farm.album ?? {}).filter((n) => (n ?? 0) > 0).length;
 
 /** O dono mexe na própria roça. */
 export function applyFarm(state: FarmState, action: FarmAction, now: number): FarmState {
@@ -396,12 +435,19 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       return count({ ...withPlot(farm, action.plot, fix(p, action.problem)), xp: farm.xp + tendXp(farm.improvements) }, 'cuidado');
     }
     case 'harvest':
-      return harvestPlot(farm, action.plot, now);
+      return harvestPlot({ ...farm, lastHarvest: [] }, action.plot, now);
     case 'harvestAll': {
-      let next = farm;
+      let next: FarmState = { ...farm, lastHarvest: [] };
       farm.plots.forEach((p, i) => { if (p && isReady(p, now)) next = harvestPlot(next, i, now); });
-      if (next === farm) throw new FarmError('Nada maduro para colher.');
+      if (!next.lastHarvest?.length) throw new FarmError('Nada maduro para colher.');
       return next;
+    }
+    case 'claimAlbum': {
+      const got = farm.albumPrizes ?? 0;
+      const prize = ALBUM_PRIZES[got];
+      if (!prize) throw new FarmError('Você já pegou todos os prêmios do álbum.');
+      if (albumCount(farm) < prize.at) throw new FarmError(`Junte ${prize.at} figurinhas diferentes para pegar este prêmio.`);
+      return { ...farm, albumPrizes: got + 1, coins: farm.coins + prize.coins, items: { ...farm.items, adubo: (farm.items?.adubo ?? 0) + prize.adubo } };
     }
     case 'uproot':
       planting(farm, action.plot);
@@ -736,6 +782,11 @@ export interface FarmView {
   /** Presentes de vizinhos esperando para abrir e quantos ainda dá para mandar hoje. */
   inbox: { fromName: string; crop: CropId; amount: number }[];
   giftsLeft: number;
+  /** Álbum de raras: figurinhas de cada colheita e prêmios já pegos. */
+  album: Partial<Record<CropId, number>>;
+  albumPrizes: number;
+  /** O que saiu na última colheita. */
+  lastHarvest: HarvestLuck[];
 }
 
 export interface GoalView {
@@ -803,6 +854,7 @@ export function farmView(state: FarmState, now: number): FarmView {
     mill: { open: owns(farm.improvements, 'farinha'), queue: farm.mill ?? [] }, goals: goalsView(farm),
     inbox: (farm.inbox ?? []).map(({ fromName, crop, amount }) => ({ fromName, crop, amount })),
     giftsLeft: Math.max(0, NEIGHBOR_GIFTS.perDay - (farm.giftsSent ?? []).length),
+    album: farm.album ?? {}, albumPrizes: farm.albumPrizes ?? 0, lastHarvest: farm.lastHarvest ?? [],
   };
 }
 

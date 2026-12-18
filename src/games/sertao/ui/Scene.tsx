@@ -67,7 +67,7 @@ const SKY: Record<Phase, [string, string]> = {
   tarde: ['#e2734a', '#ffd88a'],
 };
 
-export type EffectKind = 'plant' | 'water' | 'hoe' | 'pick' | 'harvest' | 'pinch' | 'help' | 'nope' | 'buy';
+export type EffectKind = 'plant' | 'water' | 'hoe' | 'pick' | 'harvest' | 'pinch' | 'help' | 'nope' | 'buy' | 'bounty' | 'rare';
 export interface Effect {
   id: number;
   plot: number;
@@ -381,6 +381,23 @@ function EffectArt({ kind }: { kind: EffectKind }) {
           {Array.from({ length: 8 }, (_, i) => <circle key={i} r="4" style={{ '--a': `${i * 45}deg` } as CSSProperties} />)}
         </g>
       );
+    case 'bounty':
+      return (
+        <g>
+          <circle className="fx-ring" r="30" fill="none" stroke="#ffd23a" strokeWidth="6" />
+          <g className="fx-burst big" fill="#ffd23a" stroke={OUT} strokeWidth="1.5">
+            {Array.from({ length: 14 }, (_, i) => <circle key={i} r={i % 2 ? 4 : 6} style={{ '--a': `${i * (360 / 14)}deg` } as CSSProperties} />)}
+          </g>
+        </g>
+      );
+    case 'rare':
+      return (
+        <g className="fx-stars" fill="#fff6a8" stroke="#c98a00" strokeWidth="1.5" strokeLinejoin="round">
+          {Array.from({ length: 7 }, (_, i) => (
+            <path key={i} d="M0 -9 L2.6 -2.6 L9 0 L2.6 2.6 L0 9 L-2.6 2.6 L-9 0 L-2.6 -2.6 Z" style={{ '--a': `${i * (360 / 7)}deg`, animationDelay: `${i * 0.05}s` } as CSSProperties} />
+          ))}
+        </g>
+      );
     default:
       return null;
   }
@@ -553,7 +570,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
           return (
             <g key={fx.id} transform={`translate(${x} ${y})`}>
               <EffectArt kind={fx.kind} />
-              {fx.text && <g className="fx-float"><text y="-84" textAnchor="middle" className="fx-text">{fx.text}</text></g>}
+              {fx.text && <g className="fx-float"><text y="-84" textAnchor="middle" className={`fx-text fx-${fx.kind}`}>{fx.text}</text></g>}
             </g>
           );
         })}

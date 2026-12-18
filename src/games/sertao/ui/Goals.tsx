@@ -2,8 +2,8 @@
  * Metas e medalhas: cada meta tem bronze, prata e ouro. A tela mostra a conta e o botão de pegar;
  * quem confere se chegou é o servidor.
  */
-import { GOALS, MEDALS, type FarmAction, type FarmView, type GoalId } from '../engine';
-import { CoinIcon } from './art';
+import { ALBUM_PRIZES, CROPS, GOALS, LUCK, MEDALS, RARES, type CropId, type FarmAction, type FarmView, type GoalId } from '../engine';
+import { CoinIcon, CropIcon } from './art';
 import { toolImage } from './tools';
 
 const MEDAL_COLOR = ['#c98a4b', '#c9d1d6', '#ffcf3a'];
@@ -64,6 +64,48 @@ export function Goals({ view, onAct }: { view: FarmView; onAct: (action: FarmAct
           );
         })}
       </ul>
+      <Album view={view} onAct={onAct} />
     </div>
+  );
+}
+
+/** Figurinhas diferentes no álbum. */
+const albumGot = (view: FarmView) => CROPS.filter((c) => (view.album[c.id] ?? 0) > 0).length;
+
+/** Tem prêmio do álbum para pegar? */
+export const albumReady = (view: FarmView) => {
+  const prize = ALBUM_PRIZES[view.albumPrizes];
+  return !!prize && albumGot(view) >= prize.at;
+};
+
+/** Uma figurinha: dourada quando achada, só a sombra quando ainda falta. */
+export function Sticker({ crop, on, count }: { crop: CropId; on: boolean; count?: number }) {
+  return (
+    <span className={`sticker ${on ? '' : 'off'}`}>
+      <CropIcon crop={crop} size={64} />
+      <b>{on ? RARES[crop] : '?'}</b>
+      {count !== undefined && count > 1 && <em className="sticker-count">×{count}</em>}
+    </span>
+  );
+}
+
+/** Álbum de colheitas raras: uma figurinha por colheita e um prêmio a cada tanto de figurinhas. */
+function Album({ view, onAct }: { view: FarmView; onAct: (action: FarmAction, from: HTMLElement) => void }) {
+  const got = albumGot(view);
+  const prize = ALBUM_PRIZES[view.albumPrizes];
+  const ready = albumReady(view);
+  return (
+    <section className="album">
+      <h3>Álbum de raras <small>{got} de {CROPS.length}</small></h3>
+      <p className="sertao-note">Às vezes uma colheita sai rara e vira figurinha. Cada rara traz +{LUCK.rareExtra} unidades e +{LUCK.rareXp} XP. Plante de tudo para completar o álbum.</p>
+      <div className="album-grid">
+        {CROPS.map((c) => <Sticker key={c.id} crop={c.id} on={(view.album[c.id] ?? 0) > 0} count={view.album[c.id]} />)}
+      </div>
+      {prize ? (
+        <button type="button" className={ready ? 'primary album-prize' : 'album-prize'} disabled={!ready} onClick={(e) => onAct({ type: 'claimAlbum' }, e.currentTarget)}>
+          {ready ? 'Pegar prêmio' : `Prêmio com ${prize.at} figurinhas`}: <CoinIcon size={14} /> {prize.coins} + <img src={toolImage('adubo')} alt="adubo" width="16" height="16" /> {prize.adubo}
+        </button>
+      ) : <p className="sertao-note"><b>Álbum completo!</b> Todos os prêmios pegos.</p>}
+    </section>
   );
 }

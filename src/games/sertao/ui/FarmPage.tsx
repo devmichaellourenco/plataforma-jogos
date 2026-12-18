@@ -12,12 +12,12 @@ import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
 import { LegalLinks } from '../../../platform/ui/Legal';
-import { CROP, CROPS, EXCHANGE, NEIGHBOR_GIFTS, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { ALBUM_PRIZES, CROP, CROPS, EXCHANGE, LUCK, NEIGHBOR_GIFTS, RARES, comboXp, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
 import { Daily } from './Daily';
-import { Goals, MedalRow } from './Goals';
+import { Goals, MedalRow, Sticker, albumReady } from './Goals';
 import { Production, ProductIcon } from './Production';
 import { GemIcon, GemShop } from './Gems';
 import { Exchange } from './Exchange';
@@ -28,7 +28,7 @@ import { Slider } from './Slider';
 import { clampCamera, COMPACT_BOX, COMPACT_CONTENT, fitBox, homeCamera, MAX_ZOOM, unitsPerPixel, viewBoxOf, WIDE_BOX, zoomAt, type Box, type Camera } from './camera';
 import { Scene, type Effect, type EffectKind } from './Scene';
 import type { Station, StationId } from './Stations';
-import { musicSaved, saveMusic, setMusic, sfx, type FarmSound } from './sfx';
+import { musicSaved, saveMusic, setMusic, sfx, sfxCombo, type FarmSound } from './sfx';
 import { TOOLS, toolAction, toolCursor, toolImage, type Tool } from './tools';
 import { captureInvite, clearInvite, pendingInvite } from './invite';
 import { Neighbors } from './Neighbors';
@@ -201,7 +201,8 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   const [tour, setTour] = useState(() => !tourSeen());
   const [gemShop, setGemShop] = useState(false);
   /** Festa de compra: casa nova ou melhoria. */
-  const [bought, setBought] = useState<{ title: string; about: string; house?: number } | null>(null);
+  const [bought, setBought] = useState<{ title: string; about: string; house?: number; rare?: CropId } | null>(null);
+  const [combo, setCombo] = useState<{ n: number; bonus: number; id: number } | null>(null);
   const [hover, setHover] = useState<{ plot: number; x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [music, setMusicOn] = useState(musicSaved);
@@ -265,6 +266,11 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
     const id = setTimeout(() => setLevelUp(null), 4500);
     return () => clearTimeout(id);
   }, [levelUp]);
+  useEffect(() => {
+    if (!combo) return;
+    const id = setTimeout(() => setCombo(null), 1600);
+    return () => clearTimeout(id);
+  }, [combo]);
   useEffect(() => {
     if (!bought) return;
     const id = setTimeout(() => setBought(null), 4500);
@@ -391,10 +397,39 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           case 'harvest': {
             const crop = before.plots[action.plot]!.crop!;
             const got = (after.barn[crop] ?? 0) - (before.barn[crop] ?? 0);
-            effect(action.plot, 'harvest', `+${got} ${CROP[crop].name}`);
+            const luck = after.lastHarvest.find((h) => h.plot === action.plot);
             fly(plotRect(action.plot), barnRef.current, got, crop);
-            sfx('harvest');
+            if (luck?.bounty) {
+              effect(action.plot, 'bounty', `Farta! +${got}`);
+              sfx('bounty');
+            } else {
+              effect(action.plot, 'harvest', `+${got} ${CROP[crop].name}`);
+              sfx('harvest');
+            }
             setTimeout(() => effect(action.plot, 'harvest', `+${xp} XP`), 350);
+            if (luck && luck.combo >= 2) {
+              setCombo({ n: luck.combo, bonus: comboXp(luck.combo), id: nextId() });
+              sfxCombo(luck.combo);
+            }
+            if (luck?.rare) {
+              effect(action.plot, 'rare');
+              setTimeout(() => sfx('rare'), 300);
+              const first = (before.album[crop] ?? 0) === 0;
+              setBought({
+                title: first ? 'Figurinha nova!' : 'Achou outra rara!',
+                about: first
+                  ? `${RARES[crop]} foi para o seu álbum (em Metas). Veio com +${LUCK.rareExtra} de ${CROP[crop].name.toLowerCase()} e +${LUCK.rareXp} XP.`
+                  : `${RARES[crop]} de novo: +${LUCK.rareExtra} de ${CROP[crop].name.toLowerCase()} e +${LUCK.rareXp} XP.`,
+                rare: crop,
+              });
+            }
+            break;
+          }
+          case 'claimAlbum': {
+            const prize = ALBUM_PRIZES[before.albumPrizes]!;
+            sfx('level');
+            fly(from, coinsRef.current, 6);
+            setBought({ title: 'Prêmio do álbum!', about: `${prize.at} figurinhas diferentes: +${prize.coins} tostões e +${prize.adubo} ${prize.adubo === 1 ? 'adubo' : 'adubos'}.` });
             break;
           }
           case 'buyPlot':
@@ -766,7 +801,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   const showSeeds = !visit && (tool === 'semente' || seedFor !== null);
   const orderReady = view.orders.some((o) => !o.done && o.items.every((x) => (view.barn[x.crop] ?? 0) >= x.amount));
   const madeReady = view.animals.some((a) => a.open && a.ready > 0) || view.mill.queue.some((t) => t <= now);
-  const medalReady = view.goals.some((g) => g.claimable);
+  const medalReady = view.goals.some((g) => g.claimable) || albumReady(view);
   const act = (action: FarmAction, el: HTMLElement) => run(action, null, el.getBoundingClientRect());
   // Lugares da produção na cena. Na visita, só o desenho do que o vizinho tem.
   const myStations: Station[] = [
@@ -832,6 +867,9 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           onActivate={(i) => (visit ? visitPlot(i) : touchPlot(i))}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={endPointer} onPointerCancel={endPointer} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }}
         />
+        {combo && !visit && (
+          <p key={combo.id} className="combo-pill" role="status">Sequência ×{combo.n}{combo.bonus > 0 && <small>+{combo.bonus} XP cada</small>}</p>
+        )}
         {!visit && view.inbox.length > 0 && (
           <button type="button" className="gift-parcel" onClick={(e) => run({ type: 'openGifts' }, null, e.currentTarget.getBoundingClientRect())}
             title={giftsText(view.inbox)}>
@@ -1057,6 +1095,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                   <li><b>Todo dia:</b> presente do dia, pedidos do atravessador (pagam mais que o celeiro) e os bichos da Produção.</li>
                   <li><b>Metas:</b> cada meta dá medalhas de bronze, prata e ouro, com tostões e adubo.</li>
                   <li><b>Vizinhos:</b> visite roças para ajudar (rende experiência e tostões) e beliscar um pouquinho do que está maduro. Em Vizinhos, "Mandar convite" faz de um amigo seu vizinho fixo.</li>
+                  <li><b>Colheita caprichada:</b> às vezes um canteiro sai farto e dá o dobro. Colher um atrás do outro faz sequência e rende experiência a mais. E de vez em quando sai uma colheita rara, que vira figurinha no álbum (em Metas), com prêmio a cada tanto de figurinhas.</li>
                   <li><b>Presentes:</b> na roça de um vizinho fixo, "Mandar presente" leva {NEIGHBOR_GIFTS.amount} de uma colheita do seu celeiro, um por vizinho a cada dia. O que você ganha aparece como um pacote na sua roça: toque para abrir.</li>
                   <li><b>Joias:</b> só adiantam o caminho. Tudo também se consegue com tostões e tempo.</li>
                 </ul>
@@ -1139,6 +1178,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
         <div className="level-up" role="status" onClick={() => setBought(null)}>
           <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
           <div className="level-card">
+            {bought.rare && <Sticker crop={bought.rare} on />}
             {bought.house !== undefined && (
               <svg viewBox="70 10 340 330" width="170" height="165" aria-hidden="true"><House tier={bought.house} night={false} /></svg>
             )}
@@ -1155,7 +1195,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
 }
 
 const PANEL_TITLE: Record<Panel, string> = {
-  celeiro: 'Celeiro', dia: 'Dia na roça', producao: 'Produção', metas: 'Metas e medalhas', fazenda: 'Fazenda', vizinhos: 'Vizinhança', ajuda: 'Como se joga',
+  celeiro: 'Celeiro', dia: 'Dia na roça', producao: 'Produção', metas: 'Metas e álbum', fazenda: 'Fazenda', vizinhos: 'Vizinhança', ajuda: 'Como se joga',
 };
 
 /** Ícones da borda, no mesmo traço da roça. */
