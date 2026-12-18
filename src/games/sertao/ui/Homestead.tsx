@@ -8,6 +8,8 @@ import { IMPROVEMENTS, PERKS } from '../engine';
 import { Door, IsoHouse, P, Rails, Window, iso, type HouseSpec } from './iso';
 import { stationShift } from './Stations';
 
+import { Bush } from './Flora';
+
 const OUT = '#3a120d';
 
 /** Quanto a terra está verde, de 0 (seca) a 1: metade pelo nível (até o 13), metade pelas melhorias. */
@@ -437,11 +439,7 @@ export function Greenery({ lush }: { lush: number }) {
           {lush > 0.6 && i % 3 === 0 && <circle cx="0" cy="-20" r="3" fill={i % 2 ? '#ffc233' : '#ff8aa0'} />}
         </g>
       ))}
-      {bushes.map(([x, y]) => (
-        <g key={`b${x}${y}`} transform={`translate(${x} ${y})`} strokeWidth="2.5">
-          <circle cx="-14" cy="-10" r="14" fill="#4f8f3a" /><circle cx="12" cy="-12" r="16" fill="#5c9e40" /><circle cx="0" cy="-22" r="14" fill="#6aad48" />
-        </g>
-      ))}
+      {bushes.map(([x, y], i) => <Bush key={`b${x}${y}`} x={x} y={y} tone={(['leaf', 'deep', 'lime'] as const)[i % 3]} bloom={i % 2 ? '#ff6fa3' : undefined} />)}
     </g>
   );
 }

@@ -11,7 +11,7 @@ export function DirtPath() {
   const d = 'M210 318 C180 336 140 340 118 372 C96 404 92 440 96 480 C100 522 132 540 120 580 C112 612 84 636 70 664';
   return (
     <g aria-hidden="true" fill="none" strokeLinecap="round">
-      <path d={d} stroke={OUT} strokeWidth="38" />
+      <path d={d} stroke="#b98550" strokeWidth="39" />
       <path d={d} stroke="#e6bd83" strokeWidth="33" />
       <path d={d} stroke="#d9a868" strokeWidth="12" strokeDasharray="2 26" />
       {/* lajes de pedra ao longo do caminho (elipses 2:1, como tudo que deita no chão) */}
