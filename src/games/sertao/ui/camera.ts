@@ -48,10 +48,11 @@ export function clampCamera(cam: Camera, box: Box): Camera {
   return { zoom, x, y };
 }
 
-export function viewBoxOf(cam: Camera, box: Box): string {
+/** `dx` desloca a vista para o lado (o roçado fica à direita da horta). */
+export function viewBoxOf(cam: Camera, box: Box, dx = 0): string {
   const w = box[2] / cam.zoom;
   const h = box[3] / cam.zoom;
-  return `${(cam.x - w / 2).toFixed(1)} ${(cam.y - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`;
+  return `${(cam.x - w / 2 + dx).toFixed(1)} ${(cam.y - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`;
 }
 
 /** Quantas unidades da cena cabem em 1 pixel da tela (o SVG usa "meet": vale o lado mais apertado). */

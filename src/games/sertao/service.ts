@@ -143,6 +143,7 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
       return { type: 'upgradeSoil', plot, ...payOf(body) };
     case 'buyPlot':
     case 'buyHouse':
+    case 'buyRocado':
       return { type: body.type, ...payOf(body) };
     case 'ripen':
       return { type: 'ripen', plot };

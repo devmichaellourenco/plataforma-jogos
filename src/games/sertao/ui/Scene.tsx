@@ -5,7 +5,7 @@
  * Só desenha: quem diz o que tem em cada canteiro é a visão que veio do servidor.
  */
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
-import { CROP, MAX_PLOTS, PROBLEMS, SOILS, stageAt, type ImprovementId, type PlotView } from '../engine';
+import { ALL_PLOTS, CROP, MAX_PLOTS, PROBLEMS, ROCADO, SOILS, stageAt, type ImprovementId, type PlotView } from '../engine';
 import { CoinIcon, Growing, ProblemArt, RipeInField } from './art';
 import { Butterflies, DirtPath, Dog, Fireflies, Wildflowers } from './Scenery';
 import { BackImprovements, FrontImprovements, Greenery, House, mix } from './Homestead';
@@ -18,8 +18,20 @@ const COLS = 6;
 const OX = 398;
 const OY = 282;
 
-/** Centro de um canteiro na cena. */
+/** O roçado fica à direita, longe da casa: a cena dele começa `FIELD_DX` unidades depois da horta. */
+export const FIELD_DX = 1600;
+const R_COLS = 4;
+const R_ROWS = ROCADO.plots / R_COLS;
+const RX = FIELD_DX + 486;
+const RY = 315;
+
+/** Centro de um canteiro na cena (os do roçado vêm depois dos da horta). */
 export function plotCenter(i: number): { x: number; y: number } {
+  if (i >= MAX_PLOTS) {
+    const j = i - MAX_PLOTS;
+    const [c, r] = [j % R_COLS, Math.floor(j / R_COLS)];
+    return { x: RX + ((c - r) * TILE_W) / 2, y: RY + ((c + r) * TILE_H) / 2 };
+  }
   const col = i % COLS;
   const row = Math.floor(i / COLS);
   return { x: OX + ((col - row) * TILE_W) / 2, y: OY + ((col + row) * TILE_H) / 2 };
@@ -241,6 +253,8 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
           ))}
         </g>
       )}
+      {[0, FIELD_DX].map((dx) => (
+        <g key={dx} transform={`translate(${dx} 0)`}>
       {night
         ? <g stroke={OUT} strokeWidth="3"><circle cx={cx} cy={cy} r="22" fill="#f4f1d0" /><circle cx={cx - 7} cy={cy - 5} r="4" fill="#d9d5ae" strokeWidth="0" /></g>
         : (
@@ -254,6 +268,8 @@ function Sky({ hour, lush }: { hour: number; lush: number }) {
       <Cloud x={160} y={70} s={1} cls="cloud c1" />
       <Cloud x={520} y={46} s={0.8} cls="cloud c2" />
       <Cloud x={820} y={100} s={1.1} cls="cloud c3" />
+        </g>
+      ))}
       {!night && <Bird />}
       <path d={`${RIDGE} V260 H-3000 Z`} fill={mix('#b5694a', '#7f8f52', lush * 0.8)} />
       <path d={RIDGE} fill="none" stroke={OUT} strokeWidth="3" strokeLinejoin="round" />
@@ -287,9 +303,10 @@ function Yard() {
 }
 
 /** Os canteiros ficam rente ao chão do terreiro, com uma beirada de pedras em vez de um bloco levantado. */
-function Plateau() {
+function Plateau({ corners = [PT, PR, PB, PL] }: { corners?: readonly [number, number][] }) {
+  const [T, R, B, L] = corners as [[number, number], [number, number], [number, number], [number, number]];
   const pts = (list: [number, number][]) => list.map(([x, y]) => `${x},${y}`).join(' ');
-  const edge = [PL, PB, PR] as const;
+  const edge = [L, B, R] as const;
   const stones: [number, number][] = [];
   for (let s = 0; s < 2; s++) {
     const [a, b] = [edge[s]!, edge[s + 1]!];
@@ -298,10 +315,64 @@ function Plateau() {
   }
   return (
     <g stroke={OUT} strokeLinejoin="round">
-      <polygon points={pts([PT, PR, PB, PL])} fill="#c06532" strokeWidth="3" />
-      <polygon points={pts([PT, PR, PB, PL])} fill="url(#sertao-dots)" stroke="none" />
+      <polygon points={pts([T, R, B, L])} fill="#c06532" strokeWidth="3" />
+      <polygon points={pts([T, R, B, L])} fill="url(#sertao-dots)" stroke="none" />
       <g fill="#b9a58c" strokeWidth="1.5">
         {stones.map(([x, y], i) => <ellipse key={i} cx={x} cy={y} rx={i % 3 ? 9 : 11} ry={i % 3 ? 5 : 6} fill={i % 2 ? '#b9a58c' : '#a89580'} />)}
+      </g>
+    </g>
+  );
+}
+
+/** Cantos do roçado (um pouco maior que os canteiros), na mesma grade 2:1 da horta. */
+const ROCADO_CORNERS = (() => {
+  const o: [number, number] = [RX, RY];
+  const [W, H, C, R] = [TILE_W, TILE_H, R_COLS, R_ROWS];
+  const top: [number, number] = [o[0], o[1] - H / 2];
+  const right: [number, number] = [o[0] + ((C - 1) * W) / 2 + W / 2, o[1] + ((C - 1) * H) / 2];
+  const bottom: [number, number] = [o[0] + ((C - R) * W) / 2, o[1] + ((C + R - 2) * H) / 2 + H / 2];
+  const left: [number, number] = [o[0] - ((R - 1) * W) / 2 - W / 2, o[1] + ((R - 1) * H) / 2];
+  const c: [number, number] = [(top[0] + bottom[0] + left[0] + right[0]) / 4, (top[1] + bottom[1] + left[1] + right[1]) / 4];
+  const g = ([x, y]: [number, number]): [number, number] => [c[0] + (x - c[0]) * 1.13, c[1] + (y - c[1]) * 1.13];
+  return [g(top), g(right), g(bottom), g(left)] as const;
+})();
+
+/**
+ * O roçado: chão batido próprio, cerca no fundo, uma palhoça de descanso, umbuzeiro e mandacarus.
+ * Sem compra, a terra aparece bruta e a placa diz o preço.
+ */
+function Rocado({ owned, sign }: { owned: boolean; sign?: string }) {
+  const [T, R, B, L] = ROCADO_CORNERS;
+  const d = FIELD_DX;
+  return (
+    <g>
+      <path d={`M${d - 40} 300 C${d + 80} 262 ${d + 260} 250 ${d + 420} 238 C${d + 600} 230 ${d + 780} 246 ${d + 920} 282 C${d + 1040} 318 ${d + 1060} 420 ${d + 1010} 520 C${d + 940} 640 ${d + 640} 690 ${d + 420} 676 C${d + 180} 664 ${d - 20} 610 ${d - 60} 500 C${d - 90} 420 ${d - 100} 330 ${d - 40} 300 Z`}
+        fill="#e2b578" stroke="#c99760" strokeWidth="3" />
+      <Fence from={[T[0], T[1] - 6]} to={[R[0] + 6, R[1]]} posts={6} />
+      <Fence from={[L[0] - 6, L[1]]} to={[T[0], T[1] - 6]} posts={4} />
+      {/* palhoça: quatro esteios e telhado de palha, na grade 2:1 */}
+      <g transform={`translate(${d + 70} 470)`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+        <polygon points="0,0 60,-30 120,0 60,30" fill="#d9a563" />
+        {([[6, -2], [60, -28], [114, -2], [60, 26]] as const).map(([x, y]) => <rect key={`${x}${y}`} x={x - 3} y={y - 52} width="6" height="52" fill="#8a5a2e" />)}
+        <polygon points="-14,-50 60,-90 134,-50 60,-12" fill="#e8c46a" />
+        <path d="M-14 -50 L60 -12 L134 -50" fill="none" />
+        <path d="M10 -52 L60 -78 M30 -44 L80 -70 M50 -36 L100 -62" stroke="#c9a24e" strokeWidth="2" fill="none" />
+        <g transform="translate(40 18)"><ellipse rx="14" ry="7" fill="#9b8466" /><ellipse cy="-6" rx="14" ry="7" fill="#b89a74" /></g>
+      </g>
+      <Mandacaru x={d + 900} y={560} s={1} />
+      <Mandacaru x={d + 40} y={600} s={0.85} />
+      <g transform={`translate(${d + 880} 300)`} stroke={OUT} strokeWidth="3" strokeLinejoin="round">
+        <ellipse cx="0" cy="0" rx="34" ry="17" fill="#00000022" stroke="none" />
+        <path d="M-6 0 L-2 -40 L-24 -62 M-2 -40 L18 -66" fill="none" stroke="#6e4426" strokeWidth="7" strokeLinecap="round" />
+        <g className="canopy">
+          <ellipse cx="-28" cy="-74" rx="36" ry="22" fill="#6f9a3a" /><ellipse cx="20" cy="-80" rx="40" ry="24" fill="#7ead44" /><ellipse cx="-4" cy="-96" rx="36" ry="20" fill="#8bbb4c" />
+        </g>
+      </g>
+      <Plateau corners={[T, R, B, L]} />
+      <g transform={`translate(${T[0] + 80} ${T[1] - 4})`} stroke={OUT} strokeWidth="2.5">
+        <rect x="-4" y="-6" width="8" height="40" fill="#8a5a2e" />
+        <rect x="-74" y="-44" width="148" height="38" rx="6" fill="#e0b27a" />
+        <text y="-19" textAnchor="middle" className="sign-text" fill={OUT} stroke="none">{sign ?? (owned ? 'Roçado' : `Roçado · nível ${ROCADO.level}`)}</text>
       </g>
     </g>
   );
@@ -504,14 +575,15 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
       <Stations stations={stations} onStation={onStation} compact={compact} />
+      <Rocado owned={plots.length > MAX_PLOTS} sign={sign && plots.length > MAX_PLOTS ? `Roçado de ${sign.replace(/^Roça de /, '')}` : undefined} />
       {night && <NightLight />}
 
       {/* Etiquetas por cima de todos os canteiros (o da frente não cobre a do de trás). */}
-      {Array.from({ length: MAX_PLOTS }, (_, i) => {
+      {Array.from({ length: ALL_PLOTS }, (_, i) => {
         const { x, y } = plotCenter(i);
         const plot = plots[i];
         if (!plot) {
-          const sale = !visiting && forSale && i === plots.length;
+          const sale = !visiting && forSale && i === plots.length && i < MAX_PLOTS;
           return (
             <g key={i} transform={`translate(${x} ${y})`} data-plot={sale ? i : undefined} className={sale ? 'iso-plot for-sale' : 'iso-plot locked'}
               {...(sale ? { ...keys(i), 'aria-label': `Canteiro à venda: ${forSale.price} tostões, a partir do nível ${forSale.level}` } : { 'aria-hidden': true })}>

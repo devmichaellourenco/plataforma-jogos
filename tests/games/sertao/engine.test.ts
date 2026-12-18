@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ANIMALS, GOALS, MEDALS, MILL, PRODUCTS, CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, readyNotice, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
-  NEIGHBOR_GIFTS, giftRefusal, giftSentTo, sendNeighborGift, ALBUM_PRIZES, LUCK, RARES, albumCount, comboXp, SOILS, soilOf,
+  NEIGHBOR_GIFTS, giftRefusal, giftSentTo, sendNeighborGift, ALBUM_PRIZES, LUCK, RARES, albumCount, comboXp, SOILS, soilOf, ROCADO,
 } from '../../../src/games/sertao/engine';
 
 const T0 = Date.parse('2026-12-17T12:00:00Z');
@@ -732,5 +732,25 @@ describe('Sertão Fértil: terra melhorada e pés que rebrotam', () => {
     farm = applyFarm(farm, { type: 'harvest', plot: 0 }, farm.plots[0]!.readyAt);
     expect(farm.plots[0]).toBeNull();
     expect(farm.stats!.colheita).toBe(3);
+  });
+});
+
+describe('Sertão Fértil: roçado', () => {
+  const full = (xp: number): FarmState => ({ ...createFarm('r'), coins: 50_000, xp, plots: Array.from({ length: MAX_PLOTS }, () => null) });
+
+  it('abre com a horta cheia e o nível, e traz canteiros que funcionam como os outros', () => {
+    expect(() => applyFarm({ ...createFarm('r'), coins: 50_000, xp: 100_000 }, { type: 'buyRocado' }, T0)).toThrow('Encha a horta');
+    expect(() => applyFarm(full(0), { type: 'buyRocado' }, T0)).toThrow(`nível ${ROCADO.level}`);
+    const farm = applyFarm(full(100_000), { type: 'buyRocado' }, T0);
+    expect(farm.plots).toHaveLength(MAX_PLOTS + ROCADO.plots);
+    expect(farm.coins).toBe(50_000 - ROCADO.price);
+    expect(() => applyFarm(farm, { type: 'buyRocado' }, T0)).toThrow('já tem');
+    expect(() => applyFarm(farm, { type: 'buyPlot' }, T0)).toThrow('tamanho máximo');
+    const last = MAX_PLOTS + ROCADO.plots - 1;
+    let f = applyFarm(farm, { type: 'plant', plot: last, crop: 'feijao' }, T0);
+    f = applyFarm(f, { type: 'upgradeSoil', plot: last }, T0);
+    f = applyFarm(f, { type: 'harvest', plot: last }, f.plots[last]!.readyAt);
+    expect(f.barn.feijao).toBeGreaterThan(0);
+    expect(soilOf(f, last)).toBe(1);
   });
 });
