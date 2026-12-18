@@ -71,6 +71,21 @@ export type AnyGameKit = GameKit<any, any, any>;
  * Jogo que não é mesa (ex.: a roça do Sertão Fértil): sem partida nem salão, só uma página própria
  * e um cartão na página inicial. A plataforma abre a página; o resto é do jogo.
  */
+/** Uma linha da tabela "o que guardamos" da política de privacidade. */
+export interface PrivacyRow {
+  what: string;
+  why: string;
+  until: string;
+}
+
+/** O que um jogo acrescenta à política de privacidade e aos termos de uso. */
+export interface LegalNotes {
+  /** Dados que o jogo guarda além das mesas. */
+  privacy?: PrivacyRow[];
+  /** Regras próprias do jogo (moeda própria, compras, vizinhança), uma por item. */
+  terms?: string[];
+}
+
 export interface PageKit {
   id: string;
   title: string;
@@ -83,6 +98,7 @@ export interface PageKit {
   fullscreen?: boolean;
   /** A página mostra os saldos dela no topo (`PageProps.topbarSlot`), no lugar das fichas. */
   ownsTopbar?: boolean;
+  legal?: LegalNotes;
   Page: ComponentType<PageProps>;
 }
 

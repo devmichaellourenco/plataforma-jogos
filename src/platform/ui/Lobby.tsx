@@ -9,6 +9,7 @@ import { useAccount } from './account-context';
 import { chips } from './format';
 import type { GameKit } from './game-ui';
 import { play } from './sound';
+import { LegalLinks } from './Legal';
 import { useWallet } from './wallet-context';
 
 type Mode = 'bots' | 'friends' | 'chips';
@@ -173,7 +174,7 @@ export function Lobby<S, A extends GameAction, V>({ kit, onHome, onLocal, onOnli
       <div className="floor" aria-hidden="true" />
       {me && <WeekStrip />}
       <ui.HowToPlay />
-      <footer>Para maiores de 18 anos. As fichas são virtuais: não se compram, não se vendem e não viram dinheiro nem prêmio. <a href="?privacidade">Privacidade</a></footer>
+      <footer>Para maiores de 18 anos. As fichas são virtuais: não se compram, não se vendem e não viram dinheiro nem prêmio. <LegalLinks /></footer>
     </main>
   );
 }

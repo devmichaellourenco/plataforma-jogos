@@ -4,6 +4,7 @@ import { WeekStrip } from './Progress';
 import { useAccount } from './account-context';
 import type { AnyGameKit, PageKit } from './game-ui';
 import { play } from './sound';
+import { LegalLinks } from './Legal';
 
 /** Página inicial: a entrada do bar, com um cartão para cada jogo. Cada cartão leva à página do jogo. */
 export function Home({ kits, pages = [], Art, onGame }: {
@@ -43,7 +44,7 @@ export function Home({ kits, pages = [], Art, onGame }: {
       </section>
       <div className="floor" aria-hidden="true" />
       {me && <WeekStrip />}
-      <footer>Para maiores de 18 anos. As fichas são virtuais: não se compram, não se vendem e não viram dinheiro nem prêmio. <a href="?privacidade">Privacidade</a></footer>
+      <footer>Para maiores de 18 anos. As fichas são virtuais: não se compram, não se vendem e não viram dinheiro nem prêmio. <LegalLinks /></footer>
     </main>
   );
 }

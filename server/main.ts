@@ -124,7 +124,7 @@ const privacy = new PrivacyService({
       limites: limits.get(accountId),
       avisosDeFila: { aparelhos: store.pushTargets(accountId, 'fila').length },
       avisosDaRoca: { aparelhos: store.pushTargets(accountId, 'roca').length },
-      jogos: { sertaoFertil: parseFarm(store.getFarm(accountId) ?? '') },
+      jogos: { sertaoFertil: parseFarm(store.getFarm(accountId) ?? ''), sertaoFertilVizinhos: store.friendFarms(accountId).map((f) => ({ apelido: f.nickname })) },
     };
   },
 });

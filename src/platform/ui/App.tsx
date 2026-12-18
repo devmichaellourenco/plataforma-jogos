@@ -12,6 +12,7 @@ import { LocalTable } from './LocalTable';
 import { OnlineRoom, useOnlineState } from './Online';
 import { ChipIcon, SoundIcon, UserIcon } from './Pieces';
 import { PrivacyPolicy } from './Privacy';
+import { HowItWorks, TermsOfUse, legalDocFromUrl, type LegalDoc } from './Legal';
 import { ReplayView } from './Replay';
 import { WalletPanel } from './WalletPanel';
 import { useAccount } from './account-context';
@@ -88,7 +89,8 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
   const [walletOpen, setWalletOpen] = useState(false);
   const [replayId, setReplayId] = useState<string | null>(null);
   const [adminOpen, setAdminOpen] = useState(() => new URLSearchParams(location.search).has('painel'));
-  const [privacyOpen, setPrivacyOpen] = useState(() => new URLSearchParams(location.search).has('privacidade'));
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(() => legalDocFromUrl(location.search));
+  const privacyOpen = legalDoc !== null;
   const [match, setMatch] = useState<Match | null>(null);
   /** Espaço do topo que uma página pode preencher (saldos do jogo dela). */
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
@@ -149,6 +151,7 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
 
   /** Fecha privacidade ou painel: o endereço volta para a página em que estava. */
   const home = () => history.replaceState(null, '', urlFor(gameId));
+  const closeLegal = () => { home(); setLegalDoc(null); };
 
   return (
     <AvatarProvider Avatar={ui.Avatar} avatars={ui.avatars}>
@@ -190,8 +193,12 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
           <LocalTable kit={kit} match={match} onChange={setMatch} onLeave={() => setMatch(null)} onRematch={() => startLocal(kit, match.seats[0]!.name, match.seats.length - 1)} />
         ) : replayId ? (
           <ReplayView kits={kits} matchId={replayId} onClose={() => setReplayId(null)} />
-        ) : privacyOpen ? (
-          <PrivacyPolicy title="Pé de Mesa" onClose={() => { home(); setPrivacyOpen(false); }} />
+        ) : legalDoc === 'privacidade' ? (
+          <PrivacyPolicy title="Pé de Mesa" extra={pages.flatMap((p) => p.legal?.privacy ?? [])} onClose={closeLegal} />
+        ) : legalDoc === 'termos' ? (
+          <TermsOfUse title="Pé de Mesa" games={[...kits.map((k) => ({ title: k.module.title })), ...pages]} onClose={closeLegal} />
+        ) : legalDoc === 'como-funciona' ? (
+          <HowItWorks title="Pé de Mesa" games={[...kits.map((k) => ({ id: k.module.id, title: k.module.title, tagline: k.ui.tagline })), ...pages]} onClose={closeLegal} />
         ) : adminOpen && me ? (
           <AdminPanel onClose={() => { home(); setAdminOpen(false); }} />
         ) : online && onlineState ? (
@@ -216,7 +223,7 @@ export function App({ kits, pages = NO_PAGES, connect, resume = null, HomeArt }:
         )}
         {login !== null && !me && <LoginModal reason={login || undefined} onClose={() => setLogin(null)} />}
         {profileOpen && me && <ProfilePanel onClose={() => setProfileOpen(false)} onWallet={() => { setProfileOpen(false); setWalletOpen(true); }}
-          onReplay={(id) => { setProfileOpen(false); setReplayId(id); }} gameTitle={(id) => kitOf(id)?.module.title ?? ''} onPrivacy={() => { setProfileOpen(false); setPrivacyOpen(true); }} />}
+          onReplay={(id) => { setProfileOpen(false); setReplayId(id); }} gameTitle={(id) => kitOf(id)?.module.title ?? ''} onPrivacy={() => { setProfileOpen(false); setLegalDoc('privacidade'); }} onTerms={() => { setProfileOpen(false); setLegalDoc('termos'); }} />}
         {walletOpen && wallet && <WalletPanel onClose={() => setWalletOpen(false)} />}
       </div>
     </AvatarProvider>
