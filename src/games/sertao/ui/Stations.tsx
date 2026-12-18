@@ -24,14 +24,14 @@ export interface Station {
 const SPOT: Record<StationId, { x: number; y: number; bubble: [number, number]; name: string; sign: string }> = {
   ovo: { x: 236, y: 525, bubble: [236, 443], name: 'Galinheiro', sign: 'Galinheiro' },
   leite: { x: 931, y: 380, bubble: [931, 300], name: 'Curral das cabras', sign: 'Curral' },
-  farinha: { x: 51, y: 286, bubble: [51, 186], name: 'Casa de farinha', sign: 'Farinha' },
+  farinha: { x: 29, y: 290, bubble: [29, 190], name: 'Casa de farinha', sign: 'Farinha' },
 };
 
 /**
  * No celular a câmera chega perto dos canteiros e corta os lados da cena; em pé, sobra chão embaixo.
  * Então, na cena compacta, o galinheiro, o curral e a casa de farinha descem para esse chão.
  */
-const COMPACT_SHIFT: Record<StationId, [number, number]> = { ovo: [-36, 125], leite: [-231, 320], farinha: [379, 420] };
+const COMPACT_SHIFT: Record<StationId, [number, number]> = { ovo: [-36, 125], leite: [-231, 320], farinha: [401, 416] };
 export const stationShift = (id: StationId, compact: boolean): [number, number] => (compact ? COMPACT_SHIFT[id] : [0, 0]);
 
 function Hen({ x, y, flip, delay }: { x: number; y: number; flip?: boolean; delay: number }) {

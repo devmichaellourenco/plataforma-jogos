@@ -2,6 +2,7 @@
  * O que a roça vai ganhando com o tempo: a casa (da taipa à sede da fazenda), as melhorias da terra
  * e o verde, que cresce com o nível e com as melhorias. Só desenha; o que a roça tem vem da visão.
  */
+import type { ReactNode } from 'react';
 import type { ImprovementId } from '../engine';
 import { IMPROVEMENTS } from '../engine';
 
@@ -30,117 +31,165 @@ function Window({ x, y, w = 28, h = 26, night, shutters }: { x: number; y: numbe
   );
 }
 
-function Taipa({ night }: { night: boolean }) {
+/**
+ * A casa é desenhada na mesma perspectiva dos canteiros (isométrica): parede da frente ao longo da roça,
+ * empena do lado esquerdo e telhado de duas águas. Cada parede é desenhada reta e depois inclinada
+ * para o plano dela, então porta e janelas são retângulos comuns.
+ * Origem: a quina da frente, no chão. `w` vai para cima e para a direita, `d` para cima e para a esquerda.
+ */
+interface HouseSpec {
+  w: number; d: number; h: number; ridge: number;
+  wall: string; side: string; roof: string; roofDark: string;
+  /** Desenho da parede da frente (x de 0 a w, y de -h a 0). */
+  front: (night: boolean) => ReactNode;
+  /** Desenho da parede do lado (x de 0 a d, y de -h a 0). */
+  side_?: (night: boolean) => ReactNode;
+  /** Por cima do resto, já em coordenadas da cena da casa (alpendre, sino). */
+  extra?: (night: boolean) => ReactNode;
+}
+
+const FRONT_FACE = 'matrix(1 -0.5 0 1 0 0)';
+const SIDE_FACE = 'matrix(-1 -0.5 0 1 0 0)';
+
+const P = (pts: [number, number][]) => pts.map(([x, y]) => `${x},${y}`).join(' ');
+
+function IsoHouse({ spec, night }: { spec: HouseSpec; night: boolean }) {
+  const { w, d, h, ridge } = spec;
+  const r0: [number, number] = [-d / 2, -d / 4 - h - ridge];
+  const r1: [number, number] = [r0[0] + w, r0[1] - w / 2];
+  const o = 8; // beiral
+  const f0: [number, number] = [o, -h + o / 2 + 2];
+  const f1: [number, number] = [w + o, -w / 2 - h + o / 2 + 2];
+  const b0: [number, number] = [-d - o, -d / 2 - h - o / 2 + 2];
+  const b1: [number, number] = [b0[0] + w, b0[1] - w / 2];
   return (
-    <>
-      <path d="M0 0 V-70 H140 V0 Z" fill="#d9a56b" />
-      <path d="M140 0 V-70 L190 -92 V-26 Z" fill="#b8814c" />
-      <path d="M-14 -66 L64 -118 L154 -68 Z" fill="#c4512b" />
-      <path d="M64 -118 L120 -140 L204 -96 L154 -68 Z" fill="#a8401f" />
-      <path d="M8 -74 L64 -110 M30 -70 L76 -106 M100 -70 L70 -104 M126 -70 L86 -100" stroke="#8a3218" strokeWidth="2" fill="none" />
-      <rect x="18" y="-48" width="30" height="48" fill="#6b3a1c" />
-      <Window x={78} y={-52} w={36} h={28} night={night} />
-      <path d="M2 -30 C20 -34 40 -28 60 -32 M80 -12 C100 -16 120 -10 138 -14" stroke="#b98a55" strokeWidth="2" fill="none" />
-    </>
+    <g>
+      <ellipse cx={w / 2 - d / 2} cy={-w / 4 - d / 4 + 4} rx={(w + d) / 2 + 14} ry={(w + d) / 4 + 8} fill="#000" opacity=".1" stroke="none" />
+      <polygon points={P([r0, r1, b1, b0])} fill={spec.roofDark} />
+      <polygon points={P([[0, 0], [-d, -d / 2], [-d, -d / 2 - h], [0, -h]])} fill={spec.side} />
+      <polygon points={P([[0, -h], [-d, -d / 2 - h], r0])} fill={spec.side} />
+      {spec.side_ && <g transform={SIDE_FACE}>{spec.side_(night)}</g>}
+      <polygon points={P([[0, 0], [w, -w / 2], [w, -w / 2 - h], [0, -h]])} fill={spec.wall} />
+      <g transform={FRONT_FACE}>{spec.front(night)}</g>
+      <polygon points={P([f0, f1, r1, r0])} fill={spec.roof} />
+      <path d={`M${(f0[0] + r0[0]) / 2} ${(f0[1] + r0[1]) / 2} L${(f1[0] + r1[0]) / 2} ${(f1[1] + r1[1]) / 2}`} stroke={spec.roofDark} strokeWidth="2" fill="none" />
+      {spec.extra?.(night)}
+    </g>
   );
 }
 
-function Tijolo({ night }: { night: boolean }) {
+const Door = ({ x, w = 26, h = 46, fill }: { x: number; w?: number; h?: number; fill: string }) => <rect x={x} y={-h} width={w} height={h} fill={fill} />;
+
+/** Alpendre na frente da parede principal: chão, esteios e telhadinho, na mesma perspectiva. */
+function Porch({ w, depth, top, roof, posts, floor }: { w: number; depth: number; top: number; roof: string; posts: number; floor: string }) {
+  const out = (t: number, y: number): [number, number] => [depth + t * w, depth / 2 - (t * w) / 2 + y];
   return (
-    <>
-      <path d="M0 0 V-74 H150 V0 Z" fill="#c8693f" />
-      <path d="M150 0 V-74 L200 -96 V-26 Z" fill="#a4512e" />
-      <g stroke="#a24f2c" strokeWidth="1.5">
-        {[-14, -28, -42, -56].map((y, i) => <path key={y} d={`M${i % 2 ? 10 : 24} ${y} h18 M${i % 2 ? 60 : 74} ${y} h18 M${i % 2 ? 110 : 124} ${y} h16`} />)}
+    <g>
+      <polygon points={P([[0, 0], [w, -w / 2], out(1, 0), out(0, 0)])} fill={floor} />
+      {Array.from({ length: posts }, (_, i) => {
+        const [x, y] = out(i / (posts - 1), 0);
+        return <rect key={i} x={x - 3} y={y - top + 6} width="6" height={top - 6} fill="#8a5a2e" />;
+      })}
+      <polygon points={P([[0, -top - 8], [w, -w / 2 - top - 8], out(1, -top + 4), out(0, -top + 4)])} fill={roof} />
+    </g>
+  );
+}
+
+const HOUSES: HouseSpec[] = [
+  // Casa de taipa.
+  {
+    w: 150, d: 64, h: 62, ridge: 44, wall: '#d9a56b', side: '#b8814c', roof: '#c4512b', roofDark: '#a8401f',
+    front: (night) => (
+      <>
+        <Door x={22} fill="#6b3a1c" />
+        <Window x={84} y={-48} w={32} h={26} night={night} />
+        <path d="M4 -26 C24 -30 44 -24 64 -28 M80 -10 C100 -14 120 -8 146 -12" stroke="#b98a55" strokeWidth="2" fill="none" />
+      </>
+    ),
+    side_: (night) => <Window x={20} y={-46} w={22} h={22} night={night} />,
+  },
+  // Casa de tijolo.
+  {
+    w: 160, d: 66, h: 66, ridge: 46, wall: '#c8693f', side: '#a4512e', roof: '#e0703a', roofDark: '#c25a2a',
+    front: (night) => (
+      <>
+        <g stroke="#a24f2c" strokeWidth="1.5">
+          {[-14, -28, -42, -56].map((y, i) => <path key={y} d={`M${i % 2 ? 6 : 18} ${y} h16 M${i % 2 ? 96 : 108} ${y} h16 M${i % 2 ? 132 : 140} ${y} h14`} />)}
+        </g>
+        <Door x={64} fill="#3f7a4a" />
+        <Window x={18} y={-52} night={night} />
+        <Window x={112} y={-52} night={night} />
+      </>
+    ),
+    side_: (night) => <Window x={20} y={-50} w={24} h={24} night={night} />,
+  },
+  // Casa com alpendre e rede.
+  {
+    w: 170, d: 68, h: 72, ridge: 48, wall: '#f4ead4', side: '#dccdae', roof: '#d4552b', roofDark: '#b5441f',
+    front: (night) => (
+      <>
+        <Door x={70} w={28} h={50} fill="#2f6aa0" />
+        <Window x={22} y={-60} night={night} shutters="#2f6aa0" />
+        <Window x={124} y={-60} night={night} shutters="#2f6aa0" />
+      </>
+    ),
+    side_: (night) => <Window x={22} y={-56} w={24} h={26} night={night} shutters="#2f6aa0" />,
+    extra: () => (
+      <g>
+        <Porch w={170} depth={22} top={44} roof="#c4512b" posts={4} floor="#c9a97a" />
+        <path d="M78 -14 C92 4 118 -8 132 -36" stroke="#e23b2a" strokeWidth="5" fill="none" />
+        <path d="M78 -14 C92 0 118 -12 132 -36" stroke="#ffc233" strokeWidth="2" fill="none" />
       </g>
-      <path d="M-14 -70 L70 -124 L164 -72 Z" fill="#e0703a" />
-      <path d="M70 -124 L128 -146 L214 -100 L164 -72 Z" fill="#c25a2a" />
-      <path d="M10 -76 L70 -116 M36 -74 L84 -110 M110 -74 L80 -108 M138 -74 L96 -104" stroke="#a8461e" strokeWidth="2" fill="none" />
-      <rect x="62" y="-50" width="28" height="50" fill="#3f7a4a" />
-      <circle cx="84" cy="-24" r="2" fill="#ffd56a" strokeWidth="1" />
-      <Window x={16} y={-56} night={night} />
-      <Window x={110} y={-56} night={night} />
-      <path d="M-6 0 H158" strokeWidth="3" />
-    </>
-  );
-}
+    ),
+  },
+  // Casarão de dois andares.
+  {
+    w: 180, d: 72, h: 112, ridge: 50, wall: '#f2d38a', side: '#d9b66a', roof: '#c4512b', roofDark: '#a8401f',
+    front: (night) => (
+      <>
+        <path d="M0 -56 H180" stroke="#c99a48" strokeWidth="4" />
+        {[16, 58, 100, 142].map((x) => <Window key={`a${x}`} x={x} y={-102} w={22} h={30} night={night} shutters="#3f7a4a" />)}
+        {[16, 142].map((x) => <Window key={`b${x}`} x={x} y={-46} w={22} h={30} night={night} shutters="#3f7a4a" />)}
+        <path d="M74 0 V-34 a16 16 0 0 1 32 0 V0 Z" fill="#6b3a1c" />
+      </>
+    ),
+    side_: (night) => <><Window x={24} y={-102} w={22} h={30} night={night} /><Window x={24} y={-46} w={22} h={30} night={night} /></>,
+  },
+  // Sede da fazenda, com varanda de arcos e sino.
+  {
+    w: 200, d: 76, h: 120, ridge: 56, wall: '#fbf6ea', side: '#e2d8c2', roof: '#c4512b', roofDark: '#a8401f',
+    front: (night) => (
+      <>
+        {[12, 52, 128, 168].map((x) => <Window key={`a${x}`} x={x} y={-110} w={22} h={30} night={night} shutters="#2f6aa0" />)}
+        <rect x="86" y="-112" width="28" height="34" fill="#2f6aa0" />
+        <path d="M0 -62 H200" strokeWidth="4" stroke="#c4512b" />
+        <path d="M0 0 V-58 H200 V0" fill="#efe4cc" />
+        {[0, 40, 80, 120, 160].map((x) => <path key={x} d={`M${x + 6} 0 V-28 a14 14 0 0 1 28 0 V0 Z`} fill={x === 80 ? '#6b3a1c' : '#b98a55'} />)}
+      </>
+    ),
+    side_: (night) => (
+      <>
+        <Window x={28} y={-110} w={22} h={30} night={night} shutters="#2f6aa0" />
+        <Window x={28} y={-46} w={22} h={30} night={night} shutters="#2f6aa0" />
+      </>
+    ),
+    extra: (night) => (
+      <g transform="translate(-38 -197)">
+        <circle cx="0" cy="18" r="8" fill={night ? '#ffd56a' : '#2f6aa0'} className={night ? 'window-lit' : undefined} />
+      </g>
+    ),
+  },
+];
 
-function Alpendre({ night }: { night: boolean }) {
-  return (
-    <>
-      <path d="M0 -10 V-84 H170 V-10 Z" fill="#f4ead4" />
-      <path d="M170 -10 V-84 L222 -106 V-34 Z" fill="#dccdae" />
-      <path d="M-16 -80 L78 -138 L186 -82 Z" fill="#d4552b" />
-      <path d="M78 -138 L140 -160 L238 -110 L186 -82 Z" fill="#b5441f" />
-      <path d="M12 -86 L78 -130 M120 -86 L88 -122" stroke="#a8401f" strokeWidth="2" fill="none" />
-      <rect x="70" y="-62" width="30" height="52" fill="#2f6aa0" />
-      <Window x={22} y={-64} night={night} shutters="#2f6aa0" />
-      <Window x={128} y={-64} night={night} shutters="#2f6aa0" />
-      {/* Alpendre na frente, com rede. */}
-      <path d="M-22 4 H186 L196 -6 H-12 Z" fill="#c9a97a" />
-      <path d="M-24 -44 H190 L172 -62 H-8 Z" fill="#c4512b" />
-      {[-14, 50, 120, 180].map((x) => <rect key={x} x={x - 3} y={-44} width="6" height="46" fill="#8a5a2e" />)}
-      <path d="M53 -36 C70 -14 100 -14 117 -36" stroke="#e23b2a" strokeWidth="5" fill="none" />
-      <path d="M53 -36 C70 -18 100 -18 117 -36" stroke="#ffc233" strokeWidth="2" fill="none" />
-      {/* Vaso de planta no canto. */}
-      <path d="M150 -10 h14 l-2 12 h-10 Z" fill="#b5441f" />
-      <circle cx="157" cy="-16" r="8" fill="#4f8f3a" />
-    </>
-  );
-}
+/** Onde fica a quina da frente da casa: atrás do canto esquerdo da roça, com a porta virada para os canteiros. */
+export const HOUSE_SPOT: [number, number] = [172, 322];
 
-function Casarao({ night }: { night: boolean }) {
-  return (
-    <>
-      <path d="M0 0 V-120 H190 V0 Z" fill="#f2d38a" />
-      <path d="M190 0 V-120 L240 -142 V-24 Z" fill="#d9b66a" />
-      <path d="M-4 -60 H194" stroke="#c99a48" strokeWidth="4" />
-      <path d="M-18 -116 L86 -176 L206 -118 Z" fill="#c4512b" />
-      <path d="M86 -176 L150 -198 L256 -140 L206 -118 Z" fill="#a8401f" />
-      <path d="M14 -122 L86 -168 M44 -120 L98 -158 M150 -120 L102 -160 M178 -120 L118 -164" stroke="#8a3218" strokeWidth="2" fill="none" />
-      {[18, 62, 110, 154].map((x) => <Window key={`a${x}`} x={x} y={-108} w={22} h={30} night={night} shutters="#3f7a4a" />)}
-      {[18, 154].map((x) => <Window key={`b${x}`} x={x} y={-48} w={22} h={30} night={night} shutters="#3f7a4a" />)}
-      <path d="M78 0 V-40 a17 17 0 0 1 34 0 V0 Z" fill="#6b3a1c" />
-      <path d="M70 0 h50 v6 h-50 Z" fill="#c9a97a" />
-      <path d="M200 -70 L232 -84 M200 -40 L232 -54" stroke="#c99a48" strokeWidth="2" />
-    </>
-  );
-}
-
-function Sede({ night }: { night: boolean }) {
-  return (
-    <>
-      <path d="M0 0 V-128 H230 V0 Z" fill="#fbf6ea" />
-      <path d="M230 0 V-128 L276 -150 V-24 Z" fill="#e2d8c2" />
-      <path d="M-20 -124 L115 -190 L250 -126 Z" fill="#c4512b" />
-      <path d="M115 -190 L170 -212 L294 -150 L250 -126 Z" fill="#a8401f" />
-      {/* Frontão no meio, com janela redonda. */}
-      <path d="M70 -128 L115 -168 L160 -128 Z" fill="#fbf6ea" />
-      <circle cx="115" cy="-144" r="10" fill={night ? '#ffd56a' : '#2f6aa0'} className={night ? 'window-lit' : undefined} />
-      {[14, 58, 152, 196].map((x) => <Window key={`a${x}`} x={x} y={-116} w={22} h={30} night={night} shutters="#2f6aa0" />)}
-      <rect x="100" y="-116" width="30" height="34" fill="#2f6aa0" />
-      <path d="M96 -80 H134" strokeWidth="3" />
-      {/* Varanda com arcos. */}
-      <path d="M-6 -62 H236" strokeWidth="4" stroke="#c4512b" />
-      <path d="M0 0 V-58 H230 V0" fill="#efe4cc" />
-      {[0, 46, 92, 138, 184].map((x) => <path key={x} d={`M${x + 6} 0 V-30 a17 17 0 0 1 34 0 V0 Z`} fill={x === 92 ? '#6b3a1c' : '#b98a55'} />)}
-      {[0, 46, 92, 138, 184, 230].map((x) => <rect key={x} x={x - 3} y={-58} width="6" height="58" fill="#fbf6ea" />)}
-      <path d="M-14 0 h258 v8 h-258 Z" fill="#c9a97a" />
-      {/* Sino em cima. */}
-      <path d="M108 -190 V-206 h14 V-190" fill="#fbf6ea" />
-      <path d="M111 -194 a4 5 0 0 1 8 0 Z" fill="#e0b23a" strokeWidth="1.5" />
-    </>
-  );
-}
-
-const HOUSE_ART = [Taipa, Tijolo, Alpendre, Casarao, Sede];
-
-/** A casa da roça, na esquerda da cena. */
+/** A casa da roça, atrás do canto esquerdo dos canteiros. */
 export function House({ tier, night }: { tier: number; night: boolean }) {
-  const Art = HOUSE_ART[Math.max(0, Math.min(HOUSE_ART.length - 1, tier))]!;
+  const spec = HOUSES[Math.max(0, Math.min(HOUSES.length - 1, tier))]!;
   return (
-    <g transform="translate(120 290)" stroke={OUT} strokeWidth="3" strokeLinejoin="round" className="house">
-      <Art night={night} />
+    <g transform={`translate(${HOUSE_SPOT[0]} ${HOUSE_SPOT[1]})`} stroke={OUT} strokeWidth="3" strokeLinejoin="round" className="house">
+      <IsoHouse spec={spec} night={night} />
     </g>
   );
 }
@@ -211,7 +260,7 @@ export function BackImprovements({ has, millBusy = false, compact = false }: { h
         </g>
       )}
       {own.has('farinha') && (
-        <g transform={`translate(${-4 + mx} ${286 + my})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+        <g transform={`translate(${-26 + mx} ${290 + my})`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
           <path d="M6 0 V-50 M108 0 V-50" stroke="#6e4426" strokeWidth="6" />
           <path d="M-8 -46 L56 -82 L122 -46 Z" fill="#c4512b" />
           <path d="M20 0 V-22 H90 V0 Z" fill="#b98a55" />
@@ -240,7 +289,7 @@ export function FrontImprovements({ has, compact = false }: { has: readonly Impr
       )}
       {own.has('jardim') && (
         <g stroke={OUT} strokeWidth="1.5">
-          {([[132, 302, '#ff5f8a'], [160, 306, '#ffc233'], [188, 302, '#b26ae0'], [216, 306, '#ff5f8a'], [26, 392, '#ffc233'], [52, 396, '#e23b2a'], [80, 392, '#ff5f8a'], [108, 396, '#b26ae0']] as const).map(([x, y, c]) => (
+          {([[196, 326, '#ff5f8a'], [226, 311, '#ffc233'], [256, 296, '#b26ae0'], [286, 281, '#ff5f8a'], [26, 392, '#ffc233'], [52, 396, '#e23b2a'], [80, 392, '#ff5f8a'], [108, 396, '#b26ae0']] as const).map(([x, y, c]) => (
             <g key={`${x}`} transform={`translate(${x} ${y})`}><g className="flower">
               <path d="M0 0 V-12" stroke="#3d7a2c" strokeWidth="2" />
               <ellipse cx="-8" cy="-4" rx="8" ry="4" fill="#4f8f3a" /><ellipse cx="8" cy="-4" rx="8" ry="4" fill="#4f8f3a" />

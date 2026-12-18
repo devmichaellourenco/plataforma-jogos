@@ -1102,7 +1102,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
           <div className="level-card">
             {bought.house !== undefined && (
-              <svg viewBox="96 80 320 224" width="200" height="140" aria-hidden="true"><House tier={bought.house} night={false} /></svg>
+              <svg viewBox="70 10 340 330" width="170" height="165" aria-hidden="true"><House tier={bought.house} night={false} /></svg>
             )}
             <h2>{bought.title}</h2>
             <p>{bought.about}</p>
@@ -1178,7 +1178,7 @@ function Fazenda({ view, onBuy, onShop }: { view: FarmView; onBuy: (action: Farm
     <section className="fazenda" id="fazenda" aria-label="Fazenda">
       <p className="sertao-note">Casas e melhorias deixam a terra mais verde e ajudam a roça. Vale a casa atual e todas as melhorias que você tem.</p>
       <div className="house-row">
-        <svg viewBox="96 80 320 224" width="120" height="84" aria-hidden="true"><House tier={view.house} night={false} /></svg>
+        <svg viewBox="70 10 340 330" width="96" height="93" aria-hidden="true"><House tier={view.house} night={false} /></svg>
         <div>
           <small>Sua casa</small>
           <b>{HOUSES[view.house]!.name}</b>
