@@ -6,12 +6,37 @@ import type { ReactNode } from 'react';
 
 const OUT = '#3a120d';
 
+/**
+ * Janela. Com `shutters`, ganha venezianas de ripas e uma floreira no peitoril (as casas melhores);
+ * de dia o vidro tem um reflexo, de noite acende.
+ */
 export function Window({ x, y, w = 28, h = 26, night, shutters }: { x: number; y: number; w?: number; h?: number; night: boolean; shutters?: string }) {
+  const blooms = ['#ff6fa3', '#ffd23f', '#fff3d6', '#e23b2a'];
+  const boxes = Math.max(3, Math.round(w / 7));
   return (
     <g>
-      {shutters && <><rect x={x - 9} y={y} width="9" height={h} fill={shutters} /><rect x={x + w} y={y} width="9" height={h} fill={shutters} /></>}
+      {shutters && (
+        <>
+          <rect x={x - 9} y={y} width="9" height={h} fill={shutters} /><rect x={x + w} y={y} width="9" height={h} fill={shutters} />
+          <g stroke="#00000040" strokeWidth="1.2">
+            {[0.25, 0.5, 0.75].map((t) => <path key={t} d={`M${x - 8} ${y + h * t} h7 M${x + w + 1} ${y + h * t} h7`} />)}
+          </g>
+        </>
+      )}
       <rect x={x} y={y} width={w} height={h} fill={night ? '#ffd56a' : '#3b2414'} className={night ? 'window-lit' : undefined} />
+      {!night && <path d={`M${x + 3} ${y + h - 4} L${x + w * 0.45} ${y + 3}`} stroke="#ffffff" strokeWidth="3" strokeLinecap="round" opacity=".22" />}
       <path d={`M${x + w / 2} ${y} V${y + h} M${x} ${y + h / 2} H${x + w}`} strokeWidth="2" />
+      {shutters && (
+        <g>
+          <rect x={x - 3} y={y + h} width={w + 6} height="7" rx="1.5" fill="#a86c34" strokeWidth="1.8" />
+          <g strokeWidth="1.2">
+            {Array.from({ length: boxes }, (_, i) => {
+              const fx = x + 1 + (i * (w - 2)) / (boxes - 1);
+              return <g key={i}><circle cx={fx} cy={y + h - 1 - (i % 2) * 2} r="3.4" fill={i % 2 ? '#41a05a' : '#58b046'} /><circle cx={fx} cy={y + h - 3 - (i % 2) * 2} r="2.2" fill={blooms[i % blooms.length]} /></g>;
+            })}
+          </g>
+        </g>
+      )}
     </g>
   );
 }

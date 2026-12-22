@@ -139,7 +139,7 @@ export function FestaScene({ id, night }: { id: FestaId; night: boolean }) {
   if (id === 'saojoao') {
     return (
       <g aria-hidden="true">
-        <g transform="translate(548 592) scale(1.1)"><DecorArt id="fogueira" /></g>
+        <g transform="translate(516 596) scale(1.1)"><DecorArt id="fogueira" /></g>
         <g transform="translate(560 120)" className="balloon" stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
           <path d="M0 -34 C20 -34 26 -8 12 8 L8 14 H-8 L-12 8 C-26 -8 -20 -34 0 -34 Z" fill="#e23b2a" />
           <path d="M0 -34 C8 -20 8 -4 6 14 M0 -34 C-8 -20 -8 -4 -6 14" fill="none" stroke="#ffd23f" strokeWidth="2.5" />
@@ -150,9 +150,9 @@ export function FestaScene({ id, night }: { id: FestaId; night: boolean }) {
   }
   return (
     <g aria-hidden="true">
-      <g transform="translate(548 590)"><DecorArt id="estrela" /></g>
-      <g transform="translate(590 598) scale(0.7)"><DecorArt id="estrela" /></g>
-      <g transform="translate(508 598) scale(0.7)"><DecorArt id="estrela" /></g>
+      <g transform="translate(516 596)"><DecorArt id="estrela" /></g>
+      <g transform="translate(550 600) scale(0.7)"><DecorArt id="estrela" /></g>
+      <g transform="translate(482 600) scale(0.7)"><DecorArt id="estrela" /></g>
     </g>
   );
 }

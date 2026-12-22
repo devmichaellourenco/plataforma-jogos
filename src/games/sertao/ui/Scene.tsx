@@ -435,7 +435,26 @@ function Rocado({ owned, sign }: { owned: boolean; sign?: string }) {
         <path d="M10 -52 L60 -78 M30 -44 L80 -70 M50 -36 L100 -62" stroke="#c9a24e" strokeWidth="2" fill="none" />
         <g transform="translate(40 18)"><ellipse rx="14" ry="7" fill="#9b8466" /><ellipse cy="-6" rx="14" ry="7" fill="#b89a74" /></g>
       </g>
-      <Mandacaru x={d + 900} y={560} s={1} />
+      {/* rolos de feno e cocho d'água: o roçado é lugar de trabalho, não fica pelado */}
+      <g transform={`translate(${d + 250} 330)`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+        <ellipse cx="14" cy="6" rx="50" ry="25" fill="#000" opacity=".12" stroke="none" />
+        {([[-16, 0], [22, 8], [4, -22]] as const).map(([x, y], i) => (
+          <g key={i} transform={`translate(${x} ${y})`}>
+            <path d="M-20 -22 H14 A8 12 0 0 1 14 2 H-20 A8 12 0 0 1 -20 -22 Z" fill="#e8c35a" />
+            <ellipse cx="14" cy="-10" rx="8" ry="12" fill="#f0d98a" />
+            <path d="M14 -10 m-4 0 a4 6 0 1 0 8 0 a4 6 0 1 0 -8 0 M-12 -22 a8 12 0 0 0 0 24 M-2 -22 a8 12 0 0 0 0 24" fill="none" stroke="#c9a03a" strokeWidth="1.8" />
+          </g>
+        ))}
+      </g>
+      <g transform={`translate(${d + 860} 506)`} stroke={OUT} strokeWidth="2.5" strokeLinejoin="round">
+        <ellipse cx="4" cy="6" rx="46" ry="23" fill="#000" opacity=".12" stroke="none" />
+        <polygon points="-36,-6 0,-24 36,-6 0,12" fill="#a06a36" />
+        <polygon points="-36,-6 0,12 0,22 -36,4" fill="#8a5a2e" /><polygon points="36,-6 0,12 0,22 36,4" fill="#6e4426" />
+        <polygon points="-28,-6 0,-20 28,-6 0,8" fill="#6fc0e0" />
+        <path d="M-12 -6 h10 M2 -2 h12" stroke="#e8f8ff" strokeWidth="2" strokeLinecap="round" className="ripple" />
+      </g>
+      <Fence from={[R[0] + 6, R[1]]} to={[R[0] - 96, R[1] + 54]} posts={2} />
+      <Mandacaru x={d + 965} y={585} s={1} />
       <Mandacaru x={d + 40} y={600} s={0.85} />
       <Tree x={d + 880} y={300} s={1.2} kind="wide" tone="leaf" />
       <Bush x={d + 250} y={610} s={1.2} tone="deep" bloom="#ff6fa3" />

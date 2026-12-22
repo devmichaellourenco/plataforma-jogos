@@ -411,8 +411,23 @@ export function FrontImprovements({ has, compact = false }: { has: readonly Impr
           <path d="M830 560 h30 M890 572 h36 M850 576 h20" stroke="#e8f8ff" strokeWidth="2.5" strokeLinecap="round" className="ripple" />
           <Duck x={850} y={562} delay={0} />
           <Duck x={912} y={570} delay={0.8} />
-          <g stroke={OUT} strokeWidth="2" fill="#4f8f3a">
-            <path d="M780 560 l-4 -22 l6 18 l2 -26 l4 26 l6 -18 l-4 22 Z" /><path d="M970 574 l-4 -20 l6 16 l2 -24 l4 24 l6 -16 l-4 20 Z" />
+          {/* vitórias-régias (elipses 2:1), taboas e pedras da beira */}
+          <g stroke={OUT} strokeWidth="1.8">
+            {([[826, 540, 13, '#58b046'], [902, 548, 11, '#41a05a'], [868, 584, 12, '#82bb3a'], [934, 590, 9, '#58b046']] as const).map(([x, y, r, c]) => (
+              <g key={`${x}`}><ellipse cx={x} cy={y} rx={r} ry={r / 2} fill={c} /><path d={`M${x} ${y} l${r * 0.8} ${-r * 0.2}`} stroke="#2c7a48" strokeWidth="1.5" /></g>
+            ))}
+            <g transform="translate(868 580)">{[0, 72, 144, 216, 288].map((a) => <ellipse key={a} cx="0" cy="-3.4" rx="2.4" ry="3.6" fill="#ff8ab8" transform={`rotate(${a})`} strokeWidth="1" />)}<circle r="1.8" fill="#ffd23f" stroke="none" /></g>
+          </g>
+          <g stroke={OUT} strokeWidth="2">
+            {([[786, 572, 11, '#b9a58c'], [802, 588, 9, '#a89580'], [962, 538, 10, '#a89580'], [976, 556, 12, '#b9a58c'], [840, 606, 10, '#b9a58c']] as const).map(([x, y, r, c]) => <ellipse key={`${x}${y}`} cx={x} cy={y} rx={r} ry={r * 0.6} fill={c} />)}
+          </g>
+          <g stroke={OUT} strokeWidth="2" strokeLinejoin="round">
+            {([[780, 560], [970, 574], [796, 544]] as const).map(([x, y], i) => (
+              <g key={i} transform={`translate(${x} ${y})`}>
+                <path d="M-6 0 C-8 -14 -6 -24 -3 -32 C-2 -22 -2 -12 0 0 Z M0 0 C0 -16 2 -28 5 -38 C6 -26 5 -12 4 0 Z M6 0 C8 -10 10 -18 13 -24 C12 -14 10 -6 9 0 Z" fill={i % 2 ? '#41a05a' : '#58b046'} />
+                <path d="M4 -40 V-52" stroke="#6e4426" strokeWidth="5" strokeLinecap="round" />
+              </g>
+            ))}
           </g>
         </g>
       )}
