@@ -4,6 +4,7 @@
  * - GET  /api/sertao/roca                    a sua roça
  * - POST /api/sertao/roca                    uma ação na sua roça
  * - GET  /api/sertao/vizinhos                roças da vizinhança
+ * - GET  /api/sertao/ranking                 ranking da semana entre você e os vizinhos fixos
  * - GET  /api/sertao/vizinhos/:id            visitar um vizinho
  * - POST /api/sertao/vizinhos/:id/ajudar     cuidar de um problema na roça dele
  * - POST /api/sertao/vizinhos/:id/beliscar   levar uma unidade de um canteiro maduro
@@ -47,6 +48,7 @@ export function sertaoRoutes(farms: FarmService): ApiRoutes {
         const me = accountId();
         return farms.acceptInvite(me, (await body()).de);
       }
+      if (method === 'GET' && path === '/api/sertao/ranking') return { ranking: farms.ranking(accountId()) };
       if (method === 'GET' && path === '/api/sertao/vizinhos') return { neighbors: farms.neighbors(accountId()) };
       const visit = /^\/api\/sertao\/vizinhos\/([\w-]{1,64})(?:\/(ajudar|beliscar|desfazer|presente))?$/.exec(path);
       if (visit) {

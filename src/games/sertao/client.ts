@@ -1,7 +1,7 @@
 /** Conversa da tela do Sertão Fértil com o servidor (/api/sertao). O cookie da sessão vai junto. */
 import { apiBase } from '../../platform/accounts/client';
 import type { CropId, ExchangeDirection, FarmAction, FarmView, ProblemKind } from './engine';
-import type { InviteResult, Neighbor, Visit } from './service';
+import type { InviteResult, Neighbor, RankRow, Visit } from './service';
 
 export class FarmApiError extends Error {}
 
@@ -26,6 +26,7 @@ export const farmApi = {
   mine: () => call<FarmView>('GET', '/roca'),
   act: (action: FarmAction) => call<FarmView>('POST', '/roca', action),
   neighbors: async () => (await call<{ neighbors: Neighbor[] }>('GET', '/vizinhos')).neighbors,
+  ranking: async () => (await call<{ ranking: RankRow[] }>('GET', '/ranking')).ranking,
   visit: (id: string) => call<Visit>('GET', `/vizinhos/${encodeURIComponent(id)}`),
   help: (id: string, plot: number, problem: ProblemKind) => call<Visit & { rewarded: boolean }>('POST', `/vizinhos/${encodeURIComponent(id)}/ajudar`, { plot, problem }),
   exchange: (direction: ExchangeDirection, amount: number) => call<{ farm: FarmView; chips: number }>('POST', '/cambio', { direction, amount }),

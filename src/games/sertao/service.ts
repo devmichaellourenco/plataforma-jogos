@@ -4,8 +4,8 @@
  * não toca nas fichas da conta.
  */
 import {
-  FARM_NOTICE, FarmError, GEMS, addGems, applyFarm, creditGemPack, gemBuysLeft, gemPack, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isImprovement, isItem, isGoal, isProduct, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm, readyNotice,
-  giftSentTo, pinchNeighbor, pinchRefusal, sendNeighborGift, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
+  FARM_NOTICE, FarmError, GEMS, addGems, applyFarm, creditGemPack, gemBuysLeft, gemPack, exchange, exchangeQuote, createFarm, farmView, helpNeighbor, isCrop, isDecor, isImprovement, isItem, isGoal, isProduct, isProblem, isReady, levelOf, neighborView, openProblems, parseFarm, readyNotice,
+  giftSentTo, weekPoints, pinchNeighbor, pinchRefusal, sendNeighborGift, type FarmAction, type FarmState, type FarmView, type NeighborFarmView,
 } from './engine';
 
 export interface FarmRow {
@@ -67,6 +67,16 @@ export interface FarmDeps {
   profile: (accountId: string) => { nickname: string; avatar: string } | null;
 }
 
+/** Uma linha do ranking da semana: você e os vizinhos fixos. */
+export interface RankRow {
+  accountId: string;
+  nickname: string;
+  avatar: string;
+  level: number;
+  points: number;
+  me: boolean;
+}
+
 export interface Neighbor {
   accountId: string;
   nickname: string;
@@ -119,6 +129,13 @@ export function parseAction(body: Record<string, unknown>): FarmAction {
     case 'tend':
       if (!isProblem(body.problem)) break;
       return { type: 'tend', plot, problem: body.problem };
+    case 'buyDecor':
+      if (!isDecor(body.decor)) break;
+      return { type: 'buyDecor', decor: body.decor, ...payOf(body) };
+    case 'placeDecor':
+      if (!isDecor(body.decor)) break;
+      return { type: 'placeDecor', decor: body.decor, spot: body.spot === null ? null : int(body.spot) };
+    case 'festaDeliver':
     case 'openGifts':
     case 'claimAlbum':
       return { type: body.type };
@@ -305,6 +322,19 @@ export class FarmService {
       }];
     };
     return [...friends.flatMap(toNeighbor(true)), ...strangers.flatMap(toNeighbor(false))];
+  }
+
+  /** Ranking da semana entre você e a vizinhança fixa: mais pontos primeiro; no empate, o nível maior. */
+  ranking(accountId: string): RankRow[] {
+    const now = this.deps.now();
+    const me = this.load(accountId);
+    const profile = this.deps.profile(accountId);
+    const rows: RankRow[] = [{ accountId, nickname: profile?.nickname ?? 'Você', avatar: profile?.avatar ?? '', level: levelOf(me.xp), points: weekPoints(me, now), me: true }];
+    for (const { accountId: id, nickname, avatar, data } of this.deps.store.friendFarms(accountId)) {
+      const farm = parseFarm(data);
+      if (farm) rows.push({ accountId: id, nickname, avatar, level: levelOf(farm.xp), points: weekPoints(farm, now), me: false });
+    }
+    return rows.sort((a, b) => b.points - a.points || b.level - a.level || a.nickname.localeCompare(b.nickname));
   }
 
   /**

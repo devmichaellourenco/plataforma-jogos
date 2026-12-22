@@ -5,8 +5,8 @@
  */
 import { nextRandom, seedFrom } from '../../common/rng';
 import {
-  ALBUM_PRIZES, ANIMALS, ROCADO, SOILS, CROP, CROPS, DAILY, LUCK, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
-  type AnimalProduct, type CropId, type GoalId, type ImprovementId, type ItemId, type ProblemKind, type ProductId,
+  ALBUM_PRIZES, ANIMALS, DECOR, DECOR_SPOTS, FESTAS, WEEK_POINTS, ROCADO, SOILS, CROP, CROPS, DAILY, LUCK, NEIGHBOR_GIFTS, EXCHANGE, GEMS, GOALS, HOUSES, ITEMS, MEDALS, MILL, PRODUCTS, gemsFor, ripenGems, IMPROVEMENTS, MAX_PLOTS, NEIGHBORS, PERKS, PLOT_PRICES, PROBLEM_KINDS, PROBLEM_LOSS, START_COINS, START_PLOTS, levelOf, xpForLevel,
+  type AnimalProduct, type CropId, type DecorId, type Festa, type FestaId, type GoalId, type ImprovementId, type ItemId, type ProblemKind, type ProductId,
 } from './crops';
 
 export interface Problem {
@@ -94,6 +94,12 @@ export interface FarmState {
   albumPrizes?: number;
   /** O que saiu na última colheita (para a tela comemorar). */
   lastHarvest?: HarvestLuck[];
+  /** Pontos da semana no ranking da vizinhança (`id` é a semana; em outra semana, valem zero). */
+  week?: { id: number; points: number };
+  /** Enfeites: os que a roça tem e o que está em cada lugar da cena (null = lugar vazio). */
+  decor?: { owned: DecorId[]; placed: (DecorId | null)[] };
+  /** Festa em andamento: qual, de que ano (o ano em que começou) e quantas entregas já fez. */
+  festa?: { id: FestaId; year: number; step: number };
 }
 
 /** Como foi a colheita de um canteiro. */
@@ -159,7 +165,10 @@ export type FarmAction =
   | { type: 'millNow' }
   | { type: 'claim'; goal: GoalId }
   | { type: 'openGifts' }
-  | { type: 'claimAlbum' };
+  | { type: 'claimAlbum' }
+  | { type: 'buyDecor'; decor: DecorId; pay?: Pay }
+  | { type: 'placeDecor'; decor: DecorId; spot: number | null }
+  | { type: 'festaDeliver' };
 
 /** Pedido recusado, com o motivo para mostrar na tela. */
 export class FarmError extends Error {
@@ -172,6 +181,56 @@ export class FarmError extends Error {
 const DAY = 24 * 60 * 60_000;
 /** Brasília: UTC−3. O dia da roça vira à meia-noite daqui. */
 export const dayOf = (now: number) => Math.floor((now - 3 * 60 * 60_000) / DAY);
+
+/** Semana do ranking: vira na segunda-feira (o dia 0 da conta caiu numa quinta). */
+export const weekOf = (now: number) => Math.floor((dayOf(now) + 3) / 7);
+
+/** Pontos desta roça na semana de `now`. */
+export const weekPoints = (farm: FarmState, now: number) => (farm.week?.id === weekOf(now) ? farm.week.points : 0);
+
+const addWeekPoints = (farm: FarmState, points: number, now: number): FarmState => ({ ...farm, week: { id: weekOf(now), points: weekPoints(farm, now) + points } });
+
+/** Ano, mês e dia de Brasília de um dia da conta (calendário civil, sem ler relógio). */
+function civil(day: number): { y: number; m: number; d: number } {
+  const z = day + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const m = mp < 10 ? mp + 3 : mp - 9;
+  return { y: yoe + era * 400 + (m <= 2 ? 1 : 0), m, d: doy - Math.floor((153 * mp + 2) / 5) + 1 };
+}
+
+/** Dia da conta de uma data de Brasília. */
+function dayFromCivil(y: number, m: number, d: number): number {
+  const yy = m <= 2 ? y - 1 : y;
+  const era = Math.floor(yy / 400);
+  const yoe = yy - era * 400;
+  const doy = Math.floor((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5) + d - 1;
+  return era * 146097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy - 719468;
+}
+
+/** A festa que está valendo em `now`: qual, o ano em que começou e a hora em que acaba. */
+export function festaAt(now: number): { festa: Festa; year: number; endsAt: number } | null {
+  const day = dayOf(now);
+  const { y } = civil(day);
+  for (const festa of FESTAS) {
+    const wraps = festa.to[0] < festa.from[0];
+    // Festa que vira o ano (dezembro a janeiro): em janeiro ela é a que começou no ano anterior.
+    for (const year of wraps ? [y, y - 1] : [y]) {
+      const start = dayFromCivil(year, festa.from[0], festa.from[1]);
+      const end = dayFromCivil(wraps ? year + 1 : year, festa.to[0], festa.to[1]);
+      if (day >= start && day <= end) return { festa, year, endsAt: (end + 1) * DAY + 3 * 60 * 60_000 };
+    }
+  }
+  return null;
+}
+
+/** Entregas que esta roça já fez na festa de agora. */
+const festaStep = (farm: FarmState, on: { festa: Festa; year: number }) => (farm.festa?.id === on.festa.id && farm.festa.year === on.year ? farm.festa.step : 0);
+
+const decorOf = (farm: FarmState) => ({ owned: farm.decor?.owned ?? [], placed: Array.from({ length: DECOR_SPOTS }, (_, i) => farm.decor?.placed[i] ?? null) });
 
 export function createFarm(seed: string | number): FarmState {
   return { v: 1, coins: START_COINS, xp: 0, plots: Array.from({ length: START_PLOTS }, () => null), barn: {}, rng: seedFrom(seed), day: 0, helpsToday: 0, pinchesToday: 0 };
@@ -421,7 +480,7 @@ function harvestPlot(farm: FarmState, plot: number, now: number): FarmState {
   }
   const album = rare ? { ...farm.album, [p.crop]: (farm.album?.[p.crop] ?? 0) + 1 } : farm.album;
   return count({
-    ...next, rng, xp: farm.xp + xp, barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount },
+    ...addWeekPoints(next, WEEK_POINTS.harvest, now), rng, xp: farm.xp + xp, barn: { ...farm.barn, [p.crop]: (farm.barn[p.crop] ?? 0) + amount },
     combo: { n: combo, at: now }, ...(album && { album }),
     lastHarvest: [...(farm.lastHarvest ?? []), { plot, crop: p.crop, amount, bounty, rare, combo, xp }],
   }, 'colheita');
@@ -459,6 +518,40 @@ export function applyFarm(state: FarmState, action: FarmAction, now: number): Fa
       let next: FarmState = { ...farm, lastHarvest: [] };
       farm.plots.forEach((p, i) => { if (p && isReady(p, now)) next = harvestPlot(next, i, now); });
       if (!next.lastHarvest?.length) throw new FarmError('Nada maduro para colher.');
+      return next;
+    }
+    case 'buyDecor': {
+      const item = DECOR[action.decor];
+      if (!item) throw new FarmError('Enfeite desconhecido.');
+      if (item.price === null) throw new FarmError(`${item.name} não se compra: é prêmio de festa.`);
+      const decor = decorOf(farm);
+      if (decor.owned.includes(action.decor)) throw new FarmError(`Você já tem ${item.name}.`);
+      if (levelOf(farm.xp) < item.level) throw new FarmError(`${item.name} só a partir do nível ${item.level}.`);
+      return { ...charge(farm, item.price, action.pay, item.name, now), decor: { ...decor, owned: [...decor.owned, action.decor] } };
+    }
+    case 'placeDecor': {
+      const decor = decorOf(farm);
+      if (!decor.owned.includes(action.decor)) throw new FarmError('Você ainda não tem este enfeite.');
+      const { spot } = action;
+      if (spot !== null && (!Number.isInteger(spot) || spot < 0 || spot >= DECOR_SPOTS)) throw new FarmError('Este lugar não existe.');
+      // Sai de onde estava; se o lugar novo tinha outro enfeite, esse volta para o guardado.
+      const placed = decor.placed.map((d) => (d === action.decor ? null : d));
+      if (spot !== null) placed[spot] = action.decor;
+      return { ...farm, decor: { ...decor, placed } };
+    }
+    case 'festaDeliver': {
+      const on = festaAt(now);
+      if (!on) throw new FarmError('Não há festa agora.');
+      const step = festaStep(farm, on);
+      const ask = on.festa.steps[step];
+      if (!ask) throw new FarmError('Você já fez todas as entregas desta festa.');
+      const have = farm.barn[ask.crop] ?? 0;
+      if (have < ask.amount) throw new FarmError(`Faltam ${ask.amount - have} de ${CROP[ask.crop].name} no celeiro.`);
+      let next: FarmState = { ...farm, barn: { ...farm.barn, [ask.crop]: have - ask.amount }, coins: farm.coins + ask.coins, xp: farm.xp + ask.xp, festa: { id: on.festa.id, year: on.year, step: step + 1 } };
+      if (step + 1 === on.festa.steps.length) {
+        const decor = decorOf(next);
+        if (!decor.owned.includes(on.festa.prize)) next = { ...next, decor: { ...decor, owned: [...decor.owned, on.festa.prize] } };
+      }
       return next;
     }
     case 'claimAlbum': {
@@ -672,7 +765,7 @@ export function helpNeighbor(owner: FarmState, helper: FarmState, plot: number, 
   const rewarded = h.helpsToday < helpLimit(h.house);
   return {
     owner: withPlot(owner, plot, fix(p, kind)),
-    helper: count(rewarded ? { ...h, helpsToday: h.helpsToday + 1, xp: h.xp + NEIGHBORS.helpXp, coins: h.coins + NEIGHBORS.helpCoins } : h, 'vizinho'),
+    helper: addWeekPoints(count(rewarded ? { ...h, helpsToday: h.helpsToday + 1, xp: h.xp + NEIGHBORS.helpXp, coins: h.coins + NEIGHBORS.helpCoins } : h, 'vizinho'), WEEK_POINTS.help, now),
     rewarded,
   };
 }
@@ -828,6 +921,12 @@ export interface FarmView {
   albumPrizes: number;
   /** O que saiu na última colheita. */
   lastHarvest: HarvestLuck[];
+  /** Pontos da semana no ranking da vizinhança. */
+  weekPoints: number;
+  /** Enfeites que a roça tem e o que está em cada lugar da cena. */
+  decor: { owned: DecorId[]; placed: (DecorId | null)[] };
+  /** Festa de agora (null fora de festa): entregas já feitas e a hora em que acaba. */
+  festa: { id: FestaId; step: number; endsAt: number } | null;
 }
 
 export interface GoalView {
@@ -879,6 +978,11 @@ function plotView(p: Planting | null, now: number, soil: number, visitor?: { id:
   };
 }
 
+function festaView(farm: FarmState, now: number): FarmView['festa'] {
+  const on = festaAt(now);
+  return on ? { id: on.festa.id, step: festaStep(farm, on), endsAt: on.endsAt } : null;
+}
+
 export function farmView(state: FarmState, now: number): FarmView {
   const farm = today(state, now);
   const level = levelOf(farm.xp);
@@ -897,6 +1001,7 @@ export function farmView(state: FarmState, now: number): FarmView {
     inbox: (farm.inbox ?? []).map(({ fromName, crop, amount }) => ({ fromName, crop, amount })),
     giftsLeft: Math.max(0, NEIGHBOR_GIFTS.perDay - (farm.giftsSent ?? []).length),
     album: farm.album ?? {}, albumPrizes: farm.albumPrizes ?? 0, lastHarvest: farm.lastHarvest ?? [],
+    weekPoints: weekPoints(farm, now), decor: decorOf(farm), festa: festaView(farm, now),
   };
 }
 
@@ -909,10 +1014,14 @@ export interface NeighborFarmView {
   improvements: ImprovementId[];
   /** Medalhas de cada meta (0 a 3), para o vizinho ver na visita. */
   medals: Partial<Record<GoalId, number>>;
+  /** Enfeites postos na cena. */
+  decor: (DecorId | null)[];
+  /** Festa de agora, para a cena do vizinho também se enfeitar. */
+  festa: FestaId | null;
 }
 
 export function neighborView(owner: FarmState, visitorId: string, visitor: FarmState, now: number): NeighborFarmView {
-  return { now, level: levelOf(owner.xp), house: owner.house ?? 0, improvements: owner.improvements ?? [], medals: owner.medals ?? {}, plots: owner.plots.map((p, i) => plotView(p, now, soilOf(owner, i), { id: visitorId, farm: visitor })) };
+  return { now, level: levelOf(owner.xp), house: owner.house ?? 0, improvements: owner.improvements ?? [], medals: owner.medals ?? {}, decor: decorOf(owner).placed, festa: festaAt(now)?.festa.id ?? null, plots: owner.plots.map((p, i) => plotView(p, now, soilOf(owner, i), { id: visitorId, farm: visitor })) };
 }
 
 /** Confere uma roça lida do banco (JSON): se o formato não bate, é null. */

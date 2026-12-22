@@ -418,4 +418,31 @@ describe('presentes entre vizinhos no servidor', () => {
     await expect(sertaoRoutes(farms)(req('POST', '/api/sertao/vizinhos/bia/presente', { crop: 'feijao' }))).rejects.toMatchObject({ status: 400 });
     expect(parseAction({ type: 'openGifts' })).toEqual({ type: 'openGifts' });
   });
+
+  describe('ranking da semana', () => {
+    it('mostra você e os vizinhos fixos, mais pontos primeiro, e estranho fica de fora', async () => {
+      account('caio', 'Caio');
+      farms.mine('ana'); farms.mine('bia'); farms.mine('caio');
+      farms.acceptInvite('ana', 'bia');
+      plantWith('bia', 0);
+      now = farmOf('bia').plots[0]!.readyAt;
+      farms.act('bia', { type: 'harvest', plot: 0 });
+      plantWith('caio', 0);
+      now = farmOf('caio').plots[0]!.readyAt;
+      farms.act('caio', { type: 'harvest', plot: 0 });
+      const rank = farms.ranking('ana');
+      expect(rank.map((r) => [r.nickname, r.points, r.me])).toEqual([['Bia', 1, false], ['Ana', 0, true]]);
+      expect(await sertaoRoutes(farms)({ method: 'GET', path: '/api/sertao/ranking', accountId: () => 'bia', body: async () => ({}) } as unknown as RouteRequest)).toMatchObject({ ranking: [{ nickname: 'Bia', me: true }, { nickname: 'Ana' }] });
+      // Semana nova: todo mundo volta a zero.
+      now += 8 * 24 * 60 * 60_000;
+      expect(farms.ranking('ana').every((r) => r.points === 0)).toBe(true);
+    });
+
+    it('as ações novas passam pelo conferidor de formato', () => {
+      expect(parseAction({ type: 'buyDecor', decor: 'banco', pay: 'gems' })).toEqual({ type: 'buyDecor', decor: 'banco', pay: 'gems' });
+      expect(parseAction({ type: 'placeDecor', decor: 'banco', spot: null })).toEqual({ type: 'placeDecor', decor: 'banco', spot: null });
+      expect(parseAction({ type: 'festaDeliver' })).toEqual({ type: 'festaDeliver' });
+      expect(() => parseAction({ type: 'buyDecor', decor: 'trator' })).toThrow();
+    });
+  });
 });

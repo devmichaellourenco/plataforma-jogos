@@ -348,3 +348,58 @@ export const MEDALS: readonly { name: string; coins: number; adubo: number }[] =
 ];
 
 export const isGoal = (id: unknown): id is GoalId => typeof id === 'string' && GOALS.some((g) => g.id === id);
+
+/**
+ * Ranking da vizinhança: pontos somados na semana (vira na segunda-feira, hora de Brasília).
+ * Colher um canteiro vale `harvest`; cuidar de um problema na roça de um vizinho vale `help`.
+ * Não dá prêmio: é só para os vizinhos se compararem.
+ */
+export const WEEK_POINTS = { harvest: 1, help: 2 } as const;
+
+/**
+ * Enfeites da roça. O jogador compra (tostões, ou joias pelo câmbio de sempre) e escolhe em qual dos
+ * `DECOR_SPOTS` lugares da cena cada um fica. Enfeite é só enfeite: não muda colheita, tempo nem preço.
+ * `price: null` é prêmio de festa: não se compra. Cada roça tem no máximo um de cada.
+ */
+export type DecorId = 'banco' | 'vasos' | 'carrinho' | 'espantalho' | 'poste' | 'fogueira' | 'estrela';
+export const DECOR: Record<DecorId, { name: string; about: string; price: number | null; level: number }> = {
+  banco: { name: 'Banco de praça', about: 'Para sentar e ver a roça crescer.', price: 300, level: 2 },
+  vasos: { name: 'Vasos de flor', about: 'Três vasos de barro com flores.', price: 500, level: 3 },
+  carrinho: { name: 'Carrinho de flores', about: 'Carrinho de mão cheio de flores.', price: 1200, level: 5 },
+  espantalho: { name: 'Espantalho', about: 'De chapéu de palha e camisa de chita.', price: 2000, level: 7 },
+  poste: { name: 'Poste de lampião', about: 'Acende quando a noite chega.', price: 3500, level: 9 },
+  fogueira: { name: 'Fogueira de São João', about: 'Prêmio da Festa de São João.', price: null, level: 1 },
+  estrela: { name: 'Estrela de Reis', about: 'Prêmio da Festa de Reis.', price: null, level: 1 },
+};
+export const DECOR_IDS = Object.keys(DECOR) as DecorId[];
+export const isDecor = (v: unknown): v is DecorId => typeof v === 'string' && Object.hasOwn(DECOR, v);
+/** Lugares da cena onde cabe um enfeite. */
+export const DECOR_SPOTS = 6;
+
+/**
+ * Festas do calendário. Cada uma vale de `from` a `to` ([mês, dia], os dois dias inclusive, hora de Brasília)
+ * e pede três entregas do celeiro, uma depois da outra. Cada entrega paga tostões e experiência; a última
+ * dá também o enfeite da festa. Sorteio nenhum, e nada aqui vira ficha.
+ */
+export type FestaId = 'saojoao' | 'reis';
+export interface Festa {
+  id: FestaId;
+  name: string;
+  about: string;
+  from: readonly [number, number];
+  to: readonly [number, number];
+  steps: readonly { crop: CropId; amount: number; coins: number; xp: number }[];
+  prize: DecorId;
+}
+export const FESTAS: readonly Festa[] = [
+  {
+    id: 'saojoao', name: 'Festa de São João', about: 'Milho, jerimum e mandioca para o arraial da vizinhança.', from: [6, 10], to: [6, 30],
+    steps: [{ crop: 'milho', amount: 20, coins: 250, xp: 40 }, { crop: 'jerimum', amount: 16, coins: 450, xp: 70 }, { crop: 'mandioca', amount: 16, coins: 800, xp: 120 }],
+    prize: 'fogueira',
+  },
+  {
+    id: 'reis', name: 'Festa de Reis', about: 'A mesa do reisado: feijão, jerimum e melancia para os brincantes.', from: [12, 20], to: [1, 6],
+    steps: [{ crop: 'feijao', amount: 20, coins: 200, xp: 30 }, { crop: 'jerimum', amount: 16, coins: 450, xp: 70 }, { crop: 'melancia', amount: 14, coins: 800, xp: 120 }],
+    prize: 'estrela',
+  },
+];

@@ -3,6 +3,7 @@ import {
   ANIMALS, GOALS, MEDALS, MILL, PRODUCTS, CROP, CROPS, EXCHANGE, DAILY, FarmError, GEMS, creditGemPack, readyNotice, gemsFor, parseFarm, ripenGems, HOUSES, IMPROVEMENTS, ITEMS, addGems, exchange, exchangeLeft, exchangeQuote, MAX_PLOTS, NEIGHBORS, START_COINS, START_PLOTS, applyFarm, createFarm, farmView, harvestAmount,
   helpNeighbor, levelOf, neighborView, pinchCap, pinchNeighbor, xpForLevel, type FarmState, type Planting,
   NEIGHBOR_GIFTS, giftRefusal, giftSentTo, sendNeighborGift, ALBUM_PRIZES, LUCK, RARES, albumCount, comboXp, SOILS, soilOf, ROCADO,
+  DECOR, DECOR_SPOTS, FESTAS, WEEK_POINTS, festaAt, weekOf, weekPoints,
 } from '../../../src/games/sertao/engine';
 
 const T0 = Date.parse('2026-12-17T12:00:00Z');
@@ -169,7 +170,7 @@ describe('Sertão Fértil: vizinhança', () => {
 
   it('a visão do vizinho não mostra tostões nem celeiro', () => {
     const view = neighborView(createFarm('o'), 'v', createFarm('v'), T0);
-    expect(Object.keys(view).sort()).toEqual(['house', 'improvements', 'level', 'medals', 'now', 'plots']);
+    expect(Object.keys(view).sort()).toEqual(['decor', 'festa', 'house', 'improvements', 'level', 'medals', 'now', 'plots']);
   });
 
   it('a tabela de sementes vai do nível 1 ao 9, cada uma rendendo mais que a semente', () => {
@@ -752,5 +753,118 @@ describe('Sertão Fértil: roçado', () => {
     f = applyFarm(f, { type: 'harvest', plot: last }, f.plots[last]!.readyAt);
     expect(f.barn.feijao).toBeGreaterThan(0);
     expect(soilOf(f, last)).toBe(1);
+  });
+});
+
+describe('Sertão Fértil: ranking da semana', () => {
+  const DAY = 24 * 60 * MIN;
+
+  it('colher e ajudar vizinho somam pontos, e a semana nova começa do zero na segunda', () => {
+    // 17/12/2026 é quinta: segunda 21/12 já é outra semana.
+    const monday = Date.parse('2026-12-21T03:00:00Z');
+    expect(weekOf(monday - 1)).toBe(weekOf(T0));
+    expect(weekOf(monday)).toBe(weekOf(T0) + 1);
+
+    let { farm } = farmWith(0);
+    farm = applyFarm(farm, { type: 'harvest', plot: 0 }, farm.plots[0]!.readyAt);
+    expect(weekPoints(farm, T0)).toBe(WEEK_POINTS.harvest);
+    expect(farmView(farm, T0).weekPoints).toBe(WEEK_POINTS.harvest);
+
+    const owner = farmWith(1);
+    const kind = owner.p.problems[0]!.kind;
+    const helped = helpNeighbor(owner.farm, farm, 0, kind, owner.p.problems[0]!.at).helper;
+    expect(weekPoints(helped, T0)).toBe(WEEK_POINTS.harvest + WEEK_POINTS.help);
+
+    expect(weekPoints(helped, T0 + 7 * DAY)).toBe(0);
+    const later = farmWith(0).farm;
+    const next = applyFarm({ ...later, week: helped.week }, { type: 'harvest', plot: 0 }, T0 + 7 * DAY);
+    expect(weekPoints(next, T0 + 7 * DAY)).toBe(WEEK_POINTS.harvest);
+  });
+});
+
+describe('Sertão Fértil: enfeites', () => {
+  const rich = (): FarmState => ({ ...createFarm('d'), coins: 50_000, xp: 100_000 });
+
+  it('compra uma vez só, respeita nível e tostões, e não vende prêmio de festa', () => {
+    expect(() => applyFarm({ ...rich(), xp: 0 }, { type: 'buyDecor', decor: 'espantalho' }, T0)).toThrow(`nível ${DECOR.espantalho.level}`);
+    expect(() => applyFarm({ ...rich(), coins: 0 }, { type: 'buyDecor', decor: 'banco' }, T0)).toThrow('Faltam tostões');
+    expect(() => applyFarm(rich(), { type: 'buyDecor', decor: 'fogueira' }, T0)).toThrow('prêmio de festa');
+    const farm = applyFarm(rich(), { type: 'buyDecor', decor: 'banco' }, T0);
+    expect(farm.coins).toBe(50_000 - DECOR.banco.price!);
+    expect(farmView(farm, T0).decor.owned).toEqual(['banco']);
+    expect(() => applyFarm(farm, { type: 'buyDecor', decor: 'banco' }, T0)).toThrow('já tem');
+  });
+
+  it('paga com joias pelo mesmo câmbio das outras compras', () => {
+    const farm = applyFarm(addGems(rich(), 'teste', 500, 'teste', T0), { type: 'buyDecor', decor: 'vasos', pay: 'gems' }, T0);
+    expect(farm.coins).toBe(50_000);
+    expect(farm.gems).toBe(500 - gemsFor(DECOR.vasos.price!));
+  });
+
+  it('põe, troca de lugar e guarda; não muda colheita nem tostões', () => {
+    let farm = applyFarm(applyFarm(rich(), { type: 'buyDecor', decor: 'banco' }, T0), { type: 'buyDecor', decor: 'vasos' }, T0);
+    const coins = farm.coins;
+    expect(() => applyFarm(farm, { type: 'placeDecor', decor: 'carrinho', spot: 0 }, T0)).toThrow('ainda não tem');
+    expect(() => applyFarm(farm, { type: 'placeDecor', decor: 'banco', spot: DECOR_SPOTS }, T0)).toThrow('não existe');
+    farm = applyFarm(farm, { type: 'placeDecor', decor: 'banco', spot: 2 }, T0);
+    farm = applyFarm(farm, { type: 'placeDecor', decor: 'vasos', spot: 2 }, T0);
+    expect(farmView(farm, T0).decor.placed).toEqual([null, null, 'vasos', null, null, null]);
+    farm = applyFarm(farm, { type: 'placeDecor', decor: 'banco', spot: 0 }, T0);
+    farm = applyFarm(farm, { type: 'placeDecor', decor: 'banco', spot: 5 }, T0);
+    expect(farmView(farm, T0).decor.placed).toEqual([null, null, 'vasos', null, null, 'banco']);
+    farm = applyFarm(farm, { type: 'placeDecor', decor: 'vasos', spot: null }, T0);
+    expect(farmView(farm, T0).decor.placed[2]).toBeNull();
+    expect(farm.coins).toBe(coins);
+    expect(neighborView(farm, 'x', createFarm('v'), T0).decor).toEqual([null, null, null, null, null, 'banco']);
+  });
+});
+
+describe('Sertão Fértil: festas', () => {
+  const at = (iso: string) => Date.parse(iso);
+
+  it('cada festa vale só entre as datas dela, na hora de Brasília', () => {
+    expect(festaAt(at('2026-12-17T12:00:00Z'))).toBeNull();
+    expect(festaAt(at('2026-12-20T02:59:00Z'))).toBeNull(); // ainda dia 19 em Brasília
+    expect(festaAt(at('2026-12-20T03:00:00Z'))).toMatchObject({ festa: { id: 'reis' }, year: 2026 });
+    // Janeiro ainda é a festa que começou em dezembro.
+    expect(festaAt(at('2027-01-06T15:00:00Z'))).toMatchObject({ festa: { id: 'reis' }, year: 2026, endsAt: at('2027-01-07T03:00:00Z') });
+    expect(festaAt(at('2027-01-07T03:00:00Z'))).toBeNull();
+    expect(festaAt(at('2027-06-10T03:00:00Z'))).toMatchObject({ festa: { id: 'saojoao' }, year: 2027 });
+    expect(festaAt(at('2027-06-30T23:00:00Z'))).toMatchObject({ festa: { id: 'saojoao' } });
+    expect(festaAt(at('2027-07-01T03:00:00Z'))).toBeNull();
+  });
+
+  it('três entregas do celeiro, uma depois da outra; a última dá o enfeite', () => {
+    const now = at('2026-12-22T12:00:00Z');
+    const reis = FESTAS.find((f) => f.id === 'reis')!;
+    const barn = Object.fromEntries(reis.steps.map((s) => [s.crop, s.amount]));
+    let farm: FarmState = { ...createFarm('f'), barn: { ...barn, [reis.steps[0]!.crop]: reis.steps[0]!.amount - 1 } };
+    expect(() => applyFarm(farm, { type: 'festaDeliver' }, at('2026-12-17T12:00:00Z'))).toThrow('Não há festa');
+    expect(() => applyFarm(farm, { type: 'festaDeliver' }, now)).toThrow('Faltam 1');
+    farm = { ...farm, barn };
+    const before = { coins: farm.coins, xp: farm.xp };
+    for (const [i, step] of reis.steps.entries()) {
+      expect(farmView(farm, now).festa).toMatchObject({ id: 'reis', step: i });
+      farm = applyFarm(farm, { type: 'festaDeliver' }, now);
+      expect(farm.barn[step.crop]).toBe(0);
+    }
+    expect(farm.coins).toBe(before.coins + reis.steps.reduce((n, s) => n + s.coins, 0));
+    expect(farm.xp).toBe(before.xp + reis.steps.reduce((n, s) => n + s.xp, 0));
+    expect(farmView(farm, now).decor.owned).toEqual([reis.prize]);
+    expect(() => applyFarm(farm, { type: 'festaDeliver' }, now)).toThrow('todas as entregas');
+    // No ano seguinte a festa recomeça, e o enfeite não repete.
+    const nextYear = at('2027-12-22T12:00:00Z');
+    expect(farmView(farm, nextYear).festa).toMatchObject({ step: 0 });
+    let again: FarmState = { ...farm, barn };
+    for (let i = 0; i < reis.steps.length; i++) again = applyFarm(again, { type: 'festaDeliver' }, nextYear);
+    expect(again.decor!.owned).toEqual([reis.prize]);
+  });
+
+  it('toda festa pede colheitas que existem e dá um enfeite que não se compra', () => {
+    for (const festa of FESTAS) {
+      expect(festa.steps).toHaveLength(3);
+      for (const step of festa.steps) expect(CROP[step.crop]).toBeDefined();
+      expect(DECOR[festa.prize].price).toBeNull();
+    }
   });
 });
