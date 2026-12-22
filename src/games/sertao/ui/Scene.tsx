@@ -7,7 +7,8 @@
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, Ref } from 'react';
 import { Bunting, Lantern, Sunflowers } from './Decor';
 import { Bush, FarTrees, FlowerPatch, Tree } from './Flora';
-import { ALL_PLOTS, CROP, MAX_PLOTS, PROBLEMS, ROCADO, SOILS, stageAt, type ImprovementId, type PlotView } from '../engine';
+import { ALL_PLOTS, CROP, MAX_PLOTS, PROBLEMS, ROCADO, SOILS, stageAt, type DecorId, type FestaId, type ImprovementId, type PlotView } from '../engine';
+import { DECOR_AT, DECOR_BACK, DecorArt, FestaScene, SpotMarker } from './DecorArt';
 import { CoinIcon, Growing, ProblemArt, RipeInField } from './art';
 import { Butterflies, DirtPath, Dog, Fireflies, Wildflowers } from './Scenery';
 import { BackImprovements, FrontImprovements, Greenery, House, mix } from './Homestead';
@@ -112,6 +113,12 @@ export interface SceneProps {
   /** Lugares da produção (galinheiro, curral, casa de farinha) e o toque neles (sem toque na visita). */
   stations?: readonly Station[];
   onStation?: (id: StationId, el: Element) => void;
+  /** Enfeites postos em cada lugar da cena e a festa de agora. */
+  decor?: readonly (DecorId | null)[];
+  festa?: FestaId | null;
+  /** Escolhendo lugar de enfeite: os lugares aparecem marcados e o toque avisa a página. */
+  placing?: boolean;
+  onSpot?: (spot: number) => void;
   /** Balões da produção com a palavra "Recolher" (até a pessoa recolher pela primeira vez). */
   stationHint?: boolean;
   /** Pomar com caju para colher hoje, e o toque nele (sem isto, visita: só desenho). */
@@ -350,8 +357,8 @@ function Grove() {
 }
 
 const PATCHES: readonly [number, number, readonly string[], 'leaf' | 'deep' | 'lime'][] = [
-  [200, 508, ['#ff6fa3', '#fff3d6'], 'leaf'], [706, 596, ['#b26ae0', '#ffd23f'], 'deep'], [30, 466, ['#fff3d6', '#ffd23f'], 'lime'],
-  [470, 596, ['#ff8a3a', '#ff6fa3'], 'leaf'], [940, 474, ['#ff6fa3', '#b26ae0'], 'deep'], [-24, 384, ['#e23b2a', '#fff3d6'], 'leaf'],
+  [200, 508, ['#ff6fa3', '#fff3d6'], 'leaf'], [30, 466, ['#fff3d6', '#ffd23f'], 'lime'],
+  [470, 596, ['#ff8a3a', '#ff6fa3'], 'leaf'], [-24, 384, ['#e23b2a', '#fff3d6'], 'leaf'],
 ];
 /** Arbustos e canteirinhos de flores da frente. As flores aumentam conforme a terra melhora. */
 function Undergrowth({ lush }: { lush: number }) {
@@ -583,7 +590,7 @@ function NightLight() {
 }
 
 /** A cena inteira. Os canteiros levam `data-plot` para a tela saber onde o dedo ou o mouse está. */
-export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, stationHint = false, orchardReady = false, onOrchard, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
+export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0, improvements = [], lush = 0, effects, compact, viewBox, stations = [], onStation, stationHint = false, decor = [], festa = null, placing = false, onSpot, orchardReady = false, onOrchard, onActivate, svgRef, cursor, touchAction = 'pan-y', ...handlers }: SceneProps) {
   const hour = hourOf(now);
   const night = phaseOf(hour) === 'noite';
   const k = compact ? 1.5 : 1;
@@ -607,6 +614,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       <Sky hour={hour} lush={lush} />
       <Yard />
       <Grove />
+      {DECOR_BACK.map((i) => decor[i] && <g key={i} transform={`translate(${DECOR_AT[i]![0]} ${DECOR_AT[i]![1]})`} aria-hidden="true"><DecorArt id={decor[i]!} night={night} /></g>)}
       <DirtPath />
       <BackImprovements has={improvements} millBusy={stations.some((x) => x.id === 'farinha' && x.busy)} compact={compact} orchardReady={orchardReady} onOrchard={onOrchard} />
       <House tier={house} night={night} />
@@ -623,6 +631,7 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
       <Greenery lush={lush} />
       <Wildflowers />
       <Undergrowth lush={lush} />
+      {festa && <FestaScene id={festa} night={night} />}
       <Bunting from={[PT[0], PT[1] - 6]} to={[PR[0] + 6, PR[1]]} />
       <Lantern x={116} y={468} night={night} />
       <Sunflowers />
@@ -637,6 +646,8 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         {!improvements.includes('curral') && <ellipse cx="960" cy="330" rx="12" ry="7" />}
       </g>
       <Stations stations={stations} onStation={onStation} compact={compact} hint={stationHint && !!onStation} />
+      {/* Enfeites da frente: depois do curral e do galinheiro, para não ficarem escondidos atrás deles. */}
+      {DECOR_AT.map(([x, y], i) => !DECOR_BACK.includes(i) && decor[i] && <g key={i} transform={`translate(${x} ${y})`} aria-hidden="true"><DecorArt id={decor[i]!} night={night} /></g>)}
       <Rocado owned={plots.length > MAX_PLOTS} sign={sign && plots.length > MAX_PLOTS ? `Roçado de ${sign.replace(/^Roça de /, '')}` : undefined} />
       {night && <NightLight />}
 
@@ -719,6 +730,13 @@ export function Scene({ plots, now, forSale, selected, visiting, sign, house = 0
         })}
       </g>
 
+      {placing && DECOR_AT.map(([x, y], i) => (
+        <g key={i} transform={`translate(${x} ${y})`} role="button" tabIndex={0} aria-label={`Lugar ${i + 1}${decor[i] ? ', ocupado' : ''}`} data-spot={i} style={{ cursor: 'pointer' }}
+          onClick={(e) => { e.stopPropagation(); onSpot?.(i); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSpot?.(i); } }}>
+          <SpotMarker taken={!!decor[i]} />
+        </g>
+      ))}
       <Lizard />
       {night ? <Fireflies /> : <Butterflies />}
       <g pointerEvents="none">

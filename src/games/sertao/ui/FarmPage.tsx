@@ -12,8 +12,9 @@ import { useAccount } from '../../../platform/ui/account-context';
 import type { PageProps } from '../../../platform/ui/game-ui';
 import { play, useMuted } from '../../../platform/ui/sound';
 import { LegalLinks } from '../../../platform/ui/Legal';
-import { ALBUM_PRIZES, CROP, CROPS, MAX_PLOTS, ROCADO, SOILS, EXCHANGE, LUCK, NEIGHBOR_GIFTS, RARES, comboXp, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
+import { ALBUM_PRIZES, CROP, CROPS, MAX_PLOTS, ROCADO, SOILS, EXCHANGE, LUCK, NEIGHBOR_GIFTS, RARES, comboXp, GOALS, HOUSES, IMPROVEMENTS, ITEMS, MEDALS, PERKS, PROBLEMS, PRODUCTS, type ProductId, gemsFor, growTime, bestSeed, profitPerHour, ripenGems, salePrice, stageAt, type CropId, type DecorId, DECOR, FESTAS, type ImprovementId, type FarmAction, type FarmView, type PlotView, type ProblemKind } from '../engine';
 import { farmApi } from '../client';
+import { DecorShop, FestaCard, Ranking } from './Extras';
 import type { Neighbor, Visit } from '../service';
 import { CoinIcon, CropIcon, SertaoCover } from './art';
 import { Daily } from './Daily';
@@ -198,6 +199,8 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   const fieldShift = useTween(area === 'rocado' ? FIELD_DX : 0);
   const [neighbors, setNeighbors] = useState<Neighbor[] | null>(null);
   const [tool, setTool] = useState<Tool>('mao');
+  // Enfeite esperando o jogador tocar num lugar da cena.
+  const [placing, setPlacing] = useState<DecorId | null>(null);
   // Ferramentas de um serviço só (enxada, regador, catar, cesto): escondidas até a pessoa pedir.
   const [moreTools, setMoreTools] = useState(false);
   // Até a primeira recolhida, os balões do galinheiro e do curral dizem "Recolher".
@@ -860,9 +863,12 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
   const shop = () => setGemShop(true);
 
   /** Botões da borda: cada um abre um painel. `alert` acende o aviso de que tem coisa para fazer lá. */
+  // Festa: avisa só quando a entrega da vez já cabe no celeiro.
+  const festaAsk = view.festa && FESTAS.find((f) => f.id === view.festa!.id)?.steps[view.festa.step];
+  const festaReady = !!festaAsk && (view.barn[festaAsk.crop] ?? 0) >= festaAsk.amount;
   const rail: { id: Panel; name: string; icon: ReactNode; alert?: boolean; count?: number }[] = [
     { id: 'celeiro', name: 'Celeiro', icon: <BarnIcon />, count: barnCount },
-    { id: 'dia', name: 'Dia', icon: <GiftIcon />, alert: view.giftReady || orderReady },
+    { id: 'dia', name: 'Dia', icon: <GiftIcon />, alert: view.giftReady || festaReady || orderReady },
     { id: 'producao', name: 'Produção', icon: <ProductIcon product="ovo" size={24} />, alert: madeReady },
     { id: 'metas', name: 'Metas', icon: <MedalIcon />, alert: medalReady },
     { id: 'fazenda', name: 'Fazenda', icon: <HouseIcon /> },
@@ -906,6 +912,8 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           house={visit ? visit.farm.house : view.house} improvements={visit ? visit.farm.improvements : view.improvements}
           lush={visit ? lushOf(visit.farm.level, visit.farm.improvements) : lushOf(view.level, view.improvements)}
           stations={stations} onStation={visit ? undefined : onStation} stationHint={collectHint}
+          decor={visit ? visit.farm.decor : view.decor.placed} festa={visit ? visit.farm.festa : view.festa?.id ?? null}
+          placing={!visit && placing !== null} onSpot={(spot) => { if (placing) { run({ type: 'placeDecor', decor: placing, spot }, null); setPlacing(null); } }}
           orchardReady={!visit && view.orchardReady} onOrchard={visit ? undefined : (el) => { if (view.orchardReady) orchard(el); else { play('tap'); say('O pomar dá cajus de novo amanhã.'); } }} viewBox={viewBoxOf(clampCamera(cam, camBox), camBox, fieldShift)}
           forSale={visit || !view.nextPlot ? null : { ...view.nextPlot, can: view.level >= view.nextPlot.level && view.coins >= view.nextPlot.price }}
           selected={visit ? null : selected} sign={visit ? `Roça de ${visit.nickname}` : undefined} effects={effects} svgRef={svgRef}
@@ -973,6 +981,13 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
           )}
         </div>
       </div>
+
+      {placing && !visit && (
+        <div className="placing-bar" role="status">
+          <span>Toque num lugar marcado para pôr: <b>{DECOR[placing].name}</b></span>
+          <button type="button" onClick={() => { play('tap'); setPlacing(null); }}>Cancelar</button>
+        </div>
+      )}
 
       <nav className="farm-rail" aria-label="Painéis da roça">
         {rail.map((r) => (
@@ -1140,6 +1155,7 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
               </section>
             )}
             {panel === 'dia' && <FarmNotice onError={(text) => say(text, true)} />}
+            {panel === 'dia' && <FestaCard view={view} now={now} onAct={act} />}
             {panel === 'dia' && <Daily view={view} now={now} onAct={act} onShop={shop} />}
             {panel === 'producao' && <Production view={view} now={now} onAct={act} onShop={shop} timeLeft={timeLeft} />}
             {panel === 'metas' && <Goals view={view} onAct={act} />}
@@ -1152,8 +1168,12 @@ function Farm({ accountId, nickname, avatar, onHome, topbarSlot }: { accountId: 
                   </ul>
                 )}
                 <Fazenda view={view} onBuy={(action) => run(action, null)} onShop={shop} />
+                <DecorShop view={view} onBuy={(action) => run(action, null)} onShop={shop} onPlace={(decor) => { play('tap'); setPlacing(decor); setPanel(null); }} />
                 {(EXCHANGE.coinsToChipsOpen || EXCHANGE.chipsToCoinsOpen) && <Exchange view={view} onDone={(farm, text) => { show(farm); say(text); sfx('coin'); }} onError={(text) => { sfx('nope'); say(text, true); }} />}
               </>
+            )}
+            {panel === 'vizinhos' && (
+              <Ranking refresh={neighbors} />
             )}
             {panel === 'vizinhos' && (
               <Neighbors accountId={accountId} neighbors={neighbors} onVisit={(n) => void goVisit(n)} onChange={setNeighbors} onError={(text) => say(text, true)} />

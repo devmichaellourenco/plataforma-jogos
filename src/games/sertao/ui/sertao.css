@@ -555,3 +555,37 @@
   .sertao.full .hud-me .lvl { min-width: 84px; } .sertao.full .hud-me .lvl-badge { flex: none; }
   .hud-me .next-unlock { max-width: 150px; }
 }
+
+/* Ranking da semana, festa do calendário e enfeites (22/12). */
+.ranking { background: var(--card); border: 3px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 var(--line); padding: 16px 18px; display: grid; gap: 8px; margin-bottom: 14px; }
+.ranking h3, .festa h3, .decor-shop h3 { margin: 0; font: 400 20px/1.1 var(--display); }
+.ranking ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ranking li { display: grid; grid-template-columns: 34px auto 1fr auto; gap: 10px; align-items: center; background: var(--field); border: 2px solid var(--line); border-radius: 14px; padding: 6px 12px 6px 8px; }
+.ranking li.me { background: var(--yellow); }
+.ranking .pos { font: 400 20px/1 var(--display); text-align: center; }
+.ranking .who { display: grid; } .ranking .who small { opacity: .8; }
+.ranking .pts { font-weight: 800; white-space: nowrap; }
+.festa { background: linear-gradient(#fff3c4, var(--card)); border: 3px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 var(--line); padding: 14px 18px; display: grid; gap: 10px; margin-bottom: 14px; }
+.festa-head { display: flex; gap: 12px; align-items: center; } .festa-head small { display: block; margin-top: 2px; }
+.festa-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.festa-steps li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; border: 2px solid var(--line); border-radius: 14px; padding: 6px 12px; background: var(--field); opacity: .7; }
+.festa-steps li.now { opacity: 1; background: #fff; } .festa-steps li.done { opacity: 1; background: #cfe8b5; }
+.festa-steps li span { display: grid; } .festa-steps li small { display: inline-flex; gap: 4px; align-items: center; } .festa-steps em { font-style: normal; font-weight: 800; }
+.decor-shop { background: var(--card); border: 3px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 var(--line); padding: 16px 18px; display: grid; gap: 10px; margin-top: 14px; }
+.decor-shop ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.decor-shop li { display: grid; grid-template-columns: 54px 1fr; gap: 4px 12px; align-items: center; background: var(--field); border: 2px solid var(--line); border-radius: 16px; padding: 8px 12px; }
+.decor-shop li.owned { border-color: var(--leaf); }
+.decor-shop li > span { display: grid; } .decor-shop li svg { grid-row: span 2; }
+.decor-shop .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .decor-shop .acts em { font-style: normal; font-weight: 700; opacity: .8; }
+.decor-shop .acts button { min-height: 40px; }
+.placing-bar { position: absolute; z-index: 6; left: 50%; top: 84px; translate: -50% 0; display: flex; gap: 12px; align-items: center; background: var(--yellow); color: var(--dark); border: 3px solid var(--line); border-radius: 16px; box-shadow: 0 4px 0 var(--line); padding: 8px 10px 8px 16px; font-weight: 700; max-width: calc(100% - 24px); }
+.placing-bar button { min-height: 36px; padding: 2px 12px; }
+.decor-spot { animation: sertao-ripe-glow 1.2s ease-in-out infinite; }
+.decor-spot-text { font: 800 12px Figtree, sans-serif; }
+.flame { transform-box: fill-box; transform-origin: 50% 100%; animation: sertao-flame .5s ease-in-out infinite alternate; }
+@keyframes sertao-flame { from { transform: scale(1, 1) skewX(-3deg); } to { transform: scale(.94, 1.1) skewX(3deg); } }
+.star-spin { transform-box: fill-box; transform-origin: 50% 50%; animation: sertao-sway 2.4s ease-in-out infinite alternate; }
+.balloon { animation: sertao-balloon 9s ease-in-out infinite alternate; }
+@keyframes sertao-balloon { from { translate: -40px 8px; } to { translate: 60px -10px; } }
+@media (prefers-reduced-motion: reduce) { .decor-spot, .flame, .star-spin, .balloon { animation: none; } }
+@media (max-width: 640px) { .placing-bar { top: 58px; font-size: 14px; padding-left: 12px; } }
